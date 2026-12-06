@@ -129,6 +129,62 @@ export function labTrends(patientId: number): Trend[] {
   return [...groups.values()].map((g) => ({ ...g, points: g.points.sort((a, b) => (a.date < b.date ? -1 : 1)) }));
 }
 
+export type ResultRow = {
+  id: number;
+  report_id: number;
+  test_code: string;
+  value_text: string | null;
+  value_num: number | null;
+  unit: string | null;
+  ref_low: number | null;
+  ref_high: number | null;
+  ref_text: string | null;
+  confirmed_at: string | null;
+  sample_date: string;
+  laboratory_name: string | null;
+  extraction_status: string | null;
+  patient_id: number;
+};
+
+/** Every current lab result for a patient, with its report's date and lab name. */
+export function currentResults(patientId: number): ResultRow[] {
+  return db
+    .prepare(
+      `SELECT r.*, lr.sample_date, lr.laboratory_name, lr.extraction_status, lr.patient_id
+       FROM lab_results r JOIN lab_reports lr ON lr.id = r.report_id
+       WHERE lr.patient_id = ? AND r.is_current = 1
+       ORDER BY lr.sample_date ASC, r.version ASC, r.id ASC`
+    )
+    .all(patientId) as ResultRow[];
+}
+
+export type AdministrationRow = {
+  id: number;
+  patient_id: number;
+  scheduled_at: string;
+  response_status: string;
+  responded_at: string | null;
+  reason: string | null;
+  medication_name: string;
+  dose_value: number | null;
+  dose_unit: string | null;
+};
+
+/** Dose events that record an actual response, joined to their medication. */
+export function administrations(patientId: number): AdministrationRow[] {
+  return db
+    .prepare(
+      `SELECT e.id, e.patient_id, e.scheduled_at, e.response_status, e.responded_at, e.reason,
+              m.name AS medication_name, m.dose_value, m.dose_unit
+       FROM dose_events e
+       JOIN medication_schedules s ON s.id = e.schedule_id
+       JOIN medications m ON m.id = s.medication_id
+       WHERE e.patient_id = ? AND e.response_status <> 'unanswered'
+       ORDER BY e.scheduled_at ASC, e.id ASC`
+    )
+    .all(patientId) as AdministrationRow[];
+}
+
 export function weekStrip(patientId: number) {
   const rows = db
     .prepare("SELECT DISTINCT local_date FROM symptom_entries WHERE patient_id = ? ORDER BY local_date")

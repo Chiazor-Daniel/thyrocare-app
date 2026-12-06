@@ -91,7 +91,10 @@ export default async function Records({ searchParams }: { searchParams: Promise<
         <div className="sheet-links" style={{ marginBottom: 12 }}>
           <Link className="link" href="/prepare">
             Prepare for a visit →
-          </Link>
+          </Link>{" "}
+          <a className="link" href={`/api/fhir/Bundle?patient=${u.id}`} download={`thyrocare-${u.id}.fhir.json`}>
+            Download FHIR bundle →
+          </a>
         </div>
         <article className="sheet">
           <header className="sheet-head">
