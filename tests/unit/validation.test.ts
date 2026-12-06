@@ -12,6 +12,9 @@ import {
   signInSchema,
   demoSignInSchema,
   mfaCodeSchema,
+  staffInviteSchema,
+  staffStatusSchema,
+  clinicSettingsSchema,
 } from "@/lib/validation";
 
 const item = (over: Record<string, unknown> = {}) => ({
@@ -77,14 +80,40 @@ describe("other schemas", () => {
   });
 
   it("requires consent in setup and a real dose status", () => {
-    expect(parse(setupSchema, { condition: "hypo", timezone: "Africa/Lagos", consent: true })).not.toBeNull();
-    expect(parse(setupSchema, { condition: "hypo", timezone: "Africa/Lagos", consent: false })).toBeNull();
+    expect(parse(setupSchema, { condition: "hypo", timezone: "Africa/Lagos", dateOfBirth: "", consent: true })).not.toBeNull();
+    expect(parse(setupSchema, { condition: "hypo", timezone: "Africa/Lagos", dateOfBirth: "", consent: false })).toBeNull();
     expect(parse(doseSchema, { eventId: "1", status: "maybe" })).toBeNull();
   });
 
   it("requires a numeric lab correction", () => {
     expect(parse(labCorrectionSchema, { reportId: "1", code: "TSH", value: "3.4" })).not.toBeNull();
     expect(parse(labCorrectionSchema, { reportId: "1", code: "TSH", value: "three" })).toBeNull();
+  });
+});
+
+describe("clinic administration validation", () => {
+  it("normalises a staff invitation and defaults the title", () => {
+    expect(parse(staffInviteSchema, { displayName: " Dr Wale ", email: " WALE@Demo.Local " })).toEqual({
+      displayName: "Dr Wale",
+      email: "wale@demo.local",
+      title: "",
+    });
+    expect(parse(staffInviteSchema, { displayName: "", email: "wale@demo.local" })).toBeNull();
+    expect(parse(staffInviteSchema, { displayName: "Dr Wale", email: "not-an-email" })).toBeNull();
+  });
+
+  it("only accepts active or suspended staff status", () => {
+    expect(parse(staffStatusSchema, { userId: "3", status: "suspended" })).toEqual({ userId: 3, status: "suspended" });
+    expect(parse(staffStatusSchema, { userId: 3, status: "deleted" })).toBeNull();
+  });
+
+  it("requires a clinic name from the allowed time zones", () => {
+    expect(parse(clinicSettingsSchema, { name: " Lagos Endocrine ", timezone: "Africa/Lagos" })).toEqual({
+      name: "Lagos Endocrine",
+      timezone: "Africa/Lagos",
+    });
+    expect(parse(clinicSettingsSchema, { name: "", timezone: "Africa/Lagos" })).toBeNull();
+    expect(parse(clinicSettingsSchema, { name: "Clinic", timezone: "Mars/Olympus" })).toBeNull();
   });
 });
 

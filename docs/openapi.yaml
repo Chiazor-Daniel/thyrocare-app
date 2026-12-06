@@ -1,0 +1,316 @@
+openapi: 3.1.0
+info:
+  title: ThyroCare API
+  version: 0.1.0
+  description: |
+    Read-only HTTP API for the ThyroCare prototype. All endpoints except
+    `/api/health`, `/api/metrics` (bearer token) and `/api/fhir/$metadata`
+    use the signed session cookie `tc_session` issued by `/sign-in`.
+    This is a student prototype, not a medical device, and the FHIR subset
+    is not HL7-validator certified.
+servers:
+  - url: http://localhost:3000
+security:
+  - sessionCookie: []
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: tc_session
+    metricsBearer:
+      type: http
+      scheme: bearer
+  parameters:
+    PatientId:
+      name: patient
+      in: query
+      required: true
+      description: Numeric patient id, or `Patient/{id}`. Patients may only read their own id.
+      schema:
+        type: string
+        examples: ["1", "Patient/1"]
+  responses:
+    Fhir400:
+      description: Invalid request (bad patient parameter)
+      content:
+        application/fhir+json: { schema: { $ref: "#/components/schemas/OperationOutcome" } }
+    Fhir401:
+      description: Not signed in
+      content:
+        application/fhir+json: { schema: { $ref: "#/components/schemas/OperationOutcome" } }
+    Fhir403:
+      description: No active grant with the required scope
+      content:
+        application/fhir+json: { schema: { $ref: "#/components/schemas/OperationOutcome" } }
+    Fhir404:
+      description: Patient not found
+      content:
+        application/fhir+json: { schema: { $ref: "#/components/schemas/OperationOutcome" } }
+  schemas:
+    OperationOutcome:
+      type: object
+      required: [resourceType, issue]
+      properties:
+        resourceType: { const: OperationOutcome }
+        issue:
+          type: array
+          items:
+            type: object
+            required: [severity, code, diagnostics]
+            properties:
+              severity: { type: string, enum: [fatal, error, warning, information] }
+              code: { type: string, examples: ["forbidden"] }
+              diagnostics: { type: string }
+    FhirResource:
+      type: object
+      required: [resourceType]
+      properties:
+        resourceType: { type: string }
+      additionalProperties: true
+    Health:
+      type: object
+      required: [ok, checks, uptimeSeconds]
+      properties:
+        ok: { type: boolean }
+        checks:
+          type: object
+          required: [database, uploads]
+          properties:
+            database: { type: string, enum: [ok, unavailable] }
+            uploads: { type: string, enum: [ok, unavailable] }
+        uptimeSeconds: { type: number }
+    ClinicianAccess:
+      type: object
+      required: [allowed]
+      properties:
+        allowed: { type: boolean }
+        reason:
+          type: string
+          enum: [signed_out, not_clinician, bad_patient]
+    PlainError:
+      type: string
+paths:
+  /api/health:
+    get:
+      summary: Liveness and dependency check
+      security: []
+      tags: [ops]
+      responses:
+        "200":
+          description: Database and uploads directory reachable
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/Health" } }
+        "503":
+          description: Database or uploads directory unavailable
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/Health" } }
+  /api/metrics:
+    get:
+      summary: Prometheus text metrics (system and §12 product gauges)
+      tags: [ops]
+      security:
+        - metricsBearer: []
+      responses:
+        "200":
+          description: Prometheus text exposition format 0.0.4
+          content:
+            text/plain; version=0.0.4:
+              schema: { type: string }
+        "404":
+          description: Missing or wrong bearer token, or no METRICS_TOKEN configured in production
+  /api/events:
+    get:
+      summary: Server-sent events for the signed-in user's scope
+      description: |
+        Heartbeat every 20 s. Events cover dose, check-in, lab and access
+        changes. Frames carry no PHI. Clients should reconnect with backoff or
+        fall back to polling.
+      tags: [realtime]
+      responses:
+        "200":
+          description: SSE stream
+          content:
+            text/event-stream:
+              schema: { type: string }
+        "401":
+          description: Not signed in
+  /api/clinician/access:
+    get:
+      summary: Whether the signed-in clinician may read a patient's summary
+      tags: [clinician]
+      parameters:
+        - name: patientId
+          in: query
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Grant decision
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/ClinicianAccess" } }
+        "400":
+          description: Bad patient id
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/ClinicianAccess" } }
+        "401":
+          description: Not signed in
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/ClinicianAccess" } }
+        "403":
+          description: Not a clinician
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/ClinicianAccess" } }
+  /api/lab-files/{id}:
+    get:
+      summary: Decrypted original lab file
+      description: |
+        Allowed for the owning patient or a clinician with an active grant that
+        includes the `original_files` scope. Every download is audited.
+      tags: [labs]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Original uploaded file
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "401":
+          description: Not signed in
+          content:
+            text/plain: { schema: { $ref: "#/components/schemas/PlainError" } }
+        "403":
+          description: No access to this file
+          content:
+            text/plain: { schema: { $ref: "#/components/schemas/PlainError" } }
+        "404":
+          description: File unknown or no longer on disk
+          content:
+            text/plain: { schema: { $ref: "#/components/schemas/PlainError" } }
+  /api/fhir/$metadata:
+    get:
+      summary: FHIR CapabilityStatement
+      tags: [fhir]
+      security: []
+      responses:
+        "200":
+          description: CapabilityStatement
+          content:
+            application/fhir+json: { schema: { $ref: "#/components/schemas/FhirResource" } }
+  /api/fhir/Patient/{id}:
+    get:
+      summary: Read one Patient
+      description: Self, or a clinician grant with the `summary` scope.
+      tags: [fhir]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Patient resource
+          content:
+            application/fhir+json: { schema: { $ref: "#/components/schemas/FhirResource" } }
+        "400":
+          $ref: "#/components/responses/Fhir400"
+        "401":
+          $ref: "#/components/responses/Fhir401"
+        "403":
+          $ref: "#/components/responses/Fhir403"
+        "404":
+          $ref: "#/components/responses/Fhir404"
+  /api/fhir/Observation:
+    get:
+      summary: Current confirmed lab results as Observations
+      description: Self, or a clinician grant with the `labs` scope.
+      tags: [fhir]
+      parameters:
+        - $ref: "#/components/parameters/PatientId"
+      responses:
+        "200":
+          description: Searchset Bundle of Observations
+          content:
+            application/fhir+json: { schema: { $ref: "#/components/schemas/FhirResource" } }
+        "400":
+          $ref: "#/components/responses/Fhir400"
+        "401":
+          $ref: "#/components/responses/Fhir401"
+        "403":
+          $ref: "#/components/responses/Fhir403"
+  /api/fhir/DiagnosticReport:
+    get:
+      summary: Lab reports with result references
+      description: Self, or a clinician grant with the `labs` scope.
+      tags: [fhir]
+      parameters:
+        - $ref: "#/components/parameters/PatientId"
+      responses:
+        "200":
+          description: Searchset Bundle of DiagnosticReports
+          content:
+            application/fhir+json: { schema: { $ref: "#/components/schemas/FhirResource" } }
+        "400":
+          $ref: "#/components/responses/Fhir400"
+        "401":
+          $ref: "#/components/responses/Fhir401"
+        "403":
+          $ref: "#/components/responses/Fhir403"
+  /api/fhir/MedicationRequest:
+    get:
+      summary: Current medication order
+      description: Self, or a clinician grant with the `summary` scope.
+      tags: [fhir]
+      parameters:
+        - $ref: "#/components/parameters/PatientId"
+      responses:
+        "200":
+          description: Searchset Bundle of MedicationRequests
+          content:
+            application/fhir+json: { schema: { $ref: "#/components/schemas/FhirResource" } }
+        "400":
+          $ref: "#/components/responses/Fhir400"
+        "401":
+          $ref: "#/components/responses/Fhir401"
+        "403":
+          $ref: "#/components/responses/Fhir403"
+  /api/fhir/MedicationAdministration:
+    get:
+      summary: Dose events
+      description: Self, or a clinician grant with the `summary` scope.
+      tags: [fhir]
+      parameters:
+        - $ref: "#/components/parameters/PatientId"
+      responses:
+        "200":
+          description: Searchset Bundle of MedicationAdministrations
+          content:
+            application/fhir+json: { schema: { $ref: "#/components/schemas/FhirResource" } }
+        "400":
+          $ref: "#/components/responses/Fhir400"
+        "401":
+          $ref: "#/components/responses/Fhir401"
+        "403":
+          $ref: "#/components/responses/Fhir403"
+  /api/fhir/Bundle:
+    get:
+      summary: Everything for one patient in a collection Bundle
+      description: Self, or a clinician grant with the `labs` scope.
+      tags: [fhir]
+      parameters:
+        - $ref: "#/components/parameters/PatientId"
+      responses:
+        "200":
+          description: Collection Bundle
+          content:
+            application/fhir+json: { schema: { $ref: "#/components/schemas/FhirResource" } }
+        "400":
+          $ref: "#/components/responses/Fhir400"
+        "401":
+          $ref: "#/components/responses/Fhir401"
+        "403":
+          $ref: "#/components/responses/Fhir403"

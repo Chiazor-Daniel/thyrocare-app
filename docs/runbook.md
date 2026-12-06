@@ -37,7 +37,7 @@ Optional:
 | `COOKIE_SECURE` | auto | `1` only when served over HTTPS |
 | `METRICS_TOKEN` | unset | Bearer token for `/api/metrics`; without it production returns 404 |
 | `ALERT_WEBHOOK_URL` | unset | JSON POST on failed/5xx actions |
-| `RESET_WEBHOOK_URL` | unset | Reserved; password reset flow is not implemented |
+| `RESET_WEBHOOK_URL` | unset | Receives a JSON POST `{email, link, expires_at}` for password resets; unset means no mail is sent (dev shows the link instead) |
 | `LOG_LEVEL` | `info` | pino level |
 
 `.env.example` lists the same names. Copy to `.env.local` for local runs.
@@ -130,12 +130,15 @@ Stop the app, replace `/data/thyrocare.db` with the backup, keep
 
 ### Operator tasks without UI
 
-Password reset and MFA reset are not exposed in the app (documented cut). With
-shell access and the app stopped:
+Password reset has a UI flow (`/forgot-password`), but delivery is only through
+`RESET_WEBHOOK_URL`; without a mail webhook the link is logged in development
+and never sent in production. MFA recovery codes are not implemented, so an
+MFA reset needs shell access. With the app stopped:
 
 ```sh
 # Password: generate a scrypt hash with the app's own helper, then update the row.
-node -e "import('./lib/password.ts').then(m=>console.log(m.hashPassword(process.argv[1])))" 'new-password'
+node --experimental-strip-types --no-warnings \
+  -e "import('./lib/password.ts').then(m=>console.log(m.hashPassword(process.argv[1])))" 'new-password'
 # MFA: clear the secret so the user can re-enrol at /mfa/setup.
 sqlite3 /data/thyrocare.db "UPDATE users SET mfa_secret=NULL, mfa_enrolled_at=NULL, session_version=session_version+1 WHERE id=4;"
 ```
@@ -173,4 +176,5 @@ sqlite3 /data/thyrocare.db "SELECT * FROM audit_events ORDER BY id DESC LIMIT 20
 | Lab download shows an error | `UPLOAD_KEY` changed after upload, or file copied without the key |
 | Demo cards missing | `DEMO_MODE=0` or the seed was removed |
 | Clinician sees no patients | Grant expired/revoked or lacks the `summary` scope |
+| Reset email never arrives | `RESET_WEBHOOK_URL` unset, or its receiver is down; the request still succeeds, and dev logs the link |
 | SSE not live behind a proxy | Proxy must not buffer; the route sends `X-Accel-Buffering: no` |

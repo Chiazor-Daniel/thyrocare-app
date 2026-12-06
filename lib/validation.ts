@@ -34,23 +34,57 @@ export const checkInSchema = z
 
 export type CheckInInput = z.infer<typeof checkInSchema>;
 
+const email = z.string().trim().toLowerCase().pipe(z.email().max(254));
+const password = z.string().min(10, "Use at least 10 characters").max(200);
+const timezone = z.enum(["Africa/Lagos", "Europe/London", "America/New_York"]);
+const optionalDate = z
+  .string()
+  .trim()
+  .refine((v) => v === "" || (/^\d{4}-\d{2}-\d{2}$/.test(v) && Number.isFinite(Date.parse(v))), "Enter a valid date")
+  .transform((v) => v || null);
+
 export const signInSchema = z.object({
-  email: z.string().trim().toLowerCase().pipe(z.email().max(254)),
+  email,
   password: z.string().min(1).max(200),
 });
+export const registerSchema = z.object({
+  displayName: shortText(80).min(1, "Enter your name"),
+  email,
+  password,
+});
+export const forgotPasswordSchema = z.object({ email });
+export const resetPasswordSchema = z
+  .object({ token: z.string().trim().min(10).max(200), password, confirm: z.string() })
+  .refine((d) => d.password === d.confirm, { message: "Passwords do not match", path: ["confirm"] });
 export const demoSignInSchema = z.object({ user: id });
 export const mfaCodeSchema = z.object({ code: z.string().trim().regex(/^\d{6}$/, "Enter the six-digit code") });
 export const setupSchema = z.object({
   condition: z.enum(["hypo", "hyper"]),
-  timezone: z.enum(["Africa/Lagos", "Europe/London", "America/New_York"]),
+  timezone,
+  dateOfBirth: optionalDate,
+  language: z.enum(["en", "de"]).default("en"),
+  clinic: shortText(120).default(""),
+  contactPref: z.enum(["in_app", "email"]).default("in_app"),
   consent: z.literal(true),
 });
 export const profileSchema = z.object({
   displayName: shortText(80).min(1, "Enter your name"),
   condition: z.enum(["hypo", "hyper"]),
-  timezone: z.enum(["Africa/Lagos", "Europe/London", "America/New_York"]),
+  timezone,
+  dateOfBirth: optionalDate,
+  language: z.enum(["en", "de"]).default("en"),
+  clinic: shortText(120).default(""),
+  contactPref: z.enum(["in_app", "email"]).default("in_app"),
 });
 export const doseSchema = z.object({ eventId: id, status: z.enum(["taken", "missed", "delayed", "skipped"]) });
+const clockTime = z.string().trim().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use a 24-hour time");
+export const medicationSchema = z.object({
+  name: shortText(120).min(1, "Enter the medicine name"),
+  doseValue: z.coerce.number().positive("Enter a dose above zero").max(100000),
+  doseUnit: z.enum(["mcg", "mg", "g", "ml", "IU"]),
+  instructions: shortText(300).default(""),
+  times: z.array(clockTime).min(1, "Add at least one dose time").max(4),
+});
 export const grantSchema = z.object({
   clinician: id,
   days: z.coerce.number().int().min(1).max(90).default(7),
@@ -68,6 +102,13 @@ export const labCorrectionSchema = z.object({
 });
 export const reviewSchema = z.object({ patientId: id });
 export const clinicianNoteSchema = z.object({ patientId: id, note: shortText(2000).min(1) });
+export const staffInviteSchema = z.object({
+  displayName: shortText(80).min(1, "Enter a name"),
+  email,
+  title: shortText(80).default(""),
+});
+export const staffStatusSchema = z.object({ userId: id, status: z.enum(["active", "suspended"]) });
+export const clinicSettingsSchema = z.object({ name: shortText(120).min(1, "Enter a clinic name"), timezone });
 
 export function parse<T extends z.ZodType>(schema: T, value: unknown): z.infer<T> | null {
   const r = schema.safeParse(value);

@@ -50,6 +50,9 @@ export function authorizeFhir(req: Request, kind: FhirKind, pathId?: string): Fh
     if (user.id !== patientId) return fhirError(403, "forbidden", "A patient may read only their own record.");
     return { user, patientId, auditScope: "self", grantId: null };
   }
+  if (user.role !== "clinician") {
+    return fhirError(403, "forbidden", "Administrator accounts have no access to patient records.");
+  }
 
   const scope = REQUIRED_SCOPE[kind];
   const grant = activeGrant(user.id, patientId);

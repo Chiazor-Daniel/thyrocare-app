@@ -44,7 +44,11 @@ PRAGMA foreign_keys = ON;
 
 CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY, email TEXT UNIQUE NOT NULL,
-  role TEXT NOT NULL CHECK (role IN ('patient','clinician')), display_name TEXT NOT NULL
+  role TEXT NOT NULL CHECK (role IN ('patient','clinician','clinic_admin','system_admin')),
+  display_name TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS clinics (
+  id INTEGER PRIMARY KEY, name TEXT NOT NULL, timezone TEXT DEFAULT 'Africa/Lagos'
 );
 CREATE TABLE IF NOT EXISTS patient_profiles (
   user_id INTEGER PRIMARY KEY REFERENCES users(id),
@@ -53,7 +57,8 @@ CREATE TABLE IF NOT EXISTS patient_profiles (
   consent_at TEXT, setup_complete INTEGER DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS clinician_profiles (
-  user_id INTEGER PRIMARY KEY REFERENCES users(id), clinic TEXT, title TEXT
+  user_id INTEGER PRIMARY KEY REFERENCES users(id), clinic TEXT, title TEXT,
+  clinic_id INTEGER REFERENCES clinics(id), account_status TEXT DEFAULT 'active'
 );
 CREATE TABLE IF NOT EXISTS medications (
   id INTEGER PRIMARY KEY, patient_id INTEGER NOT NULL REFERENCES users(id),
@@ -122,6 +127,10 @@ function addColumn(table: string, column: string, type: string) {
 }
 addColumn("symptom_entries", "red_flag_level", "TEXT");
 addColumn("symptom_entries", "context_text", "TEXT");
+addColumn("patient_profiles", "date_of_birth", "TEXT");
+addColumn("patient_profiles", "language", "TEXT DEFAULT 'en'");
+addColumn("patient_profiles", "clinic", "TEXT");
+addColumn("patient_profiles", "contact_pref", "TEXT DEFAULT 'in_app'");
 addColumn("users", "password_hash", "TEXT");
 addColumn("users", "is_demo", "INTEGER DEFAULT 0");
 addColumn("users", "mfa_secret", "TEXT");
@@ -132,8 +141,54 @@ addColumn("users", "reset_expires_at", "TEXT");
 addColumn("lab_files", "encrypted", "INTEGER DEFAULT 0");
 addColumn("lab_files", "iv", "TEXT");
 addColumn("audit_events", "request_id", "TEXT");
+addColumn("clinician_profiles", "clinic_id", "INTEGER");
+addColumn("clinician_profiles", "account_status", "TEXT DEFAULT 'active'");
+allowAdminRoles();
 seedIfEmpty();
+ensureClinics();
 backfillDemoAuth();
+}
+
+/**
+ * Older databases have a two-role CHECK on users. SQLite cannot alter a CHECK
+ * in place, so copy the rows into a four-role table once.
+ */
+function allowAdminRoles() {
+  const row = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users'").get() as { sql: string } | undefined;
+  if (!row || row.sql.includes("clinic_admin")) return;
+  db.exec("PRAGMA foreign_keys = OFF");
+  try {
+    db.exec(`
+      BEGIN;
+      CREATE TABLE users_v2 (
+        id INTEGER PRIMARY KEY, email TEXT UNIQUE NOT NULL,
+        role TEXT NOT NULL CHECK (role IN ('patient','clinician','clinic_admin','system_admin')),
+        display_name TEXT NOT NULL,
+        password_hash TEXT, is_demo INTEGER DEFAULT 0, mfa_secret TEXT, mfa_enrolled_at TEXT,
+        session_version INTEGER DEFAULT 0, reset_token_hash TEXT, reset_expires_at TEXT
+      );
+      INSERT INTO users_v2 (id,email,role,display_name,password_hash,is_demo,mfa_secret,mfa_enrolled_at,session_version,reset_token_hash,reset_expires_at)
+        SELECT id,email,role,display_name,password_hash,is_demo,mfa_secret,mfa_enrolled_at,session_version,reset_token_hash,reset_expires_at FROM users;
+      DROP TABLE users;
+      ALTER TABLE users_v2 RENAME TO users;
+      COMMIT;
+    `);
+  } finally {
+    db.exec("PRAGMA foreign_keys = ON");
+  }
+}
+
+/** Existing databases predate clinics and the two admin demo accounts. */
+function ensureClinics() {
+  db.prepare("INSERT OR IGNORE INTO clinics (id, name, timezone) VALUES (1, 'Lagos Endocrine Clinic', 'Africa/Lagos')").run();
+  db.prepare("UPDATE clinician_profiles SET clinic_id = 1 WHERE clinic_id IS NULL").run();
+  db.prepare("UPDATE clinician_profiles SET account_status = 'active' WHERE account_status IS NULL").run();
+  const addUser = db.prepare(`INSERT INTO users (email, role, display_name)
+    SELECT ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM users WHERE email = ?)`);
+  addUser.run("admin@demo.local", "clinic_admin", "Bisi Okonkwo", "admin@demo.local");
+  addUser.run("ops@demo.local", "system_admin", "Tunde Balogun", "ops@demo.local");
+  db.prepare(`INSERT OR IGNORE INTO clinician_profiles (user_id, clinic, title, clinic_id, account_status)
+    SELECT id, 'Lagos Endocrine Clinic', 'Clinic administrator', 1, 'active' FROM users WHERE email = 'admin@demo.local'`).run();
 }
 
 const iso = (d: Date) => d.toISOString();
@@ -157,12 +212,24 @@ function seed() {
     [1, "amara@demo.local", "patient", "Amara Eze"],
     [2, "grace@demo.local", "patient", "Grace Adeyemi"],
     [3, "adaeze@demo.local", "clinician", "Dr Adaeze Nwosu"],
+    [4, "admin@demo.local", "clinic_admin", "Bisi Okonkwo"],
+    [5, "ops@demo.local", "system_admin", "Tunde Balogun"],
   ];
   for (const u of users) db.prepare("INSERT INTO users (id,email,role,display_name) VALUES (?,?,?,?)").run(...u);
 
-  db.prepare("INSERT INTO patient_profiles VALUES (1,'hypo','Entered by patient','Africa/Lagos',?,1)").run(iso(now));
-  db.prepare("INSERT INTO patient_profiles VALUES (2,'hyper','Entered by patient','Africa/Lagos',?,1)").run(iso(now));
-  db.prepare("INSERT INTO clinician_profiles VALUES (3,'Lagos Endocrine Clinic','Consultant')").run();
+  db.prepare("INSERT INTO clinics (id,name,timezone) VALUES (1,'Lagos Endocrine Clinic','Africa/Lagos')").run();
+  db.prepare(
+    "INSERT INTO patient_profiles (user_id,condition,condition_source,timezone,consent_at,setup_complete) VALUES (1,'hypo','Entered by patient','Africa/Lagos',?,1)"
+  ).run(iso(now));
+  db.prepare(
+    "INSERT INTO patient_profiles (user_id,condition,condition_source,timezone,consent_at,setup_complete) VALUES (2,'hyper','Entered by patient','Africa/Lagos',?,1)"
+  ).run(iso(now));
+  db.prepare(
+    "INSERT INTO clinician_profiles (user_id, clinic, title, clinic_id, account_status) VALUES (3,'Lagos Endocrine Clinic','Consultant',1,'active')"
+  ).run();
+  db.prepare(
+    "INSERT INTO clinician_profiles (user_id, clinic, title, clinic_id, account_status) VALUES (4,'Lagos Endocrine Clinic','Clinic administrator',1,'active')"
+  ).run();
 
   const meds = [
     [1, 1, "Levothyroxine", 50, "mcg", "Take on an empty stomach", "Patient entry", "unverified", iso(now)],

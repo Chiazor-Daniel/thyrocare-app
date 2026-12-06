@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatCountdown, isQuietMinutes, nextDoseAt } from "@/lib/schedule";
+import { doseInstantOn, formatCountdown, isQuietMinutes, nextDoseAt } from "@/lib/schedule";
 
 describe("nextDoseAt", () => {
   it("finds the next time later today", () => {
@@ -31,6 +31,18 @@ describe("nextDoseAt", () => {
   it("ignores bad times and returns null when none are usable", () => {
     expect(nextDoseAt(["nope", "25:00"], "Africa/Lagos")).toBeNull();
     expect(nextDoseAt([], "Africa/Lagos")).toBeNull();
+  });
+});
+
+describe("doseInstantOn", () => {
+  it("resolves a local time in the patient zone", () => {
+    expect(doseInstantOn("2026-12-06", "07:00", "Africa/Lagos")?.toISOString()).toBe("2026-12-06T06:00:00.000Z");
+    expect(doseInstantOn("2026-12-06", "07:00", "Europe/London")?.toISOString()).toBe("2026-12-06T07:00:00.000Z");
+  });
+
+  it("rejects a malformed date or time", () => {
+    expect(doseInstantOn("6 Dec", "07:00", "Africa/Lagos")).toBeNull();
+    expect(doseInstantOn("2026-12-06", "25:00", "Africa/Lagos")).toBeNull();
   });
 });
 

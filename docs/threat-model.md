@@ -112,14 +112,22 @@ restart. A determined client can still consume CPU with large uploads.
 ### Elevation of privilege
 
 - Role comes from the session user row, never from a form or query parameter.
-- `requirePatient` / `requireClinician` guard every page and action.
+- `requirePatient` / `requireClinician` / `requireClinicAdmin` /
+  `requireSystemAdmin` guard every page and action.
 - Grant scope is checked on every page, every file download and every FHIR
   read; a revoked or expired grant closes access immediately.
 - Demo sign-in is gated by `DEMO_MODE=1` **and** `users.is_demo=1`
   (`app/actions.ts#demoSignIn`).
 
-Residual: there is no admin role, so there is no privilege boundary to
-escalate into — but also no operator UI for password resets; use the runbook.
+Administrators are a separate boundary. `clinic_admin` manages only its own
+clinic's staff and settings (`app/clinic-admin/page.tsx`); `system_admin` gets a
+read-only operations page with aggregate counts and configuration flags
+(`app/system-admin/page.tsx`). Neither role can open a patient record or read a
+FHIR resource: `lib/fhir/auth.ts` returns 403 for any role other than `patient`
+or an granted `clinician`, and admin pages query no patient tables.
+
+Residual: admin accounts are seeded and have no self-service MFA enrolment; use
+the runbook for credential resets.
 
 ## Known residual risks
 

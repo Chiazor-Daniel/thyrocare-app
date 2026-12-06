@@ -13,13 +13,15 @@ import {
   getUser,
   homeFor,
   pendingMfaUser,
+  requireClinicAdmin,
   requireClinician,
   requirePatient,
   setPendingMfa,
   setUser,
 } from "@/lib/session";
+import type { Role } from "@/lib/session";
 import { env } from "@/lib/env";
-import { verifyPassword } from "@/lib/password";
+import { hashPassword, verifyPassword } from "@/lib/password";
 import { verifyTotp } from "@/lib/totp";
 import { encryptBytes } from "@/lib/crypto";
 import { activeGrant, canReadPatient } from "@/lib/access";
@@ -28,28 +30,36 @@ import { inc } from "@/lib/metrics";
 import { consume } from "@/lib/rate-limit";
 import { getMedication, localDateIn, patientTimezone } from "@/lib/queries";
 import { assessRedFlags, RED_FLAG_LABEL } from "@/lib/red-flags";
+import { doseInstantOn } from "@/lib/schedule";
 import {
   checkInSchema,
   clinicianNoteSchema,
   demoSignInSchema,
   doseSchema,
+  forgotPasswordSchema,
   grantSchema,
   labCorrectionSchema,
+  medicationSchema,
   mfaCodeSchema,
   parse,
   profileSchema,
+  registerSchema,
   reportSchema,
+  resetPasswordSchema,
   reviewSchema,
   revokeSchema,
   setupSchema,
   signInSchema,
+  staffInviteSchema,
+  staffStatusSchema,
+  clinicSettingsSchema,
 } from "@/lib/validation";
 import type { LabReportRow, LabResultRow, ShareGrantRow, UserRow } from "@/lib/types";
 
 type AuthUser = {
   id: number;
   email: string;
-  role: "patient" | "clinician";
+  role: Role;
   display_name: string;
   password_hash: string | null;
   mfa_secret: string | null;
@@ -58,6 +68,10 @@ type AuthUser = {
 
 /** Shared tail of both sign-in paths: MFA step when enrolled, otherwise a full session. */
 async function completeSignIn(u: AuthUser): Promise<never> {
+  const staff = db.prepare("SELECT account_status FROM clinician_profiles WHERE user_id = ?").get(u.id) as
+    | { account_status: string | null }
+    | undefined;
+  if (u.role === "clinician" && staff?.account_status === "suspended") redirect("/sign-in?error=suspended");
   if (env.mfaEnforced && u.mfa_secret) {
     await setPendingMfa(u.id);
     redirect("/mfa");
@@ -65,6 +79,24 @@ async function completeSignIn(u: AuthUser): Promise<never> {
   await setUser(u.id);
   audit(u.id, null, "auth.signed_in", "user", u.id, { mfa: false, demo: u.is_demo === 1 });
   redirect(await homeFor(u));
+}
+
+/** Issues a one-time reset token and delivers the link through the configured webhook. */
+function sendResetLink(id: number, email: string) {
+  const token = crypto.randomBytes(32).toString("base64url");
+  const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
+  const expires = new Date(Date.now() + 60 * 60_000).toISOString();
+  db.prepare("UPDATE users SET reset_token_hash = ?, reset_expires_at = ? WHERE id = ?").run(tokenHash, expires, id);
+  const link = `${env.appBaseUrl.replace(/\/$/, "")}/reset-password?token=${encodeURIComponent(token)}`;
+  if (env.resetWebhookUrl) {
+    void fetch(env.resetWebhookUrl, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email, link, expires_at: expires }),
+    }).catch(() => {});
+  }
+  if (!env.isProd) console.info(`[thyrocare] password reset link for ${email}: ${link}`);
+  return token;
 }
 
 export async function signIn(formData: FormData) {
@@ -94,6 +126,64 @@ export async function demoSignIn(formData: FormData) {
   const u = db.prepare("SELECT * FROM users WHERE id = ? AND is_demo = 1").get(input.user) as AuthUser | undefined;
   if (!u) redirect("/sign-in?error=invalid");
   await completeSignIn(u);
+}
+
+export async function register(formData: FormData) {
+  const input = parse(registerSchema, {
+    displayName: formData.get("displayName"),
+    email: formData.get("email"),
+    password: formData.get("password"),
+  });
+  if (!input) redirect("/register?error=fields");
+  if (!consume(`register:${input.email}`, 5, 60 * 60_000).ok) redirect("/register?error=throttled");
+  const existing = db.prepare("SELECT id FROM users WHERE lower(email) = ?").get(input.email);
+  if (existing) redirect("/register?error=exists");
+  const res = db
+    .prepare("INSERT INTO users (email, role, display_name, password_hash) VALUES (?, 'patient', ?, ?)")
+    .run(input.email, input.displayName, hashPassword(input.password));
+  const id = Number(res.lastInsertRowid);
+  db.prepare("INSERT INTO patient_profiles (user_id) VALUES (?)").run(id);
+  audit(id, id, "auth.registered", "user", id);
+  await setUser(id);
+  redirect("/setup");
+}
+
+/**
+ * Reset link is emailed by the operator's webhook. Locally no mail is sent, so
+ * the link is shown on the page and logged; the response never reveals whether
+ * the address exists.
+ */
+export async function requestPasswordReset(formData: FormData) {
+  const input = parse(forgotPasswordSchema, { email: formData.get("email") });
+  if (!input) redirect("/forgot-password?error=email");
+  if (!consume(`reset:${input.email}`, 3, 15 * 60_000).ok) redirect("/forgot-password?error=throttled");
+  const u = db.prepare("SELECT id, email FROM users WHERE lower(email) = ?").get(input.email) as
+    | { id: number; email: string }
+    | undefined;
+  if (!u) redirect("/forgot-password?sent=1");
+  const token = sendResetLink(u.id, u.email);
+  audit(u.id, u.id, "auth.reset_requested", "user", u.id);
+  redirect(`/forgot-password?sent=1${env.isProd ? "" : `&dev=${encodeURIComponent(token)}`}`);
+}
+
+export async function resetPassword(formData: FormData) {
+  const back = "/reset-password?token=" + encodeURIComponent(String(formData.get("token") ?? ""));
+  const input = parse(resetPasswordSchema, {
+    token: formData.get("token"),
+    password: formData.get("password"),
+    confirm: formData.get("confirm"),
+  });
+  if (!input) redirect(back + "&error=fields");
+  const tokenHash = crypto.createHash("sha256").update(input.token).digest("hex");
+  const u = db.prepare("SELECT id, reset_expires_at FROM users WHERE reset_token_hash = ?").get(tokenHash) as
+    | { id: number; reset_expires_at: string | null }
+    | undefined;
+  if (!u?.reset_expires_at || Date.parse(u.reset_expires_at) < Date.now()) redirect(back + "&error=invalid");
+  db.prepare(
+    "UPDATE users SET password_hash = ?, reset_token_hash = NULL, reset_expires_at = NULL, session_version = session_version + 1 WHERE id = ?"
+  ).run(hashPassword(input.password), u.id);
+  audit(u.id, u.id, "auth.password_reset", "user", u.id);
+  redirect("/sign-in?reset=1");
 }
 
 export async function verifyMfa(formData: FormData) {
@@ -137,15 +227,36 @@ export async function signOut() {
 
 export async function completeSetup(formData: FormData) {
   const u = await requirePatient();
+  if (formData.get("consent") !== "on") redirect("/setup?error=consent");
   const fields = parse(setupSchema.omit({ consent: true }), {
     condition: formData.get("condition"),
     timezone: formData.get("timezone"),
+    dateOfBirth: formData.get("dateOfBirth") ?? "",
+    language: formData.get("language") ?? "en",
+    clinic: formData.get("clinic") ?? "",
+    contactPref: formData.get("contactPref") ?? "in_app",
   });
   if (!fields) redirect("/setup?error=fields");
-  if (formData.get("consent") !== "on") redirect("/setup?error=consent");
-  db.prepare("UPDATE patient_profiles SET condition = ?, timezone = ?, consent_at = ?, setup_complete = 1 WHERE user_id = ?")
-    .run(fields.condition, fields.timezone, new Date().toISOString(), u.id);
-  audit(u.id, u.id, "setup.completed", "patient_profile", u.id);
+  db.prepare(
+    `UPDATE patient_profiles
+     SET condition = ?, condition_source = 'patient', timezone = ?, date_of_birth = ?, language = ?,
+         clinic = ?, contact_pref = ?, consent_at = ?, setup_complete = 1
+     WHERE user_id = ?`
+  ).run(
+    fields.condition,
+    fields.timezone,
+    fields.dateOfBirth,
+    fields.language,
+    fields.clinic || null,
+    fields.contactPref,
+    new Date().toISOString(),
+    u.id
+  );
+  audit(u.id, u.id, "setup.completed", "patient_profile", u.id, {
+    condition: fields.condition,
+    condition_source: "patient",
+    language: fields.language,
+  });
   redirect("/thyroid");
 }
 
@@ -155,11 +266,23 @@ export async function updateProfile(formData: FormData) {
     displayName: formData.get("displayName"),
     condition: formData.get("condition"),
     timezone: formData.get("timezone"),
+    dateOfBirth: formData.get("dateOfBirth") ?? "",
+    language: formData.get("language") ?? "en",
+    clinic: formData.get("clinic") ?? "",
+    contactPref: formData.get("contactPref") ?? "in_app",
   });
   if (!input) redirect("/settings?error=fields");
   db.prepare("UPDATE users SET display_name = ? WHERE id = ?").run(input.displayName, u.id);
-  db.prepare("UPDATE patient_profiles SET condition = ?, timezone = ? WHERE user_id = ?").run(input.condition, input.timezone, u.id);
-  audit(u.id, u.id, "profile.updated", "patient_profile", u.id, { condition: input.condition, timezone: input.timezone });
+  db.prepare(
+    `UPDATE patient_profiles
+     SET condition = ?, condition_source = 'patient', timezone = ?, date_of_birth = ?, language = ?, clinic = ?, contact_pref = ?
+     WHERE user_id = ?`
+  ).run(input.condition, input.timezone, input.dateOfBirth, input.language, input.clinic || null, input.contactPref, u.id);
+  audit(u.id, u.id, "profile.updated", "patient_profile", u.id, {
+    condition: input.condition,
+    timezone: input.timezone,
+    language: input.language,
+  });
   revalidatePath("/settings");
   revalidatePath("/thyroid");
   redirect("/settings?toast=" + encodeURIComponent("Profile saved"));
@@ -180,6 +303,97 @@ export async function logDose(formData: FormData) {
   revalidatePath("/thyroid");
   revalidatePath("/records");
   revalidatePath("/journal");
+}
+
+type MedicationInput = { name: string; doseValue: number; doseUnit: string; instructions: string; times: string[] };
+
+function readMedication(formData: FormData) {
+  return parse(medicationSchema, {
+    name: formData.get("name"),
+    doseValue: formData.get("doseValue"),
+    doseUnit: formData.get("doseUnit"),
+    instructions: formData.get("instructions") ?? "",
+    times: formData.getAll("times").map(String).filter(Boolean),
+  });
+}
+
+/**
+ * Upsert the medication and move the schedule to a new version when times change.
+ * Today's unanswered dose is rebuilt from the current schedule so the dashboard
+ * never shows a reminder the schedule no longer contains.
+ */
+function applyMedication(patientId: number, actorId: number, input: MedicationInput, action: string) {
+  const now = new Date().toISOString();
+  const tz = patientTimezone(patientId);
+  const today = localDateIn(new Date(), tz);
+  const existing = getMedication(patientId);
+  let medicationId = existing?.id;
+
+  if (medicationId) {
+    db.prepare("UPDATE medications SET name=?, dose_value=?, dose_unit=?, instructions=? WHERE id=?")
+      .run(input.name, input.doseValue, input.doseUnit, input.instructions, medicationId);
+  } else {
+    const r = db.prepare(
+      "INSERT INTO medications (patient_id,name,dose_value,dose_unit,instructions,source,verification_status,created_at) VALUES (?,?,?,?,?,?,?,?)"
+    ).run(patientId, input.name, input.doseValue, input.doseUnit, input.instructions, "patient", "self-reported", now);
+    medicationId = Number(r.lastInsertRowid);
+  }
+
+  const timesJson = JSON.stringify(input.times);
+  let scheduleId: number;
+  if (!existing || existing.times_json !== timesJson) {
+    if (existing) {
+      const [y, m, d] = today.split("-").map(Number) as [number, number, number];
+      const yesterday = new Date(Date.UTC(y, m - 1, d - 1)).toISOString().slice(0, 10);
+      db.prepare("UPDATE medication_schedules SET end_date = ? WHERE id = ?").run(yesterday, existing.schedule_id);
+    }
+    const version = (db.prepare("SELECT MAX(version) AS v FROM medication_schedules WHERE medication_id = ?").get(medicationId) as { v: number | null }).v ?? 0;
+    const r = db.prepare(
+      "INSERT INTO medication_schedules (medication_id,times_json,start_date,end_date,timezone,version,created_by,created_at) VALUES (?,?,?,NULL,?,?,?,?)"
+    ).run(medicationId, timesJson, today, tz, version + 1, actorId, now);
+    scheduleId = Number(r.lastInsertRowid);
+  } else {
+    scheduleId = existing.schedule_id;
+  }
+
+  const dayStart = doseInstantOn(today, "00:00", tz);
+  if (dayStart) {
+    db.prepare("DELETE FROM dose_events WHERE patient_id = ? AND response_status = 'unanswered' AND scheduled_at >= ?")
+      .run(patientId, dayStart.toISOString());
+    const exists = db.prepare("SELECT id FROM dose_events WHERE schedule_id = ? AND scheduled_at = ?");
+    const insert = db.prepare(
+      "INSERT INTO dose_events (schedule_id,patient_id,scheduled_at,response_status,recorded_at) VALUES (?,?,?,'unanswered',?)"
+    );
+    for (const hhmm of input.times) {
+      const at = doseInstantOn(today, hhmm, tz);
+      if (at && !exists.get(scheduleId, at.toISOString())) insert.run(scheduleId, patientId, at.toISOString(), now);
+    }
+  }
+
+  audit(actorId, patientId, action, "medication", medicationId, { times: input.times });
+  inc("thyrocare_actions_total", "Server actions by outcome", { action: "medication", outcome: "saved" });
+  publish(patientId, "dose");
+  revalidatePath("/thyroid");
+}
+
+export async function saveMedication(formData: FormData) {
+  const u = await requirePatient();
+  const input = readMedication(formData);
+  if (!input) redirect("/medications?error=fields");
+  applyMedication(u.id, u.id, input, "medication.saved");
+  revalidatePath("/medications");
+  redirect("/medications?toast=" + encodeURIComponent("Medication saved"));
+}
+
+export async function amendMedication(formData: FormData) {
+  const u = await requireClinician();
+  const patientId = Number(formData.get("patientId"));
+  if (!Number.isInteger(patientId) || !canReadPatient(u.id, patientId, "summary")) return;
+  const input = readMedication(formData);
+  if (!input) redirect(`/clinician/patients/${patientId}?toast=` + encodeURIComponent("Check the medication details"));
+  applyMedication(patientId, u.id, input, "medication.clinician_amended");
+  revalidatePath(`/clinician/patients/${patientId}`);
+  redirect(`/clinician/patients/${patientId}?toast=` + encodeURIComponent("Schedule amended"));
 }
 
 export async function saveCheckIn(payload: unknown) {
@@ -417,4 +631,67 @@ export async function markReviewed(formData: FormData) {
   if (!canReadPatient(u.id, input.patientId, "summary")) return;
   audit(u.id, input.patientId, "clinician.reviewed", "patient_record", input.patientId);
   revalidatePath(`/clinician/patients/${input.patientId}`);
+}
+
+type ClinicRow = { id: number; name: string; timezone: string };
+
+function clinicOf(userId: number): ClinicRow | undefined {
+  return db
+    .prepare("SELECT c.* FROM clinics c JOIN clinician_profiles cp ON cp.clinic_id = c.id WHERE cp.user_id = ?")
+    .get(userId) as ClinicRow | undefined;
+}
+
+/** Clinic administrators add colleagues to their own clinic; they never see patient records. */
+export async function inviteStaff(formData: FormData) {
+  const u = await requireClinicAdmin();
+  const input = parse(staffInviteSchema, {
+    displayName: formData.get("displayName"),
+    email: formData.get("email"),
+    title: formData.get("title") ?? "",
+  });
+  if (!input) redirect("/clinic-admin?error=fields");
+  const clinic = clinicOf(u.id);
+  if (!clinic) redirect("/clinic-admin?error=noclinic");
+  if (db.prepare("SELECT 1 FROM users WHERE lower(email) = ?").get(input.email)) redirect("/clinic-admin?error=exists");
+
+  const res = db.prepare("INSERT INTO users (email, role, display_name) VALUES (?, 'clinician', ?)").run(input.email, input.displayName);
+  const id = Number(res.lastInsertRowid);
+  db.prepare("INSERT INTO clinician_profiles (user_id, clinic, title, clinic_id, account_status) VALUES (?,?,?,?,'invited')").run(
+    id,
+    clinic.name,
+    input.title,
+    clinic.id
+  );
+  sendResetLink(id, input.email);
+  audit(u.id, null, "staff.invited", "user", id, { clinic_id: clinic.id });
+  redirect(`/clinic-admin?invited=${encodeURIComponent(input.email)}`);
+}
+
+export async function setStaffStatus(formData: FormData) {
+  const u = await requireClinicAdmin();
+  const input = parse(staffStatusSchema, { userId: formData.get("userId"), status: formData.get("status") });
+  if (!input) return;
+  const clinic = clinicOf(u.id);
+  const target = db.prepare("SELECT clinic_id, account_status FROM clinician_profiles WHERE user_id = ?").get(input.userId) as
+    | { clinic_id: number | null; account_status: string | null }
+    | undefined;
+  if (!clinic || !target || target.clinic_id !== clinic.id) return;
+  db.prepare("UPDATE clinician_profiles SET account_status = ? WHERE user_id = ?").run(input.status, input.userId);
+  if (input.status === "suspended") bumpSessionVersion(input.userId);
+  audit(u.id, null, `staff.${input.status}`, "user", input.userId, { clinic_id: clinic.id });
+  revalidatePath("/clinic-admin");
+}
+
+export async function updateClinic(formData: FormData) {
+  const u = await requireClinicAdmin();
+  const input = parse(clinicSettingsSchema, { name: formData.get("name"), timezone: formData.get("timezone") });
+  if (!input) redirect("/clinic-admin?error=fields");
+  const clinic = clinicOf(u.id);
+  if (!clinic) redirect("/clinic-admin?error=noclinic");
+  db.prepare("UPDATE clinics SET name = ?, timezone = ? WHERE id = ?").run(input.name, input.timezone, clinic.id);
+  // The clinician header reads the denormalised name; keep the two in step.
+  db.prepare("UPDATE clinician_profiles SET clinic = ? WHERE clinic_id = ?").run(input.name, clinic.id);
+  audit(u.id, null, "clinic.settings_updated", "clinic", clinic.id, { timezone: input.timezone });
+  revalidatePath("/clinic-admin");
+  redirect("/clinic-admin?toast=" + encodeURIComponent("Clinic settings saved"));
 }

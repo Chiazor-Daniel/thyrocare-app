@@ -105,6 +105,12 @@ export default async function Thyroid({ searchParams }: { searchParams: Promise<
             </Link>
           </div>
 
+          <p className="tiny" style={{ marginTop: 10 }}>
+            <Link className="link" href="/medications" style={{ color: "var(--apricot)" }}>
+              {med ? "Medication and schedule" : "Add your medication"}
+            </Link>
+          </p>
+
           <StartCheckIn condition={condition} medication={med?.name ?? null} />
 
           <Link className="more" href="/prepare">

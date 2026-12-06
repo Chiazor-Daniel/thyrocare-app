@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { env } from "@/lib/env";
 import { renderMetrics } from "@/lib/metrics";
+import { renderProductMetrics } from "@/lib/product-metrics";
 
 export const dynamic = "force-dynamic";
 
@@ -13,7 +14,7 @@ function authorized(req: Request): boolean {
 
 export async function GET(req: Request) {
   if (!authorized(req)) return new Response("Not found", { status: 404 });
-  return new Response(renderMetrics(), {
+  return new Response(renderMetrics() + renderProductMetrics(), {
     headers: {
       "content-type": "text/plain; version=0.0.4; charset=utf-8",
       "cache-control": "no-store",

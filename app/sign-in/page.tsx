@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { demoSignIn, signIn } from "@/app/actions";
-import { getUser } from "@/lib/session";
+import BrandMark from "@/components/BrandMark";
+import { getUser, homeFor } from "@/lib/session";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 
@@ -8,13 +9,19 @@ const ERRORS: Record<string, string> = {
   invalid: "Email or password is not recognised.",
   mfa: "That sign-in attempt expired. Start again.",
   throttled: "Too many attempts. Wait a few minutes before trying again.",
+  suspended: "This account is suspended. Contact your clinic administrator.",
 };
 
-export default async function SignIn({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
+export default async function SignIn({ searchParams }: { searchParams: Promise<{ error?: string; reset?: string }> }) {
   const sp = await searchParams;
   const current = await getUser();
   const people = env.demoMode
-    ? (db.prepare("SELECT id, display_name, role FROM users WHERE is_demo = 1 ORDER BY role DESC, display_name").all() as {
+    ? (db
+        .prepare(
+          `SELECT id, display_name, role FROM users WHERE is_demo = 1
+           ORDER BY CASE role WHEN 'patient' THEN 0 WHEN 'clinician' THEN 1 WHEN 'clinic_admin' THEN 2 ELSE 3 END, display_name`
+        )
+        .all() as {
         id: number;
         display_name: string;
         role: string;
@@ -22,21 +29,13 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<{
     : [];
   return (
     <div className="signin">
-      <div className="signin-lockup">
-        <span className="mark" aria-hidden="true">
-          <svg viewBox="0 0 44 44" fill="none">
-            <ellipse cx="16.5" cy="22" rx="8" ry="11" fill="rgba(255, 173, 113, 0.14)" stroke="currentColor" strokeWidth="2" />
-            <ellipse cx="27.5" cy="22" rx="8" ry="11" fill="rgba(255, 173, 113, 0.14)" stroke="currentColor" strokeWidth="2" />
-          </svg>
-        </span>
-        <span className="brand">ThyroCare</span>
-      </div>
+      <BrandMark />
       <h1>Sign in</h1>
       <p className="sub">Your thyroid history, check-ins and shared records.</p>
       {current && (
         <p className="small" style={{ marginBottom: 14 }}>
           Signed in as <b>{current.display_name}</b>.{" "}
-          <Link className="link" href={current.role === "clinician" ? "/clinician" : "/thyroid"} style={{ color: "var(--apricot)" }}>
+          <Link className="link" href={await homeFor(current)} style={{ color: "var(--apricot)" }}>
             Continue
           </Link>{" "}
           or sign in as someone else below.
@@ -45,6 +44,11 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<{
       {sp.error && ERRORS[sp.error] && (
         <div className="toast" style={{ margin: "0 0 14px" }}>
           {ERRORS[sp.error]}
+        </div>
+      )}
+      {sp.reset === "1" && (
+        <div className="toast" style={{ margin: "0 0 14px" }}>
+          Password updated. Sign in with your new password.
         </div>
       )}
       <form action={signIn} className="stack" style={{ marginBottom: 22 }}>
@@ -60,6 +64,14 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<{
           Sign in
         </button>
       </form>
+      <p className="small" style={{ display: "flex", justifyContent: "space-between", gap: 12, marginBottom: 22 }}>
+        <Link className="link" href="/register" style={{ color: "var(--apricot)" }}>
+          Create an account
+        </Link>
+        <Link className="link" href="/forgot-password" style={{ color: "var(--apricot)" }}>
+          Forgot password?
+        </Link>
+      </p>
       {people.length > 0 && (
         <>
           <p className="field-label" style={{ marginBottom: 10 }}>
@@ -75,7 +87,15 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<{
                       {p.display_name}
                     </span>
                     <span className="r">
-                      {p.role === "clinician" ? "Clinician · Lagos Endocrine Clinic" : p.id === 2 ? "Patient · has shared records" : "Patient · demo data"}
+                      {p.role === "clinician"
+                        ? "Clinician · Lagos Endocrine Clinic"
+                        : p.role === "clinic_admin"
+                          ? "Clinic administrator · staff and settings"
+                          : p.role === "system_admin"
+                            ? "System administrator · read-only ops"
+                            : p.id === 2
+                              ? "Patient · has shared records"
+                              : "Patient · demo data"}
                     </span>
                   </span>
                   <span className="arrow">→</span>

@@ -3,10 +3,12 @@
  * static types, so queries cast to these once instead of leaking `any`.
  */
 
+export type Role = "patient" | "clinician" | "clinic_admin" | "system_admin";
+
 export type UserRow = {
   id: number;
   email: string;
-  role: "patient" | "clinician";
+  role: Role;
   display_name: string;
 };
 
@@ -15,6 +17,10 @@ export type PatientProfileRow = {
   condition: "hypo" | "hyper" | null;
   condition_source: string | null;
   timezone: string;
+  date_of_birth: string | null;
+  language: string | null;
+  clinic: string | null;
+  contact_pref: string | null;
   consent_at: string | null;
   setup_complete: number;
 };
@@ -23,6 +29,8 @@ export type ClinicianProfileRow = {
   user_id: number;
   clinic: string | null;
   title: string | null;
+  clinic_id: number | null;
+  account_status: string | null;
 };
 
 export type MedicationRow = {

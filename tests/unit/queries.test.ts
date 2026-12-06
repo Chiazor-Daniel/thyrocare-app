@@ -14,6 +14,7 @@ import {
   patientTimezone,
   weekStrip,
 } from "@/lib/queries";
+import { doseInstantOn } from "@/lib/schedule";
 
 describe("date helpers", () => {
   it("formats a local calendar date", () => {
@@ -53,17 +54,17 @@ describe("patient data", () => {
   it("finds today's earliest dose, ignoring other days", () => {
     const med = getMedication(2)!;
     db.prepare("DELETE FROM dose_events WHERE patient_id = 2").run();
-    const today = new Date();
-    const earlier = new Date(today);
-    earlier.setHours(7, 0, 0, 0);
-    const later = new Date(today);
-    later.setHours(20, 0, 0, 0);
-    const yesterday = new Date(today);
-    yesterday.setDate(yesterday.getDate() - 1);
+    const tz = patientTimezone(2);
+    const today = localDateIn(new Date(), tz);
+    const earlier = doseInstantOn(today, "07:00", tz)!;
+    const later = doseInstantOn(today, "20:00", tz)!;
+    const [y, m, d] = today.split("-").map(Number) as [number, number, number];
+    const yesterdayDate = new Date(Date.UTC(y, m - 1, d - 1)).toISOString().slice(0, 10);
+    const yesterday = doseInstantOn(yesterdayDate, "23:00", tz)!;
     const insert = db.prepare(
       "INSERT INTO dose_events (schedule_id, patient_id, scheduled_at, response_status) VALUES (?, 2, ?, 'taken')"
     );
-    insert.run(med.schedule_id, today.toISOString());
+    insert.run(med.schedule_id, later.toISOString());
     insert.run(med.schedule_id, earlier.toISOString());
     insert.run(med.schedule_id, yesterday.toISOString());
     expect(getDoseToday(2)?.scheduled_at).toBe(earlier.toISOString());

@@ -24,6 +24,13 @@ Sign in with a one-click demo card on `/sign-in`:
 | `amara@demo.local` | Patient, daily doses and check-ins |
 | `grace@demo.local` | Patient, has shared a record |
 | `adaeze@demo.local` | Clinician, Lagos Endocrine Clinic |
+| `admin@demo.local` | Clinic administrator, staff and clinic settings |
+| `ops@demo.local` | System administrator, read-only operations |
+
+Patients grant record access; a clinician sees only patients who shared with
+them. Administrators have no default access to patient health data: the clinic
+administrator manages staff and settings, the system administrator sees
+aggregate counts and configuration only.
 
 Password: `DEMO_PASSWORD` (default `thyrocare-demo`). MFA is off locally by
 default; to exercise it set `DEMO_MFA_SECRET` and `MFA_ENFORCED=1`, then run
@@ -44,12 +51,15 @@ no external database.
   extracted values, correct them as a new version. Originals are encrypted at
   rest and never rewritten.
 - **Records** — dose log, lab results, trends (d3 chart plus table), care
-  history, FHIR bundle download, and a safety card.
-- **Prepare for a visit** — printable summary for a 30/90/365-day window with a
-  deterministic content digest, shareable with a clinician for a fixed period
-  and scope.
+  history filtered by event type and date range, FHIR bundle download, and a
+  safety card.
+- **Prepare for a visit** — printable summary for a 30/90/365-day window with
+  symptoms, dose answers, labs, the medication schedule, a generated
+  timestamp, a "not a diagnosis" line, and a deterministic content digest;
+  shareable with a clinician for a fixed period and scope.
 - **Clinician view** — only patients with an active grant, review queue,
-  adherence ring, private notes, and "mark reviewed".
+  symptom filters, new/worsening flags, adherence ring, private notes, and
+  "mark reviewed".
 - **Real-time** — SSE pushes dose, check-in, lab and access events; the client
   falls back to polling when the stream is unavailable.
 
@@ -76,7 +86,7 @@ npm run demo:totp  # current TOTP code for the demo clinician
 | Sharing | Time-limited grants with `summary` / `labs` / `files` scopes |
 | API | Read-only FHIR R4 subset under `/api/fhir/*` |
 | Real-time | `globalThis` event bus + SSE route, per-user scope |
-| Observability | pino JSON logs with redaction, Prometheus text metrics, `/status`, `/api/health` |
+| Observability | pino JSON logs with redaction, Prometheus text metrics incl. §12 product gauges, `/status`, `/api/health` |
 | Resilience | Rate limits, retries with jitter, circuit breaker, non-blocking alert webhook |
 | Deployment | Multi-stage Docker image, compose with a data volume, optional Prometheus/Grafana |
 
@@ -98,6 +108,8 @@ Grafana.
 
 ## Documentation
 
+- [`docs/architecture.md`](docs/architecture.md) — context, request path and ER diagrams
+- [`docs/openapi.yaml`](docs/openapi.yaml) — OpenAPI 3.1 contract for `/api/*`
 - [`docs/threat-model.md`](docs/threat-model.md) — assets, STRIDE, residual risks
 - [`docs/fhir.md`](docs/fhir.md) — endpoints, scopes, mapping, limits
 - [`docs/runbook.md`](docs/runbook.md) — env, backup, restore, key rotation, troubleshooting
@@ -110,6 +122,8 @@ Grafana.
   notification, no reminders outside the app.
 - Single instance: SSE and rate limits are in-process; SQLite is a single file.
   Scale-out needs an external bus and database.
-- Password reset and MFA recovery codes are operator tasks, not UI flows.
+- Password reset posts a one-time link to `RESET_WEBHOOK_URL`; without a mail
+  webhook nothing is sent. MFA recovery codes are not implemented — clearing
+  `mfa_secret` is an operator task.
 - FHIR is a structural subset, not HL7-validator certified.
 - CSP is report-only; enforcing it needs nonces.

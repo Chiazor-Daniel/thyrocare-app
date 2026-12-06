@@ -1,4 +1,5 @@
 import { db } from "./db";
+import { doseInstantOn } from "./schedule";
 import type {
   LabReportRow,
   MedicationRow,
@@ -32,33 +33,42 @@ export function fmtTime(hhmm: string) {
   return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${ampm}`;
 }
 
+/** The medication with its current schedule: not ended, newest version first. */
 export function getMedication(patientId: number) {
+  const today = localDateIn(new Date(), patientTimezone(patientId));
   return db
     .prepare(
-      `SELECT m.*, s.id AS schedule_id, s.times_json
+      `SELECT m.*, s.id AS schedule_id, s.times_json, s.start_date, s.end_date, s.version AS schedule_version
        FROM medications m JOIN medication_schedules s ON s.medication_id = m.id
-       WHERE m.patient_id = ? ORDER BY m.id LIMIT 1`
+       WHERE m.patient_id = ? AND (s.end_date IS NULL OR s.end_date >= ?)
+       ORDER BY s.version DESC, s.id DESC LIMIT 1`
     )
-    .get(patientId) as
+    .get(patientId, today) as
     | {
         id: number;
         name: string;
         dose_value: number;
         dose_unit: string;
         instructions: string;
+        source: string | null;
         verification_status: string;
         schedule_id: number;
         times_json: string;
+        start_date: string | null;
+        end_date: string | null;
+        schedule_version: number;
       }
     | undefined;
 }
 
 export function getDoseToday(patientId: number) {
-  const now = new Date();
-  const from = new Date(now);
-  from.setHours(0, 0, 0, 0);
-  const to = new Date(from);
-  to.setDate(to.getDate() + 1);
+  const tz = patientTimezone(patientId);
+  const today = localDateIn(new Date(), tz);
+  const [y, m, d] = today.split("-").map(Number) as [number, number, number];
+  const tomorrow = new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
+  const from = doseInstantOn(today, "00:00", tz);
+  const to = doseInstantOn(tomorrow, "00:00", tz);
+  if (!from || !to) return undefined;
   return db
     .prepare(
       `SELECT * FROM dose_events WHERE patient_id = ? AND scheduled_at >= ? AND scheduled_at < ? ORDER BY scheduled_at LIMIT 1`

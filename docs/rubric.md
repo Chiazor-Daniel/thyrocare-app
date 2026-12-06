@@ -18,6 +18,10 @@ Each row is checkable: open the file, run the test file, or run the command.
 | Profile editing (name, condition, time zone) | `app/(main)/settings/page.tsx`, `updateProfile` | manual: save and see toast |
 | Clinician "mark reviewed" and review queue | `markReviewed`, `app/clinician/page.tsx`, patient record page | manual: patient card flips to Reviewed |
 | Patient-confirmed lab values; corrections versioned | `confirmLab`, `correctLab`, `lab_results` | `tests/integration/db.test.ts` |
+| Care history filters by event type and date range (§4.6) | `app/(main)/records/page.tsx` history tab | manual: `/records?tab=history&event=lab&from=…` |
+| Visit report includes symptoms, dose answers, labs, medication schedule, generated time and disclaimer (§4.6) | `app/(main)/prepare/preview/page.tsx`, `components/PrintButton.tsx` | manual: Prepare → Preview → Print |
+| Clinician symptom list filters by severity and date, flags new/worsening | `app/clinician/patients/[id]/page.tsx` | manual: open a patient with a grant |
+| §12 usage metrics as aggregates, never clinical outcomes | `lib/product-metrics.ts` | `tests/unit/product-metrics.test.ts`; `/status` |
 
 ## Architecture and code quality
 
@@ -36,6 +40,7 @@ Each row is checkable: open the file, run the test file, or run the command.
 | Encrypted lab files (AES-256-GCM) | `lib/crypto.ts`, `app/api/lab-files/[id]` | `tests/unit/crypto.test.ts` |
 | Every trust boundary validated (zod) | `lib/validation.ts`, `lib/fhir/validate.ts` | `tests/unit/validation.test.ts`, `tests/unit/fhir.test.ts` |
 | Grant scope enforced per page, file and API | `lib/access.ts`, `lib/fhir/auth.ts` | `tests/unit/access.test.ts` |
+| Four roles with least privilege: patient, clinician, clinic admin, system admin; admins get no patient records and suspended clinicians lose the session | `lib/session.ts`, `lib/fhir/auth.ts`, `app/clinic-admin/page.tsx`, `app/system-admin/page.tsx` | `tests/unit/session.test.ts`, `tests/unit/fhir.test.ts`, `tests/unit/validation.test.ts` |
 | Security headers, request ids | `proxy.ts` | `curl -I http://localhost:3000/` |
 | Threat model and residual risks | `docs/threat-model.md` | review |
 
@@ -55,12 +60,13 @@ Each row is checkable: open the file, run the test file, or run the command.
 | Read-only FHIR R4 subset with `OperationOutcome` errors | `lib/fhir/`, `app/api/fhir/**` | `tests/unit/fhir.test.ts` |
 | `CapabilityStatement` and documented limits | `capabilityStatement()`, `docs/fhir.md` | `curl /api/fhir/$metadata` |
 | Audited FHIR reads, `no-store` | `fhirGet` | `tests/unit/fhir.test.ts` |
+| Machine-readable contract for every HTTP route | `docs/openapi.yaml` (OpenAPI 3.1) | review; paste into an OpenAPI viewer |
 
 ## Testing
 
 | Claim | Evidence | Command |
 |---|---|---|
-| Unit, integration and property tests | 16 unit files, 1 integration, 1 property (102 tests) | `npm run test:ci` |
+| Unit, integration and property tests | 17 unit files, 1 integration, 1 property (111 tests) | `npm run test:ci` |
 | Coverage threshold on `lib/**` | 90% statements / 93% lines overall | `npm run test:ci` |
 | Results recorded | `docs/test-report.md` | review |
 
@@ -80,6 +86,7 @@ Each row is checkable: open the file, run the test file, or run the command.
 |---|---|---|
 | Structured JSON logs with PHI redaction | `lib/log.ts`, `proxy.ts` | `npm run dev`, observe stdout |
 | Prometheus metrics for actions, rate limits, alerts, SSE, responses, DB size, uptime | `lib/metrics.ts`, `app/api/metrics` | `curl /api/metrics` |
+| §12 product gauges (check-ins, diary, dose response, lab completeness, sharing) | `lib/product-metrics.ts` | `curl -H "Authorization: Bearer $METRICS_TOKEN" /api/metrics \| grep thyrocare_product_` |
 | Token-gated metrics in production | `authorized()` in metrics route | `docs/runbook.md` |
 | Human status page | `app/status` | open `/status` |
 | Liveness with dependency checks | `app/api/health` | `curl /api/health` |
@@ -99,6 +106,8 @@ Each row is checkable: open the file, run the test file, or run the command.
 | Document | Purpose |
 |---|---|
 | `README.md` | What it is, how to run, where things live |
+| `docs/architecture.md` | Context, request path and ER diagrams (Mermaid) |
+| `docs/openapi.yaml` | OpenAPI 3.1 contract for `/api/*` |
 | `docs/threat-model.md` | Assets, STRIDE, residual risks |
 | `docs/fhir.md` | Endpoints, auth, mapping, limits |
 | `docs/runbook.md` | Env, Docker, backup, rotation, troubleshooting |

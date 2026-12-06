@@ -37,7 +37,34 @@ export default async function Settings({ searchParams }: { searchParams: Promise
               <option value="hypo">Hypothyroidism</option>
               <option value="hyper">Hyperthyroidism</option>
             </select>
-            <span className="form-help">This is entered by you, not confirmed by a clinician.</span>
+            <span className="form-help">
+              This is entered by you, not confirmed by a clinician.{profile?.condition_source === "patient" ? " Last saved as patient-entered." : ""}
+            </span>
+          </div>
+          <div className="field">
+            <label htmlFor="dateOfBirth">Date of birth</label>
+            <input id="dateOfBirth" className="input" name="dateOfBirth" type="date" defaultValue={profile?.date_of_birth ?? ""} />
+            <span className="form-help">Optional. Used only to make your record easier to identify.</span>
+          </div>
+          <div className="field">
+            <label htmlFor="language">Preferred language</label>
+            <select id="language" className="input" name="language" defaultValue={profile?.language ?? "en"}>
+              <option value="en">English</option>
+              <option value="de">Deutsch</option>
+            </select>
+          </div>
+          <div className="field">
+            <label htmlFor="clinic">Treating clinic</label>
+            <input id="clinic" className="input" name="clinic" defaultValue={profile?.clinic ?? ""} maxLength={120} placeholder="Optional" />
+            <span className="form-help">Shown on your visit summary. You still choose which clinician sees your record.</span>
+          </div>
+          <div className="field">
+            <label htmlFor="contactPref">Contact preference</label>
+            <select id="contactPref" className="input" name="contactPref" defaultValue={profile?.contact_pref ?? "in_app"}>
+              <option value="in_app">In-app only</option>
+              <option value="email">Email</option>
+            </select>
+            <span className="form-help">Reminders appear in the app. Nothing is sent by push or email in this demo.</span>
           </div>
           <div className="field">
             <label htmlFor="timezone">Time zone</label>

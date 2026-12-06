@@ -1,4 +1,4 @@
-# Test report — 2026-12-06
+# Test report — 2026-12-07
 
 Environment: Linux, Node 22.22.2, npm, Vitest 5 (v8 coverage, forks pool).
 Command: `npm run check` (typegen → `tsc --noEmit` → ESLint → `vitest run
@@ -11,7 +11,7 @@ Command: `npm run check` (typegen → `tsc --noEmit` → ESLint → `vitest run
 | Typegen | pass |
 | Typecheck | no errors |
 | Lint | no warnings |
-| Tests | **18 files, 102 tests, all passing** |
+| Tests | **19 files, 111 tests, all passing** |
 | Coverage thresholds (`lib/**`: 70% lines/functions/statements, 60% branches) | pass |
 | Production build | pass; `/settings` and all existing routes build |
 
@@ -19,10 +19,10 @@ Command: `npm run check` (typegen → `tsc --noEmit` → ESLint → `vitest run
 
 | Metric | Result |
 |---|---|
-| Statements | 90.23% (656/727) |
-| Branches | 74.55% (334/448) |
-| Functions | 89.75% (149/166) |
-| Lines | 93.64% (575/614) |
+| Statements | 90.28% (734/813) |
+| Branches | 74.74% (373/499) |
+| Functions | 89.88% (160/178) |
+| Lines | 93.62% (646/690) |
 
 Lowest-covered modules: `lib/env.ts` 53.8% statements (boot-time validation is
 partly environment-specific), `lib/alerts.ts` 81.8%, `lib/rules.ts` 78.6% –
@@ -30,8 +30,9 @@ the uncovered lines are guard paths and unreachable branches.
 
 ## Suites
 
-**Unit (16):** access, alerts, crypto, events, fhir, log, metrics, password,
-queries, red-flags, resilience, schedule, session, symptoms, totp, validation.
+**Unit (17):** access, alerts, crypto, events, fhir, log, metrics, password,
+product-metrics, queries, red-flags, resilience, schedule, session, symptoms,
+totp, validation.
 
 **Integration (1):** `tests/integration/db.test.ts` — temp database, schema and
 seed, versioned lab corrections, audit writes, busy-retry behaviour.
@@ -56,6 +57,16 @@ working demo data was not modified:
    with a text equivalent.
 6. Layout checked at 390×844 and 1280×800: entire thyroid and bust visible,
    no scroll needed to identify the gland, no overlap with the bottom bar.
+7. Rebuilt production server: `/sign-in` and `/status` return 200, `/api/health`
+   reports database and uploads ok, and `/status` renders the "Product use"
+   section with check-in, dose-response, lab-completeness and sharing rows.
+8. `/api/metrics` returns 404 without `METRICS_TOKEN` in production as designed;
+   the product gauges are covered by `tests/unit/product-metrics.test.ts`.
+9. `/clinic-admin` renders the clinic's staff (Adaeze Nwosu, Active) and both
+   forms; `/system-admin` renders role counts and configuration flags. Signed
+   out, both redirect to `/sign-in`; a system admin opening `/clinic-admin` is
+   redirected to `/system-admin`; both admin roles get 403 from
+   `/api/fhir/Patient/1` and `/api/fhir/Bundle?patient=1`.
 
 ## Not covered
 
@@ -65,5 +76,8 @@ working demo data was not modified:
   through a real browser connection.
 - Docker image build is exercised in CI, not in this local report.
 - The extractor is a deterministic demo fixture; OCR quality is not tested.
+- The new care-history filters and the visit-report medication card were
+  verified by typecheck, lint and the production build, not by a signed-in
+  browser pass in this round.
 - One cosmetic Vitest warning about `__dirname` in an ESM config appears in the
   log; it does not affect results.

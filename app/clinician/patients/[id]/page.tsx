@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { markReviewed, saveClinicianNote, signOut } from "@/app/actions";
+import { amendMedication, markReviewed, saveClinicianNote, signOut } from "@/app/actions";
 import { requireClinician } from "@/lib/session";
 import { db, audit } from "@/lib/db";
 import { activeGrant, canReadPatient, grantScope } from "@/lib/access";
-import { patientOverview, latestResult, fmtDate } from "@/lib/queries";
+import { patientOverview, latestResult, fmtDate, getMedication } from "@/lib/queries";
 import { adherenceSummary } from "@/lib/rules";
 import { RED_FLAG_LABEL } from "@/lib/red-flags";
 import LabTable from "@/components/LabTable";
@@ -18,7 +18,7 @@ export default async function PatientRecord({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ toast?: string }>;
+  searchParams: Promise<{ toast?: string; sym?: string; sev?: string; from?: string; to?: string }>;
 }) {
   const u = await requireClinician();
   const { id } = await params;
@@ -60,6 +60,8 @@ export default async function PatientRecord({
   audit(u.id, patientId, "clinician.record_viewed", "patient_record", patientId);
   const scopes = grantScope(grant);
   const overview = patientOverview(patientId);
+  const med = getMedication(patientId);
+  const medTimes: string[] = med ? (JSON.parse(med.times_json) as string[]) : ["07:00"];
   const tsh = latestResult(patientId, "TSH");
   const now = new Date();
   const adherence = adherenceSummary(patientId, new Date(now.getTime() - 90 * 864e5).toISOString(), now.toISOString());
@@ -84,6 +86,27 @@ export default async function PatientRecord({
   const reviewed = db
     .prepare("SELECT created_at FROM audit_events WHERE actor_id = ? AND patient_id = ? AND action = 'clinician.reviewed' ORDER BY id DESC LIMIT 1")
     .get(u.id, patientId) as { created_at: string } | undefined;
+
+  const severity = ["Mild", "Moderate", "Severe"].includes(sp.sev ?? "") ? sp.sev! : "";
+  const label = sp.sym ?? "";
+  const isDate = (v?: string) => /^\d{4}-\d{2}-\d{2}$/.test(v ?? "");
+  const fromDate = isDate(sp.from) ? sp.from! : "";
+  const toDate = isDate(sp.to) ? sp.to! : "";
+  const filtering = Boolean(severity || label || fromDate || toDate);
+  const dateOf = (e: (typeof overview.entries)[number]) => e.local_date ?? e.captured_at.slice(0, 10);
+  const shownEntries = overview.entries
+    .filter((e) => {
+      const day = dateOf(e);
+      if (fromDate && day < fromDate) return false;
+      if (toDate && day > toDate) return false;
+      if (!severity && !label) return true;
+      return e.items.some((i) => (!severity || i.severity === severity) && (!label || i.label === label));
+    })
+    .slice(0, filtering ? 12 : 6);
+  const itemLabels = [...new Set(overview.entries.flatMap((e) => e.items.map((i) => i.label ?? "")).filter(Boolean))].sort();
+  const firstEntryFor = new Map<string, number>();
+  for (const e of [...overview.entries].reverse())
+    for (const i of e.items) if (i.symptom_code && !firstEntryFor.has(i.symptom_code)) firstEntryFor.set(i.symptom_code, e.id);
 
   return (
     <main className="page">
@@ -155,13 +178,119 @@ export default async function PatientRecord({
         </section>
 
         <section className="card">
-          <span className="card-title">Recent check-ins</span>
+          <span className="card-title">Medication schedule</span>
+          <p className="tiny">
+            Amending starts a new schedule version today. Doses the patient already answered stay as recorded, and the change is written to the
+            audit trail.
+          </p>
+          <form action={amendMedication} className="form-grid" style={{ marginTop: 10 }}>
+            <input type="hidden" name="patientId" value={patientId} />
+            <div className="field">
+              <label htmlFor="med-name">Medicine</label>
+              <input id="med-name" className="input" name="name" defaultValue={med?.name ?? ""} maxLength={120} required />
+            </div>
+            <div className="field">
+              <label htmlFor="med-dose">Dose</label>
+              <div style={{ display: "flex", gap: 10 }}>
+                <input
+                  id="med-dose"
+                  className="input"
+                  name="doseValue"
+                  type="number"
+                  min="0.001"
+                  step="any"
+                  defaultValue={med?.dose_value ?? ""}
+                  required
+                  style={{ flex: 1 }}
+                />
+                <select className="input" name="doseUnit" defaultValue={med?.dose_unit ?? "mcg"} aria-label="Dose unit" style={{ width: 90 }}>
+                  {["mcg", "mg", "g", "ml", "IU"].map((unit) => (
+                    <option key={unit} value={unit}>
+                      {unit}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <div className="field">
+              <label htmlFor="med-time">Dose times</label>
+              <div style={{ display: "flex", gap: 10 }}>
+                <input id="med-time" className="input" name="times" type="time" defaultValue={medTimes[0] ?? "07:00"} required style={{ flex: 1 }} />
+                <input className="input" name="times" type="time" defaultValue={medTimes[1] ?? ""} aria-label="Second dose time (optional)" style={{ flex: 1 }} />
+              </div>
+            </div>
+            <div className="field">
+              <label htmlFor="med-instructions">Instructions</label>
+              <input id="med-instructions" className="input" name="instructions" defaultValue={med?.instructions ?? ""} maxLength={300} />
+            </div>
+            <button className="btn btn--primary btn--small" type="submit">
+              Save schedule
+            </button>
+          </form>
+        </section>
+
+        <section className="card">
+          <div className="spread">
+            <span className="card-title">Check-ins</span>
+            {filtering && (
+              <Link className="link" href={`/clinician/patients/${patientId}`}>
+                Clear filters
+              </Link>
+            )}
+          </div>
+          <form method="get" className="form-grid" style={{ marginTop: 8 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))", gap: 10 }}>
+              <label className="field">
+                <span className="field-label">Symptom</span>
+                <select className="input" name="sym" defaultValue={label}>
+                  <option value="">All symptoms</option>
+                  {itemLabels.map((l) => (
+                    <option key={l} value={l}>
+                      {l}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="field">
+                <span className="field-label">Severity</span>
+                <select className="input" name="sev" defaultValue={severity}>
+                  <option value="">Any severity</option>
+                  {["Mild", "Moderate", "Severe"].map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="field">
+                <span className="field-label">From</span>
+                <input className="input" type="date" name="from" defaultValue={fromDate} />
+              </label>
+              <label className="field">
+                <span className="field-label">To</span>
+                <input className="input" type="date" name="to" defaultValue={toDate} />
+              </label>
+            </div>
+            <button className="btn btn--ghost btn--small" type="submit">
+              Apply filters
+            </button>
+          </form>
           {overview.entries.length === 0 && <div className="empty">No check-ins recorded.</div>}
-          {overview.entries.slice(0, 6).map((e) => (
+          {overview.entries.length > 0 && shownEntries.length === 0 && <div className="empty">No check-ins match these filters.</div>}
+          {shownEntries.map((e) => (
             <div className="row" key={e.id} style={{ alignItems: "flex-start" }}>
               <div className="t">
                 <div className="l">{fmtDate(e.captured_at)}</div>
-                <div className="s">{e.items.map((i) => `${i.label} (${i.severity})`).join(" · ") || "No symptoms selected"}</div>
+                <div className="s">
+                  {e.items.map((i) => (
+                    <span key={i.id}>
+                      {i.label} ({i.severity}){" "}
+                      {i.symptom_code && firstEntryFor.get(i.symptom_code) === e.id && <span className="pill pill--info">New</span>}{" "}
+                      {i.trend === "Worse" && <span className="pill pill--missed">Worsening</span>}{" "}
+                    </span>
+                  ))}
+                  {e.items.length === 0 && "No symptoms selected"}
+                </div>
                 {e.context_text && <div className="s">{e.context_text}</div>}
                 {e.note && <div className="s">“{e.note}”</div>}
               </div>
@@ -170,6 +299,7 @@ export default async function PatientRecord({
               )}
             </div>
           ))}
+          {filtering && shownEntries.length > 0 && <p className="tiny">Showing up to 12 matching check-ins.</p>}
         </section>
 
         <section className="card">

@@ -2,7 +2,7 @@ import Link from "next/link";
 import crypto from "node:crypto";
 import { requirePatient } from "@/lib/session";
 import { db } from "@/lib/db";
-import { fmtDate, getMedication } from "@/lib/queries";
+import { fmtDate, fmtTime, getMedication } from "@/lib/queries";
 import { adherenceSummary, STATUS_LABEL } from "@/lib/rules";
 import LabTable from "@/components/LabTable";
 import PrintButton from "@/components/PrintButton";
@@ -98,6 +98,27 @@ export default async function Preview({
             Share with a clinician
           </Link>
         </div>
+
+        {med && (
+          <section className="card">
+            <h2>Medication schedule</h2>
+            <div className="row">
+              <div className="t">
+                <div className="l">
+                  {med.name} · {med.dose_value} {med.dose_unit}
+                </div>
+                <div className="s">
+                  {(JSON.parse(med.times_json) as string[]).map(fmtTime).join(" and ")}
+                  {med.instructions ? ` · ${med.instructions}` : ""}
+                </div>
+              </div>
+            </div>
+            <p className="tiny" style={{ marginTop: 8 }}>
+              Source: {med.source ?? "patient entry"}
+              {med.verification_status === "verified" ? " · clinician-verified" : " · not verified by a clinician"}.
+            </p>
+          </section>
+        )}
 
         {types.includes("symptoms") && (
           <section className="card">

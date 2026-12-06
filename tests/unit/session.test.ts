@@ -16,8 +16,19 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
-const { bumpSessionVersion, clearUser, getUser, homeFor, requireClinician, requirePatient, setUser, signSession, verifySession } =
-  await import("@/lib/session");
+const {
+  bumpSessionVersion,
+  clearUser,
+  getUser,
+  homeFor,
+  requireClinicAdmin,
+  requireClinician,
+  requirePatient,
+  requireSystemAdmin,
+  setUser,
+  signSession,
+  verifySession,
+} = await import("@/lib/session");
 const { db } = await import("@/lib/db");
 
 beforeEach(() => jar.clear());
@@ -74,14 +85,33 @@ describe("guards", () => {
   it("sends anonymous users to sign-in", async () => {
     await expect(requirePatient()).rejects.toThrow("REDIRECT:/sign-in");
     await expect(requireClinician()).rejects.toThrow("REDIRECT:/sign-in");
+    await expect(requireClinicAdmin()).rejects.toThrow("REDIRECT:/sign-in");
+    await expect(requireSystemAdmin()).rejects.toThrow("REDIRECT:/sign-in");
   });
 
   it("sends each role to its own home", async () => {
     await setUser(3);
     await expect(requirePatient()).rejects.toThrow("REDIRECT:/clinician");
+    await expect(requireClinicAdmin()).rejects.toThrow("REDIRECT:/clinician");
     await setUser(1);
     await expect(requireClinician()).rejects.toThrow("REDIRECT:/thyroid");
+    await expect(requireClinicAdmin()).rejects.toThrow("REDIRECT:/thyroid");
     expect((await requirePatient()).id).toBe(1);
+    await setUser(4);
+    await expect(requirePatient()).rejects.toThrow("REDIRECT:/clinic-admin");
+    expect((await requireClinicAdmin()).id).toBe(4);
+    await setUser(5);
+    await expect(requireClinicAdmin()).rejects.toThrow("REDIRECT:/system-admin");
+    expect((await requireSystemAdmin()).id).toBe(5);
+  });
+
+  it("ends a suspended clinician's session mid-use", async () => {
+    await setUser(3);
+    expect(await getUser()).not.toBeNull();
+    db.prepare("UPDATE clinician_profiles SET account_status = 'suspended' WHERE user_id = 3").run();
+    expect(await getUser()).toBeNull();
+    db.prepare("UPDATE clinician_profiles SET account_status = 'active' WHERE user_id = 3").run();
+    expect(await getUser()).not.toBeNull();
   });
 });
 
@@ -89,6 +119,8 @@ describe("homeFor", () => {
   it("picks the right landing page", async () => {
     expect(await homeFor(null)).toBe("/sign-in");
     expect(await homeFor({ id: 3, email: "c@demo.local", role: "clinician", display_name: "Clinician" })).toBe("/clinician");
+    expect(await homeFor({ id: 4, email: "a@demo.local", role: "clinic_admin", display_name: "Admin" })).toBe("/clinic-admin");
+    expect(await homeFor({ id: 5, email: "o@demo.local", role: "system_admin", display_name: "Ops" })).toBe("/system-admin");
     const patient = { id: 2, email: "p2@demo.local", role: "patient" as const, display_name: "Patient" };
     db.prepare("UPDATE patient_profiles SET setup_complete = 0 WHERE user_id = 2").run();
     expect(await homeFor(patient)).toBe("/setup");

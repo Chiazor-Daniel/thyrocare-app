@@ -16,7 +16,18 @@ const TABS = [
   ["history", "Care history"],
 ] as const;
 
-export default async function Records({ searchParams }: { searchParams: Promise<{ tab?: string; toast?: string }> }) {
+const EVENT_TYPES = [
+  ["checkin", "Check-ins"],
+  ["dose", "Dose answers"],
+  ["lab", "Lab reports"],
+  ["share", "Sharing changes"],
+] as const;
+
+export default async function Records({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string; toast?: string; event?: string; from?: string; to?: string }>;
+}) {
   const u = await requirePatient();
   const sp = await searchParams;
   const tab = TABS.some(([k]) => k === sp.tab) ? sp.tab! : "medication";
@@ -24,6 +35,9 @@ export default async function Records({ searchParams }: { searchParams: Promise<
   const med = getMedication(u.id);
   const doses = db
     .prepare("SELECT * FROM dose_events WHERE patient_id = ? ORDER BY scheduled_at DESC LIMIT 14")
+    .all(u.id) as DoseEventRow[];
+  const historyDoses = db
+    .prepare("SELECT * FROM dose_events WHERE patient_id = ? ORDER BY scheduled_at DESC LIMIT 200")
     .all(u.id) as DoseEventRow[];
 
   const reports = db.prepare("SELECT * FROM lab_reports WHERE patient_id = ? ORDER BY sample_date DESC").all(u.id) as LabReportRow[];
@@ -42,7 +56,9 @@ export default async function Records({ searchParams }: { searchParams: Promise<
   const trendByCode = new Map<string, Trend[]>();
   for (const t of trends) trendByCode.set(t.code, [...(trendByCode.get(t.code) ?? []), t]);
 
-  const entries = db.prepare("SELECT * FROM symptom_entries WHERE patient_id = ? ORDER BY captured_at DESC LIMIT 20").all(u.id) as SymptomEntryRow[];
+  const entries = db
+    .prepare("SELECT * FROM symptom_entries WHERE patient_id = ? ORDER BY captured_at DESC LIMIT 200")
+    .all(u.id) as SymptomEntryRow[];
   const entryItems = entries.length
     ? (db
         .prepare(`SELECT * FROM symptom_items WHERE entry_id IN (${entries.map(() => "?").join(",")})`)
@@ -55,25 +71,40 @@ export default async function Records({ searchParams }: { searchParams: Promise<
     )
     .all(u.id) as (ShareGrantRow & { clinician: string })[];
 
-  const history: { at: string; text: string }[] = [
+  const allHistory: { at: string; type: string; text: string }[] = [
     ...entries.map((e) => ({
       at: e.captured_at,
+      type: "checkin",
       text: `Check-in saved: ${entryItems.filter((i) => i.entry_id === e.id).map((i) => `${i.label} (${i.severity})`).join(", ") || "no symptoms"}${
         e.red_flag_level && RED_FLAG_LABEL[e.red_flag_level] ? ` · ${RED_FLAG_LABEL[e.red_flag_level]}` : ""
       }`,
     })),
-    ...doses.slice(0, 10).map((d) => ({
+    ...historyDoses.map((d) => ({
       at: d.scheduled_at,
+      type: "dose",
       text: `Dose: ${d.response_status === "unanswered" ? "No response recorded" : d.response_status}`,
     })),
-    ...reports.map((r) => ({ at: r.uploaded_at ?? r.sample_date, text: `Lab report uploaded: sample ${fmtDate(r.sample_date)}` })),
+    ...reports.map((r) => ({ at: r.uploaded_at ?? r.sample_date, type: "lab", text: `Lab report uploaded: sample ${fmtDate(r.sample_date)}` })),
     ...grants.flatMap((g) => [
-      { at: g.created_at, text: `Shared records with ${g.clinician}` },
-      ...(g.revoked_at ? [{ at: g.revoked_at, text: `Access revoked for ${g.clinician}` }] : []),
+      { at: g.created_at, type: "share", text: `Shared records with ${g.clinician}` },
+      ...(g.revoked_at ? [{ at: g.revoked_at, type: "share", text: `Access revoked for ${g.clinician}` }] : []),
     ]),
-  ]
-    .sort((a, b) => (a.at < b.at ? 1 : -1))
-    .slice(0, 24);
+  ].sort((a, b) => (a.at < b.at ? 1 : -1));
+
+  const event = EVENT_TYPES.some(([k]) => k === sp.event) ? sp.event! : "";
+  const isDate = (v?: string) => /^\d{4}-\d{2}-\d{2}$/.test(v ?? "");
+  const fromDay = isDate(sp.from) ? sp.from! : "";
+  const toDay = isDate(sp.to) ? sp.to! : "";
+  const filteringHistory = Boolean(event || fromDay || toDay);
+  const history = allHistory
+    .filter((h) => {
+      const day = h.at.slice(0, 10);
+      if (event && h.type !== event) return false;
+      if (fromDay && day < fromDay) return false;
+      if (toDay && day > toDay) return false;
+      return true;
+    })
+    .slice(0, 100);
 
   const compiled = new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
@@ -315,10 +346,47 @@ export default async function Records({ searchParams }: { searchParams: Promise<
 
           {tab === "history" && (
             <section className="sheet-sec">
+              <div className="spread">
+                <h2 className="sheet-title" style={{ margin: 0 }}>
+                  Care history
+                </h2>
+                {filteringHistory && (
+                  <Link className="link" href="/records?tab=history">
+                    Clear filters
+                  </Link>
+                )}
+              </div>
+              <form method="get" className="form-grid" style={{ marginTop: 10 }}>
+                <input type="hidden" name="tab" value="history" />
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))", gap: 10 }}>
+                  <label className="field">
+                    <span className="field-label">Event type</span>
+                    <select className="input" name="event" defaultValue={event}>
+                      <option value="">All events</option>
+                      {EVENT_TYPES.map(([key, label]) => (
+                        <option key={key} value={key}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="field">
+                    <span className="field-label">From</span>
+                    <input className="input" type="date" name="from" defaultValue={fromDay} />
+                  </label>
+                  <label className="field">
+                    <span className="field-label">To</span>
+                    <input className="input" type="date" name="to" defaultValue={toDay} />
+                  </label>
+                </div>
+                <button className="btn btn--ghost btn--small" type="submit">
+                  Apply filters
+                </button>
+              </form>
               {history.length === 0 ? (
-                <p className="sheet-empty">Nothing recorded yet.</p>
+                <p className="sheet-empty">{filteringHistory ? "No events match these filters." : "Nothing recorded yet."}</p>
               ) : (
-                <table className="data">
+                <table className="data" style={{ marginTop: 10 }}>
                   <thead>
                     <tr>
                       <th>When</th>
@@ -339,6 +407,7 @@ export default async function Records({ searchParams }: { searchParams: Promise<
               )}
               <p className="tiny" style={{ marginTop: 12 }}>
                 Built from your check-ins, dose answers, lab uploads and sharing changes.
+                {filteringHistory && history.length > 0 ? ` Showing up to 100 matching events.` : ""}
               </p>
             </section>
           )}

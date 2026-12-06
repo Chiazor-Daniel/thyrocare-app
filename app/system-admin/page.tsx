@@ -1,0 +1,135 @@
+import Link from "next/link";
+import { signOut } from "@/app/actions";
+import { db } from "@/lib/db";
+import { env } from "@/lib/env";
+import { dbSizeBytes } from "@/lib/metrics";
+import { requireSystemAdmin } from "@/lib/session";
+
+type RoleCount = { role: string; n: number };
+
+const ROLE_LABEL: Record<string, string> = {
+  patient: "Patients",
+  clinician: "Clinicians",
+  clinic_admin: "Clinic administrators",
+  system_admin: "System administrators",
+};
+
+function flag(on: boolean) {
+  return on ? "on" : "off";
+}
+
+export default async function SystemAdmin() {
+  const u = await requireSystemAdmin();
+  const roles = db.prepare("SELECT role, COUNT(*) AS n FROM users GROUP BY role ORDER BY role").all() as RoleCount[];
+  const clinics = (db.prepare("SELECT COUNT(*) AS n FROM clinics").get() as { n: number }).n;
+  const size = dbSizeBytes();
+
+  const config: [string, string][] = [
+    ["Environment", env.nodeEnv],
+    ["Public base URL", env.appBaseUrl],
+    ["Demo sign-in", flag(env.demoMode)],
+    ["MFA enforced", flag(env.mfaEnforced)],
+    ["Secure cookies", flag(env.cookieSecure)],
+    ["Metrics token", flag(Boolean(env.metricsToken))],
+    ["Alert webhook", flag(Boolean(env.alertWebhookUrl))],
+    ["Password-reset webhook", flag(Boolean(env.resetWebhookUrl))],
+    ["Log level", env.logLevel],
+    ["Database size", size === null ? "unknown" : `${(size / 1024).toFixed(0)} KiB`],
+  ];
+
+  return (
+    <main className="page" style={{ maxWidth: 720, margin: "0 auto", width: "100%" }}>
+      <header className="topbar">
+        <div>
+          <div className="brand">ThyroCare</div>
+          <div className="who">{u.email}</div>
+        </div>
+        <form action={signOut}>
+          <button className="icon-btn" type="submit" aria-label="Sign out">
+            ↩
+          </button>
+        </form>
+      </header>
+      <h1 className="page-title">System administration</h1>
+      <p className="page-sub">
+        Read-only operations view. Patient health data is not shown here and is not readable with this role — every read of a record is audited
+        against the grant that allowed it.
+      </p>
+      <div className="wrap">
+        <section className="card" aria-labelledby="accounts-heading">
+          <h2 id="accounts-heading" className="card-title">
+            Accounts
+          </h2>
+          <div className="stack">
+            <div className="row">
+              <div className="t">
+                <div className="l">Clinics</div>
+              </div>
+              <div className="v">{clinics}</div>
+            </div>
+            {roles.map((r) => (
+              <div key={r.role} className="row">
+                <div className="t">
+                  <div className="l">{ROLE_LABEL[r.role] ?? r.role}</div>
+                </div>
+                <div className="v">{r.n}</div>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <section className="card" aria-labelledby="config-heading" style={{ marginTop: 16 }}>
+          <h2 id="config-heading" className="card-title">
+            Configuration
+          </h2>
+          <div className="stack">
+            {config.map(([k, v]) => (
+              <div key={k} className="row">
+                <div className="t">
+                  <div className="l">{k}</div>
+                </div>
+                <div className="v">{v}</div>
+              </div>
+            ))}
+          </div>
+          <p className="small" style={{ marginTop: 10 }}>
+            Values come from the process environment at boot. Change them in the deployment, not here.
+          </p>
+        </section>
+
+        <section className="card" aria-labelledby="checks-heading" style={{ marginTop: 16 }}>
+          <h2 id="checks-heading" className="card-title">
+            Checks
+          </h2>
+          <div className="stack">
+            <Link className="row" href="/status">
+              <div className="t">
+                <div className="l">Status and product metrics</div>
+                <div className="s">Aggregate counts only</div>
+              </div>
+              <span className="v">→</span>
+            </Link>
+            <Link className="row" href="/api/health">
+              <div className="t">
+                <div className="l">Health probe</div>
+                <div className="s">200 when the database answers, 503 otherwise</div>
+              </div>
+              <span className="v">→</span>
+            </Link>
+            <Link className="row" href="/api/metrics">
+              <div className="t">
+                <div className="l">Prometheus metrics</div>
+                <div className="s">{env.metricsToken ? "Requires the bearer token" : "No token configured"}</div>
+              </div>
+              <span className="v">→</span>
+            </Link>
+          </div>
+        </section>
+
+        <p className="small" style={{ marginTop: 18 }}>
+          Need to suspend a clinician or change a clinic name? A clinic administrator does that from their own account.
+        </p>
+      </div>
+    </main>
+  );
+}

@@ -60,6 +60,14 @@ function instantAt(year: number, month: number, day: number, minutes: number, tz
   return new Date(guess - offsetMs(new Date(guess), tz));
 }
 
+/** Instant of `hhmm` on a local calendar date (`YYYY-MM-DD`) in `tz`. */
+export function doseInstantOn(localDate: string, hhmm: string, tz: string): Date | null {
+  const date = /^(\d{4})-(\d{2})-(\d{2})$/.exec(localDate);
+  const minutes = hhmmToMinutes(hhmm);
+  if (!date || minutes === null) return null;
+  return instantAt(Number(date[1]), Number(date[2]), Number(date[3]), minutes, tz);
+}
+
 export type NextDose = { at: Date; hhmm: string; quiet: boolean; minutesUntil: number };
 
 /** Earliest scheduled time strictly after `now`, today or tomorrow. */

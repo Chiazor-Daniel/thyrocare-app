@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { db } from "./db";
 import { env } from "./env";
 
-export type Role = "patient" | "clinician";
+export type Role = "patient" | "clinician" | "clinic_admin" | "system_admin";
 export type User = { id: number; email: string; role: Role; display_name: string };
 
 const COOKIE = "tc_session";
@@ -83,16 +83,28 @@ export async function clearPendingMfa() {
   (await cookies()).delete(MFA_COOKIE);
 }
 
+type SessionRow = User & { session_version: number | null; account_status: string | null };
+
+/** A suspended clinician's session dies on the next request, not only at sign-in. */
+function toUser(row: SessionRow | undefined): User | null {
+  if (!row) return null;
+  if (row.role === "clinician" && row.account_status === "suspended") return null;
+  return { id: row.id, email: row.email, role: row.role, display_name: row.display_name };
+}
+
+function sessionRow(id: number): SessionRow | undefined {
+  return db
+    .prepare("SELECT u.*, cp.account_status FROM users u LEFT JOIN clinician_profiles cp ON cp.user_id = u.id WHERE u.id = ?")
+    .get(id) as SessionRow | undefined;
+}
+
 export async function getUser(): Promise<User | null> {
   const store = await cookies();
   const session = verifySession(store.get(COOKIE)?.value);
   if (!session) return null;
-  const row = db.prepare("SELECT * FROM users WHERE id = ?").get(session.id) as
-    | (User & { session_version: number | null })
-    | undefined;
-  if (!row) return null;
-  if ((row.session_version ?? 0) !== session.version) return null;
-  return { id: row.id, email: row.email, role: row.role, display_name: row.display_name };
+  const row = sessionRow(session.id);
+  if (!row || (row.session_version ?? 0) !== session.version) return null;
+  return toUser(row);
 }
 
 /** Route handlers can validate the same cookie without the server-component store. */
@@ -104,30 +116,44 @@ export function userFromRequest(req: Request): User | null {
     .find(([k]) => k === COOKIE)?.[1];
   const session = verifySession(raw ? decodeURIComponent(raw) : undefined);
   if (!session) return null;
-  const row = db.prepare("SELECT * FROM users WHERE id = ?").get(session.id) as
-    | (User & { session_version: number | null })
-    | undefined;
+  const row = sessionRow(session.id);
   if (!row || (row.session_version ?? 0) !== session.version) return null;
-  return { id: row.id, email: row.email, role: row.role, display_name: row.display_name };
+  return toUser(row);
 }
 
 export async function requirePatient(): Promise<User> {
   const u = await getUser();
   if (!u) redirect("/sign-in");
-  if (u.role !== "patient") redirect("/clinician");
+  if (u.role !== "patient") redirect(await homeFor(u));
   return u;
 }
 
 export async function requireClinician(): Promise<User> {
   const u = await getUser();
   if (!u) redirect("/sign-in");
-  if (u.role !== "clinician") redirect("/thyroid");
+  if (u.role !== "clinician") redirect(await homeFor(u));
+  return u;
+}
+
+export async function requireClinicAdmin(): Promise<User> {
+  const u = await getUser();
+  if (!u) redirect("/sign-in");
+  if (u.role !== "clinic_admin") redirect(await homeFor(u));
+  return u;
+}
+
+export async function requireSystemAdmin(): Promise<User> {
+  const u = await getUser();
+  if (!u) redirect("/sign-in");
+  if (u.role !== "system_admin") redirect(await homeFor(u));
   return u;
 }
 
 export async function homeFor(u: User | null) {
   if (!u) return "/sign-in";
   if (u.role === "clinician") return "/clinician";
+  if (u.role === "clinic_admin") return "/clinic-admin";
+  if (u.role === "system_admin") return "/system-admin";
   const p = db.prepare("SELECT setup_complete FROM patient_profiles WHERE user_id = ?").get(u.id) as
     | { setup_complete: number }
     | undefined;

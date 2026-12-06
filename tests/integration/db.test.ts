@@ -6,15 +6,18 @@ import { db, userCount } from "../helpers/db";
 
 describe("database bootstrap", () => {
   it("creates the schema and seeds the demo once", () => {
-    expect(userCount()).toBe(3);
-    const roles = db.prepare("SELECT role, count(*) AS c FROM users GROUP BY role").all() as {
+    expect(userCount()).toBe(5);
+    const roles = db.prepare("SELECT role, count(*) AS c FROM users GROUP BY role ORDER BY role").all() as {
       role: string;
       c: number;
     }[];
     expect(roles).toEqual([
+      { role: "clinic_admin", c: 1 },
       { role: "clinician", c: 1 },
       { role: "patient", c: 2 },
+      { role: "system_admin", c: 1 },
     ]);
+    expect(db.prepare("SELECT count(*) AS c FROM clinics").get()).toEqual({ c: 1 });
     expect(db.prepare("SELECT count(*) AS c FROM medications").get()).toEqual({ c: 2 });
     expect(db.prepare("SELECT count(*) AS c FROM lab_results").get()).toEqual({ c: 5 });
   });

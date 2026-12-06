@@ -83,6 +83,12 @@ describe("FHIR authorization and audit", () => {
     expect(fhirGet(get("/api/fhir/MedicationRequest?patient=2", 3), "MedicationRequest").status).toBe(200);
   });
 
+  it("denies administrator roles even when they ask for a patient", () => {
+    expect(fhirGet(get("/api/fhir/Patient/1", 4), "Patient", "1").status).toBe(403);
+    expect(fhirGet(get("/api/fhir/Bundle?patient=2", 4), "Bundle").status).toBe(403);
+    expect(fhirGet(get("/api/fhir/Observation?patient=2", 5), "Observation").status).toBe(403);
+  });
+
   it("rejects a malformed patient identifier with an OperationOutcome", async () => {
     const res = fhirGet(get("/api/fhir/Observation?patient=amara", 1), "Observation");
     expect(res.status).toBe(400);
