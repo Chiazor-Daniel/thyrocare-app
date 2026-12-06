@@ -1,4 +1,5 @@
 import Link from "next/link";
+import crypto from "node:crypto";
 import { requirePatient } from "@/lib/session";
 import { db } from "@/lib/db";
 import { fmtDate, getMedication } from "@/lib/queries";
@@ -59,6 +60,22 @@ export default async function Preview({
     : [];
 
   const generated = new Date().toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  // Deterministic over record identities and values only, so the same selection
+  // of records always prints the same digest.
+  const digest = crypto
+    .createHash("sha256")
+    .update(
+      JSON.stringify({
+        patient: u.id,
+        days,
+        types: [...types].sort(),
+        entries: entries.map((e) => [e.id, e.captured_at]),
+        doses: doses.map((d) => [d.id, d.response_status]),
+        results: results.map((r) => [r.id, r.test_code, r.value_text, r.unit]),
+      })
+    )
+    .digest("hex")
+    .slice(0, 16);
 
   return (
     <main className="page">
@@ -169,6 +186,7 @@ export default async function Preview({
         <p className="tiny">
           Generated from records the patient entered. Not a diagnosis; it does not confirm adherence or lab accuracy.
         </p>
+        <p className="tiny mono">Content digest {digest} · the same selection of records produces the same digest.</p>
       </div>
     </main>
   );

@@ -37,7 +37,9 @@ import {
   labCorrectionSchema,
   mfaCodeSchema,
   parse,
+  profileSchema,
   reportSchema,
+  reviewSchema,
   revokeSchema,
   setupSchema,
   signInSchema,
@@ -145,6 +147,22 @@ export async function completeSetup(formData: FormData) {
     .run(fields.condition, fields.timezone, new Date().toISOString(), u.id);
   audit(u.id, u.id, "setup.completed", "patient_profile", u.id);
   redirect("/thyroid");
+}
+
+export async function updateProfile(formData: FormData) {
+  const u = await requirePatient();
+  const input = parse(profileSchema, {
+    displayName: formData.get("displayName"),
+    condition: formData.get("condition"),
+    timezone: formData.get("timezone"),
+  });
+  if (!input) redirect("/settings?error=fields");
+  db.prepare("UPDATE users SET display_name = ? WHERE id = ?").run(input.displayName, u.id);
+  db.prepare("UPDATE patient_profiles SET condition = ?, timezone = ? WHERE user_id = ?").run(input.condition, input.timezone, u.id);
+  audit(u.id, u.id, "profile.updated", "patient_profile", u.id, { condition: input.condition, timezone: input.timezone });
+  revalidatePath("/settings");
+  revalidatePath("/thyroid");
+  redirect("/settings?toast=" + encodeURIComponent("Profile saved"));
 }
 
 export async function logDose(formData: FormData) {
@@ -389,4 +407,14 @@ export async function saveClinicianNote(formData: FormData) {
   audit(u.id, patientId, "clinician.note", "clinician_note", Number(r.lastInsertRowid));
   revalidatePath(`/clinician/patients/${patientId}`);
   redirect(`/clinician/patients/${patientId}?toast=` + encodeURIComponent("Note saved to your own review record"));
+}
+
+/** A clinician's own acknowledgement of a review; it is never shown to the patient. */
+export async function markReviewed(formData: FormData) {
+  const u = await requireClinician();
+  const input = parse(reviewSchema, { patientId: formData.get("patientId") });
+  if (!input) return;
+  if (!canReadPatient(u.id, input.patientId, "summary")) return;
+  audit(u.id, input.patientId, "clinician.reviewed", "patient_record", input.patientId);
+  revalidatePath(`/clinician/patients/${input.patientId}`);
 }

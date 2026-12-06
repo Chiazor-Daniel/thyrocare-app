@@ -45,6 +45,11 @@ export const setupSchema = z.object({
   timezone: z.enum(["Africa/Lagos", "Europe/London", "America/New_York"]),
   consent: z.literal(true),
 });
+export const profileSchema = z.object({
+  displayName: shortText(80).min(1, "Enter your name"),
+  condition: z.enum(["hypo", "hyper"]),
+  timezone: z.enum(["Africa/Lagos", "Europe/London", "America/New_York"]),
+});
 export const doseSchema = z.object({ eventId: id, status: z.enum(["taken", "missed", "delayed", "skipped"]) });
 export const grantSchema = z.object({
   clinician: id,
@@ -61,6 +66,7 @@ export const labCorrectionSchema = z.object({
     .min(1)
     .refine((v) => Number.isFinite(Number(v)), "Enter a number"),
 });
+export const reviewSchema = z.object({ patientId: id });
 export const clinicianNoteSchema = z.object({ patientId: id, note: shortText(2000).min(1) });
 
 export function parse<T extends z.ZodType>(schema: T, value: unknown): z.infer<T> | null {

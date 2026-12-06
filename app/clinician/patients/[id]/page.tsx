@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { saveClinicianNote, signOut } from "@/app/actions";
+import { markReviewed, saveClinicianNote, signOut } from "@/app/actions";
 import { requireClinician } from "@/lib/session";
 import { db, audit } from "@/lib/db";
 import { activeGrant, canReadPatient, grantScope } from "@/lib/access";
@@ -8,6 +8,7 @@ import { patientOverview, latestResult, fmtDate } from "@/lib/queries";
 import { adherenceSummary } from "@/lib/rules";
 import { RED_FLAG_LABEL } from "@/lib/red-flags";
 import LabTable from "@/components/LabTable";
+import AdherenceRing from "@/components/AdherenceRing";
 import Toast from "@/components/Toast";
 import LiveUpdates from "@/components/LiveUpdates";
 import type { ClinicianNoteRow, LabFileRow, LabReportRow, LabResultRow, UserRow } from "@/lib/types";
@@ -80,6 +81,9 @@ export default async function PatientRecord({
   const notes = db
     .prepare("SELECT * FROM clinician_notes WHERE patient_id = ? AND clinician_id = ? ORDER BY id DESC")
     .all(patientId, u.id) as ClinicianNoteRow[];
+  const reviewed = db
+    .prepare("SELECT created_at FROM audit_events WHERE actor_id = ? AND patient_id = ? AND action = 'clinician.reviewed' ORDER BY id DESC LIMIT 1")
+    .get(u.id, patientId) as { created_at: string } | undefined;
 
   return (
     <main className="page">
@@ -102,7 +106,18 @@ export default async function PatientRecord({
         <Toast msg={sp.toast} />
 
         <section className="card">
-          <span className="card-title">Overview</span>
+          <div className="spread">
+            <span className="card-title">Overview</span>
+            <form action={markReviewed}>
+              <input type="hidden" name="patientId" value={patientId} />
+              <button className="btn btn--small" type="submit">
+                Mark reviewed
+              </button>
+            </form>
+          </div>
+          <p className="tiny" style={{ marginTop: 2 }}>
+            {reviewed ? `You last marked this record reviewed on ${fmtDate(reviewed.created_at)}.` : "You have not marked this record reviewed yet."}
+          </p>
           <div className="row">
             <div className="t">
               <div className="l">Condition</div>
@@ -132,7 +147,7 @@ export default async function PatientRecord({
                 {adherence.unanswered} no response
               </div>
             </div>
-            <span className="pill pill--info">{adherence.rate === null ? "—" : `${Math.round(adherence.rate * 100)}%`}</span>
+            <AdherenceRing rate={adherence.rate} />
           </div>
           <p className="tiny" style={{ marginTop: 8 }}>
             The rate counts explicit answers only. Unanswered doses are not misses.

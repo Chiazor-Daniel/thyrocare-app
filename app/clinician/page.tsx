@@ -41,6 +41,29 @@ export default async function ClinicianHome() {
   };
   const visible = patients.filter((p) => scopesOf(p).includes("summary"));
 
+  const ids = visible.map((p) => p.patient_id);
+  const reviewed = new Map(
+    (
+      db
+        .prepare("SELECT patient_id, MAX(created_at) AS at FROM audit_events WHERE actor_id = ? AND action = 'clinician.reviewed' GROUP BY patient_id")
+        .all(u.id) as { patient_id: number; at: string }[]
+    ).map((r) => [r.patient_id, r.at])
+  );
+  const activity = new Map(
+    (ids.length
+      ? (db
+          .prepare(
+            `SELECT patient_id, MAX(at) AS at FROM (
+               SELECT patient_id, captured_at AS at FROM symptom_entries
+               UNION ALL SELECT patient_id, recorded_at FROM dose_events
+               UNION ALL SELECT patient_id, uploaded_at AS at FROM lab_reports
+             ) WHERE patient_id IN (${ids.map(() => "?").join(",")}) GROUP BY patient_id`
+          )
+          .all(...ids) as { patient_id: number; at: string }[])
+      : []
+    ).map((r) => [r.patient_id, r.at])
+  );
+
   return (
     <main className="page">
       <LiveUpdates />
@@ -68,6 +91,9 @@ export default async function ClinicianHome() {
         {visible.map((p) => {
           const tsh = latestResult(p.patient_id, "TSH");
           const scopes = scopesOf(p);
+          const lastReviewed = reviewed.get(p.patient_id);
+          const latestActivity = activity.get(p.patient_id);
+          const needsReview = !lastReviewed || (latestActivity ? latestActivity > lastReviewed : false);
           return (
             <Link key={p.grant_id} className="card card--link" href={`/clinician/patients/${p.patient_id}`}>
               <div className="spread">
@@ -80,11 +106,12 @@ export default async function ClinicianHome() {
                     {tsh ? ` · TSH ${tsh.value_text} ${tsh.unit}` : ""}
                   </div>
                 </div>
-                <span className="pill pill--live">Shared</span>
+                <span className={`pill ${needsReview ? "pill--info" : "pill--taken"}`}>{needsReview ? "Needs review" : "Reviewed"}</span>
               </div>
               <div className="tiny" style={{ marginTop: 8 }}>
                 {scopes.map((s) => (s === "summary" ? "Summary" : s === "labs" ? "Labs" : "Original files")).join(" · ")} · until{" "}
                 {new Date(p.expires_at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}
+                {lastReviewed ? ` · reviewed ${new Date(lastReviewed).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}` : ""}
               </div>
             </Link>
           );

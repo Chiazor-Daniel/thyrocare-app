@@ -2,10 +2,12 @@ import Link from "next/link";
 import ThyroidBust from "@/components/ThyroidBust";
 import Toast from "@/components/Toast";
 import StartCheckIn from "@/components/StartCheckIn";
+import NextDose from "@/components/NextDose";
 import { logDose } from "@/app/actions";
 import { requirePatient } from "@/lib/session";
 import { db } from "@/lib/db";
-import { fmtDate, fmtTime, getDoseToday, getMedication, latestResult } from "@/lib/queries";
+import { fmtDate, fmtTime, getDoseToday, getMedication, latestResult, localDateIn, patientTimezone } from "@/lib/queries";
+import { nextDoseAt } from "@/lib/schedule";
 import StatusPill from "@/components/StatusPill";
 
 export default async function Thyroid({ searchParams }: { searchParams: Promise<{ toast?: string }> }) {
@@ -19,6 +21,9 @@ export default async function Thyroid({ searchParams }: { searchParams: Promise<
   const time = med ? fmtTime(JSON.parse(med.times_json)[0]) : "";
   const profile = db.prepare("SELECT condition FROM patient_profiles WHERE user_id = ?").get(u.id) as { condition?: string };
   const condition = profile?.condition === "hyper" ? "hyper" : "hypo";
+  const tz = patientTimezone(u.id);
+  const next = med ? nextDoseAt(JSON.parse(med.times_json) as string[], tz) : null;
+  const nextTomorrow = next ? localDateIn(next.at, tz) !== localDateIn(new Date(), tz) : false;
 
   return (
     <main className="page page--screen">
@@ -28,6 +33,13 @@ export default async function Thyroid({ searchParams }: { searchParams: Promise<
           <Toast msg={sp.toast} />
           <header className="thy-head">
             <div className="brand">ThyroCare</div>
+            <Link className="info" href="/settings" aria-label="Profile settings">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true">
+                <path d="M4 7h10M18 7h2M4 17h2M10 17h10" />
+                <circle cx="16" cy="7" r="2.2" />
+                <circle cx="8" cy="17" r="2.2" />
+              </svg>
+            </Link>
           </header>
 
           <h1>Your thyroid</h1>
@@ -48,6 +60,15 @@ export default async function Thyroid({ searchParams }: { searchParams: Promise<
                 <div className="l">{med ? med.name : "Medication"}</div>
                 <div className="s">
                   <StatusPill status={status} />
+                  {next && (
+                    <NextDose
+                      target={next.at.toISOString()}
+                      hhmm={next.hhmm}
+                      tomorrow={nextTomorrow}
+                      quiet={next.quiet}
+                      initialMinutes={next.minutesUntil}
+                    />
+                  )}
                 </div>
               </div>
               <div className="v">{time || "—"}</div>

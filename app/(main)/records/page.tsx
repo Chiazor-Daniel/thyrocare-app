@@ -343,6 +343,19 @@ export default async function Records({ searchParams }: { searchParams: Promise<
             </section>
           )}
         </article>
+
+        <section className="card safety">
+          <span className="card-title">When to get help now</span>
+          <p className="small" style={{ marginTop: 6 }}>
+            Chest pain, fainting or severe breathlessness: call your local emergency number now.
+          </p>
+          <p className="small">
+            On thiamazole or carbimazole, fever, sore throat or mouth ulcers need a same-day call to your clinician.
+          </p>
+          <p className="tiny" style={{ marginTop: 8 }}>
+            ThyroCare records what you enter. It does not contact anyone for you.
+          </p>
+        </section>
       </div>
     </main>
   );
