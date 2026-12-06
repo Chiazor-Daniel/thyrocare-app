@@ -1,0 +1,13 @@
+node_modules
+.next
+.git
+.github
+data
+coverage
+tmp
+*.log
+.env
+.env.*
+!.env.example
+.claude
+.taste-skill

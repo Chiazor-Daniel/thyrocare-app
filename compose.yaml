@@ -1,0 +1,51 @@
+services:
+  app:
+    build: .
+    image: thyrocare:local
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: production
+      DATA_DIR: /data
+      SESSION_SECRET: ${SESSION_SECRET:?Set SESSION_SECRET (32+ characters)}
+      UPLOAD_KEY: ${UPLOAD_KEY:?Set UPLOAD_KEY (32 bytes, base64)}
+      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:3000}
+      DEMO_MODE: ${DEMO_MODE:-1}
+      MFA_ENFORCED: ${MFA_ENFORCED:-1}
+      COOKIE_SECURE: ${COOKIE_SECURE:-0}
+      # Gates /api/metrics in production; monitoring profile reuses the same value.
+      METRICS_TOKEN: ${METRICS_TOKEN:-local-dev-metrics}
+    volumes:
+      - thyrocare-data:/data
+    restart: unless-stopped
+
+  # Optional: docker compose --profile monitoring up
+  prometheus:
+    image: prom/prometheus:v3.1.0
+    profiles: ["monitoring"]
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+    environment:
+      METRICS_TOKEN: ${METRICS_TOKEN:-local-dev-metrics}
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "9090:9090"
+
+  grafana:
+    image: grafana/grafana:11.5.0
+    profiles: ["monitoring"]
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+    ports:
+      - "3002:3000"
+    volumes:
+      - grafana-data:/var/lib/grafana
+
+volumes:
+  thyrocare-data:
+  prometheus-data:
+  grafana-data:

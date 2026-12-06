@@ -1,0 +1,12 @@
+global:
+  scrape_interval: 30s
+
+scrape_configs:
+  - job_name: thyrocare
+    metrics_path: /api/metrics
+    # Production returns 404 for /api/metrics unless this token matches the app's.
+    authorization:
+      type: Bearer
+      credentials: ${METRICS_TOKEN}
+    static_configs:
+      - targets: ["app:3000"]

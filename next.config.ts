@@ -1,6 +1,10 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // The Docker image runs `node server.js` from this self-contained output.
+  output: "standalone",
+  // Demo lab images are read at runtime, not imported, so tracing cannot see them.
+  outputFileTracingIncludes: { "/**": ["./fixtures/**/*"] },
   // pino ships its own transport workers; bundling it breaks them.
   serverExternalPackages: ["pino"],
   // Every route reads the session and a live SQLite file; there is no static shell to cache.
