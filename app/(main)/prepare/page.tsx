@@ -3,8 +3,11 @@ import PrepareSlip from "@/components/PrepareSlip";
 import { requirePatient } from "@/lib/session";
 import { db } from "@/lib/db";
 import { fmtDate } from "@/lib/queries";
+import type { ShareGrantRow } from "@/lib/types";
 
-const scopeText = (g: any) => {
+type GrantRow = ShareGrantRow & { clinician: string };
+
+const scopeText = (g: GrantRow) => {
   try {
     const s = JSON.parse(g.scope_json).scope as string[];
     return s.map((x) => (x === "summary" ? "summary" : x === "labs" ? "lab results" : "original lab files")).join(" · ");
@@ -21,7 +24,7 @@ export default async function Prepare() {
       `SELECT g.*, c.display_name AS clinician FROM share_grants g JOIN users c ON c.id = g.clinician_id
        WHERE g.patient_id = ? ORDER BY g.id DESC`
     )
-    .all(u.id) as any[];
+    .all(u.id) as GrantRow[];
   const active = grants.filter((g) => !g.revoked_at && g.expires_at > now);
 
   return (

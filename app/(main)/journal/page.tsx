@@ -2,6 +2,7 @@ import Link from "next/link";
 import { requirePatient } from "@/lib/session";
 import { db } from "@/lib/db";
 import { SEVERITIES } from "@/lib/symptoms";
+import type { SymptomEntryRow, SymptomItemRow } from "@/lib/types";
 
 const part = (iso: string, opts: Intl.DateTimeFormatOptions) => new Date(iso).toLocaleDateString("en-GB", opts);
 
@@ -9,11 +10,11 @@ export default async function Journal() {
   const u = await requirePatient();
   const entries = db
     .prepare("SELECT * FROM symptom_entries WHERE patient_id = ? ORDER BY captured_at DESC")
-    .all(u.id) as any[];
+    .all(u.id) as SymptomEntryRow[];
   const items = entries.length
     ? (db
         .prepare(`SELECT * FROM symptom_items WHERE entry_id IN (${entries.map(() => "?").join(",")})`)
-        .all(...entries.map((e) => e.id)) as any[])
+        .all(...entries.map((e) => e.id)) as SymptomItemRow[])
     : [];
 
   return (
@@ -89,10 +90,10 @@ export default async function Journal() {
   );
 }
 
-function Severity({ value }: { value: string }) {
-  const level = (SEVERITIES as readonly string[]).indexOf(value);
+function Severity({ value }: { value: string | null }) {
+  const level = value ? (SEVERITIES as readonly string[]).indexOf(value) : -1;
   return (
-    <span className="sev" role="img" aria-label={`Severity: ${value}`}>
+    <span className="sev" role="img" aria-label={`Severity: ${value ?? "not recorded"}`}>
       {SEVERITIES.map((s, i) => (
         <i key={s} className={i <= level ? "on" : undefined} />
       ))}

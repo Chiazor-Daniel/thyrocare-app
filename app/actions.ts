@@ -9,6 +9,7 @@ import { db, uploadsDir, audit } from "@/lib/db";
 import { clearUser, requireClinician, requirePatient, setUser } from "@/lib/session";
 import { activeGrant, canReadPatient } from "@/lib/access";
 import { localDateIn, patientTimezone } from "@/lib/queries";
+import type { LabReportRow, LabResultRow, ShareGrantRow, UserRow } from "@/lib/types";
 
 const num = (v: FormDataEntryValue | null, fallback = 0) => {
   const n = Number(v);
@@ -146,7 +147,7 @@ export async function uploadLab(formData: FormData) {
 export async function confirmLab(formData: FormData) {
   const u = await requirePatient();
   const reportId = num(formData.get("reportId"));
-  const report = db.prepare("SELECT * FROM lab_reports WHERE id = ? AND patient_id = ?").get(reportId, u.id) as any;
+  const report = db.prepare("SELECT * FROM lab_reports WHERE id = ? AND patient_id = ?").get(reportId, u.id) as LabReportRow | undefined;
   if (!report) return;
   const now = new Date().toISOString();
   db.prepare("UPDATE lab_results SET confirmed_at = ? WHERE report_id = ? AND is_current = 1").run(now, reportId);
@@ -162,12 +163,12 @@ export async function correctLab(formData: FormData) {
   const reportId = num(formData.get("reportId"));
   const code = String(formData.get("code") ?? "");
   const valueText = String(formData.get("value") ?? "").trim();
-  const report = db.prepare("SELECT * FROM lab_reports WHERE id = ? AND patient_id = ?").get(reportId, u.id) as any;
+  const report = db.prepare("SELECT * FROM lab_reports WHERE id = ? AND patient_id = ?").get(reportId, u.id) as LabReportRow | undefined;
   if (!report || !code || !valueText) return;
   const valueNum = Number(valueText);
   if (!Number.isFinite(valueNum)) redirect(`/records/labs/${reportId}?toast=` + encodeURIComponent("Enter a number"));
 
-  const current = db.prepare("SELECT * FROM lab_results WHERE report_id = ? AND is_current = 1 ORDER BY id").all(reportId) as any[];
+  const current = db.prepare("SELECT * FROM lab_results WHERE report_id = ? AND is_current = 1 ORDER BY id").all(reportId) as LabResultRow[];
   const nextVersion = (report.current_result_version ?? 1) + 1;
   const now = new Date().toISOString();
   const ins = db.prepare(
@@ -192,7 +193,7 @@ export async function grantShare(formData: FormData) {
   const days = Math.min(90, Math.max(1, num(formData.get("days"), 7)));
   // Summary is always included; labs and original files are opt-in.
   const scope = ["summary", ...["labs", "original_files"].filter((s) => formData.get(`scope_${s}`) === "on")];
-  const clinician = db.prepare("SELECT * FROM users WHERE id = ? AND role = 'clinician'").get(clinicianId) as any;
+  const clinician = db.prepare("SELECT * FROM users WHERE id = ? AND role = 'clinician'").get(clinicianId) as UserRow | undefined;
   if (!clinician) return;
   const now = new Date();
   const exp = new Date(now.getTime() + days * 864e5);
@@ -209,7 +210,7 @@ export async function grantShare(formData: FormData) {
 export async function revokeGrant(formData: FormData) {
   const u = await requirePatient();
   const grantId = num(formData.get("grantId"));
-  const g = db.prepare("SELECT * FROM share_grants WHERE id = ? AND patient_id = ?").get(grantId, u.id) as any;
+  const g = db.prepare("SELECT * FROM share_grants WHERE id = ? AND patient_id = ?").get(grantId, u.id) as ShareGrantRow | undefined;
   if (!g || g.revoked_at) return;
   db.prepare("UPDATE share_grants SET revoked_at = ? WHERE id = ?").run(new Date().toISOString(), grantId);
   audit(u.id, u.id, "share.revoked", "share_grant", grantId, { clinician_id: g.clinician_id });

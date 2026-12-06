@@ -17,9 +17,12 @@ export default function CheckInWizard({ symptoms }: { symptoms: Symptom[]; condi
 
   // Draft survives accidental navigation; cleared once the save is accepted.
   const DRAFT = "tc-checkin-draft";
+  // Draft lives in sessionStorage only on the client, so it can't seed useState
+  // without breaking hydration. The wizard is replaced wholesale in M2.
   useEffect(() => {
     try {
       const d = JSON.parse(sessionStorage.getItem(DRAFT) ?? "null");
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       if (d?.picked && typeof d.picked === "object") setPicked(d.picked);
       if (typeof d?.note === "string") setNote(d.note);
     } catch {}

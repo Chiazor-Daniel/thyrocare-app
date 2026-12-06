@@ -3,20 +3,23 @@ import { grantShare, revokeGrant } from "@/app/actions";
 import { requirePatient } from "@/lib/session";
 import { db } from "@/lib/db";
 import Toast from "@/components/Toast";
+import type { ShareGrantRow, UserRow } from "@/lib/types";
+
+type GrantRow = ShareGrantRow & { clinician: string };
 
 export default async function Share({ searchParams }: { searchParams: Promise<{ toast?: string }> }) {
   const u = await requirePatient();
   const sp = await searchParams;
-  const clinicians = db.prepare("SELECT id, display_name FROM users WHERE role = 'clinician'").all() as any[];
+  const clinicians = db.prepare("SELECT id, display_name FROM users WHERE role = 'clinician'").all() as Pick<UserRow, "id" | "display_name">[];
   const grants = db
     .prepare(
       `SELECT g.*, c.display_name AS clinician FROM share_grants g JOIN users c ON c.id = g.clinician_id
        WHERE g.patient_id = ? ORDER BY g.id DESC`
     )
-    .all(u.id) as any[];
+    .all(u.id) as GrantRow[];
   const now = new Date().toISOString();
-  const status = (g: any) => (g.revoked_at ? "revoked" : g.expires_at > now ? "active" : "expired");
-  const scopeText = (g: any) => {
+  const status = (g: GrantRow) => (g.revoked_at ? "revoked" : g.expires_at > now ? "active" : "expired");
+  const scopeText = (g: GrantRow) => {
     try {
       const s = JSON.parse(g.scope_json).scope as string[];
       return s.map((x) => (x === "summary" ? "Summary" : x === "labs" ? "Lab results" : "Original lab files")).join(" · ");
@@ -89,7 +92,7 @@ export default async function Share({ searchParams }: { searchParams: Promise<{ 
                   <div className="s">{scopeText(g)}</div>
                   <div className="s">
                     {s === "active" ? "Expires" : s === "revoked" ? "Revoked" : "Expired"}{" "}
-                    {new Date(s === "revoked" ? g.revoked_at : g.expires_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
+                    {new Date((s === "revoked" ? g.revoked_at : g.expires_at) ?? g.created_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
                   </div>
                 </div>
                 <div className="stack" style={{ alignItems: "flex-end", gap: 6 }}>

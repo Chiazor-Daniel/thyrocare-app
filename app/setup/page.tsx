@@ -2,11 +2,12 @@ import { redirect } from "next/navigation";
 import { completeSetup } from "@/app/actions";
 import { requirePatient } from "@/lib/session";
 import { db } from "@/lib/db";
+import type { PatientProfileRow } from "@/lib/types";
 
 export default async function Setup({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const u = await requirePatient();
   const sp = await searchParams;
-  const profile = db.prepare("SELECT * FROM patient_profiles WHERE user_id = ?").get(u.id) as any;
+  const profile = db.prepare("SELECT * FROM patient_profiles WHERE user_id = ?").get(u.id) as PatientProfileRow | undefined;
   if (profile?.setup_complete) redirect("/thyroid");
 
   return (

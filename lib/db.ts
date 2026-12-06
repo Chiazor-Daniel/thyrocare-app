@@ -2,17 +2,21 @@ import { DatabaseSync } from "node:sqlite";
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
+import { env, assertProductionEnv } from "./env";
 
+assertProductionEnv();
 const root = process.cwd();
-const dataDir = path.join(root, "data");
-export const uploadsDir = path.join(dataDir, "uploads");
+fs.mkdirSync(path.dirname(env.dbPath), { recursive: true });
+export const uploadsDir = env.uploadsDir;
 fs.mkdirSync(uploadsDir, { recursive: true });
 
 const g = globalThis as typeof globalThis & { __tcDb?: DatabaseSync };
-export const db = (g.__tcDb ??= new DatabaseSync(path.join(dataDir, "thyrocare.db")));
+export const db = (g.__tcDb ??= new DatabaseSync(env.dbPath));
 
 db.exec(`
 PRAGMA journal_mode = WAL;
+PRAGMA busy_timeout = 5000;
+PRAGMA synchronous = NORMAL;
 PRAGMA foreign_keys = ON;
 
 CREATE TABLE IF NOT EXISTS users (

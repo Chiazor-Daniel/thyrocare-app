@@ -1,4 +1,6 @@
-export default function LabTable({ rows }: { rows: any[] }) {
+import type { LabResultRow } from "@/lib/types";
+
+export default function LabTable({ rows }: { rows: Pick<LabResultRow, "id" | "test_code" | "value_text" | "unit" | "ref_text">[] }) {
   return (
     <table className="data data--stack">
       <thead>

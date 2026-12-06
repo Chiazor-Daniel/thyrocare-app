@@ -5,6 +5,10 @@ const nextConfig: NextConfig = {
   cacheComponents: false,
   partialPrefetching: false,
   devIndicators: false,
+  experimental: {
+    // Lab reports may be up to 10 MB; the framework default of 1 MB rejects them first.
+    serverActions: { bodySizeLimit: "12mb" },
+  },
   turbopack: {
     rules: {
       "*.css": {

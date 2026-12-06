@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { fmtDate } from "@/lib/queries";
 import LabTable from "@/components/LabTable";
 import Toast from "@/components/Toast";
+import type { LabFileRow, LabReportRow, LabResultRow } from "@/lib/types";
 
 export default async function LabDetail({
   params,
@@ -20,12 +21,12 @@ export default async function LabDetail({
   const reportId = Number(id);
   if (!Number.isInteger(reportId)) notFound();
 
-  const report = db.prepare("SELECT * FROM lab_reports WHERE id = ? AND patient_id = ?").get(reportId, u.id) as any;
+  const report = db.prepare("SELECT * FROM lab_reports WHERE id = ? AND patient_id = ?").get(reportId, u.id) as LabReportRow | undefined;
   if (!report) notFound();
 
-  const current = db.prepare("SELECT * FROM lab_results WHERE report_id = ? AND is_current = 1 ORDER BY id").all(reportId) as any[];
-  const old = db.prepare("SELECT * FROM lab_results WHERE report_id = ? AND is_current = 0 ORDER BY version DESC, id").all(reportId) as any[];
-  const files = db.prepare("SELECT * FROM lab_files WHERE report_id = ? ORDER BY version").all(reportId) as any[];
+  const current = db.prepare("SELECT * FROM lab_results WHERE report_id = ? AND is_current = 1 ORDER BY id").all(reportId) as LabResultRow[];
+  const old = db.prepare("SELECT * FROM lab_results WHERE report_id = ? AND is_current = 0 ORDER BY version DESC, id").all(reportId) as LabResultRow[];
+  const files = db.prepare("SELECT * FROM lab_files WHERE report_id = ? ORDER BY version").all(reportId) as LabFileRow[];
   const versions = [...new Set(old.map((r) => r.version))];
   const confirmed = report.extraction_status === "confirmed";
 
@@ -74,11 +75,11 @@ export default async function LabDetail({
             <div className="spread">
               <div>
                 <div className="small">
-                  {f.filename} · v{f.version}
+                  {f.filename ?? "Uploaded file"} · v{f.version}
                   {f.is_original ? " (original upload)" : ""}
                 </div>
                 <div className="tiny" style={{ marginTop: 2 }}>
-                  SHA-256 {f.sha256.slice(0, 16)}…
+                  {f.sha256 ? `SHA-256 ${f.sha256.slice(0, 16)}…` : "No digest recorded"}
                 </div>
               </div>
               <a className="link" href={`/api/lab-files/${f.id}`} target="_blank" rel="noreferrer">
@@ -108,7 +109,7 @@ export default async function LabDetail({
                   <input
                     className="input"
                     name="value"
-                    defaultValue={r.value_text}
+                    defaultValue={r.value_text ?? ""}
                     inputMode="decimal"
                     aria-label={`${r.test_code} value`}
                     style={{ maxWidth: 160 }}

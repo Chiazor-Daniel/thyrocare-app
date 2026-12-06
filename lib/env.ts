@@ -1,0 +1,77 @@
+import crypto from "node:crypto";
+import path from "node:path";
+import { z } from "zod";
+
+const flag = z.enum(["0", "1"]);
+
+const schema = z.object({
+  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  DATA_DIR: z.string().min(1).optional(),
+  TC_DB_PATH: z.string().min(1).optional(),
+  TC_UPLOADS_DIR: z.string().min(1).optional(),
+  SESSION_SECRET: z.string().min(32).optional(),
+  UPLOAD_KEY: z.string().optional(),
+  DEMO_MODE: flag.default("1"),
+  DEMO_PASSWORD: z.string().min(8).default("thyrocare-demo"),
+  DEMO_MFA_SECRET: z.string().optional(),
+  MFA_ENFORCED: flag.default("0"),
+  COOKIE_SECURE: flag.optional(),
+  METRICS_TOKEN: z.string().min(8).optional(),
+  ALERT_WEBHOOK_URL: z.url().optional(),
+  RESET_WEBHOOK_URL: z.url().optional(),
+  APP_BASE_URL: z.url().default("http://localhost:3000"),
+  LOG_LEVEL: z.enum(["trace", "debug", "info", "warn", "error", "fatal"]).default("info"),
+});
+
+const parsed = schema.safeParse(process.env);
+if (!parsed.success) {
+  throw new Error(`Invalid environment: ${parsed.error.issues.map((i) => `${i.path.join(".")} ${i.message}`).join("; ")}`);
+}
+const raw = parsed.data;
+
+const dataDir = raw.DATA_DIR ?? path.join(process.cwd(), "data");
+const isProd = raw.NODE_ENV === "production";
+
+// Local development and tests get deterministic development secrets. Production
+// must supply SESSION_SECRET and UPLOAD_KEY (see assertProductionEnv).
+const devSessionSecret = "thyrocare-development-session-secret-not-for-production";
+
+function parseUploadKey(value: string): Buffer {
+  const key = Buffer.from(value, "base64");
+  if (key.length !== 32) throw new Error("UPLOAD_KEY must be 32 bytes, base64-encoded");
+  return key;
+}
+
+export const env = {
+  nodeEnv: raw.NODE_ENV,
+  isProd,
+  dataDir,
+  dbPath: raw.TC_DB_PATH ?? path.join(dataDir, "thyrocare.db"),
+  uploadsDir: raw.TC_UPLOADS_DIR ?? path.join(dataDir, "uploads"),
+  sessionSecret: raw.SESSION_SECRET ?? devSessionSecret,
+  uploadKey: raw.UPLOAD_KEY
+    ? parseUploadKey(raw.UPLOAD_KEY)
+    : crypto.createHash("sha256").update(`upload:${raw.SESSION_SECRET ?? devSessionSecret}`).digest(),
+  demoMode: raw.DEMO_MODE === "1",
+  demoPassword: raw.DEMO_PASSWORD,
+  demoMfaSecret: raw.DEMO_MFA_SECRET,
+  mfaEnforced: raw.MFA_ENFORCED === "1",
+  // Secure cookies need HTTPS. Local production runs on plain HTTP, so default off
+  // unless the operator sets COOKIE_SECURE=1.
+  cookieSecure: raw.COOKIE_SECURE ? raw.COOKIE_SECURE === "1" : isProd && raw.APP_BASE_URL.startsWith("https://"),
+  metricsToken: raw.METRICS_TOKEN,
+  alertWebhookUrl: raw.ALERT_WEBHOOK_URL,
+  resetWebhookUrl: raw.RESET_WEBHOOK_URL,
+  appBaseUrl: raw.APP_BASE_URL,
+  logLevel: raw.LOG_LEVEL,
+};
+
+/** Fail fast at runtime, but not during `next build`, which has no runtime secrets. */
+export function assertProductionEnv() {
+  if (!env.isProd) return;
+  if (process.env.NEXT_PHASE === "phase-production-build") return;
+  const missing: string[] = [];
+  if (!raw.SESSION_SECRET) missing.push("SESSION_SECRET");
+  if (!raw.UPLOAD_KEY) missing.push("UPLOAD_KEY");
+  if (missing.length) throw new Error(`Production requires ${missing.join(", ")}`);
+}

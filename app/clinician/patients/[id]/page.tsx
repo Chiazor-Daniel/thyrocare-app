@@ -9,6 +9,7 @@ import { adherenceSummary } from "@/lib/rules";
 import LabTable from "@/components/LabTable";
 import Toast from "@/components/Toast";
 import AccessWatcher from "@/components/AccessWatcher";
+import type { ClinicianNoteRow, LabFileRow, LabReportRow, LabResultRow, UserRow } from "@/lib/types";
 
 export default async function PatientRecord({
   params,
@@ -51,32 +52,33 @@ export default async function PatientRecord({
     );
   }
 
-  const patient = db.prepare("SELECT * FROM users WHERE id = ? AND role = 'patient'").get(patientId) as any;
+  const patient = db.prepare("SELECT * FROM users WHERE id = ? AND role = 'patient'").get(patientId) as UserRow | undefined;
   if (!patient) notFound();
   const grant = activeGrant(u.id, patientId)!;
   audit(u.id, patientId, "clinician.record_viewed", "patient_record", patientId);
   const scopes = grantScope(grant);
   const overview = patientOverview(patientId);
   const tsh = latestResult(patientId, "TSH");
-  const adherence = adherenceSummary(patientId, new Date(Date.now() - 90 * 864e5).toISOString(), new Date().toISOString());
+  const now = new Date();
+  const adherence = adherenceSummary(patientId, new Date(now.getTime() - 90 * 864e5).toISOString(), now.toISOString());
   const canSeeLabs = canReadPatient(u.id, patientId, "labs");
   const canSeeFiles = canReadPatient(u.id, patientId, "original_files");
   const reports = canSeeLabs
-    ? (db.prepare("SELECT * FROM lab_reports WHERE patient_id = ? ORDER BY sample_date DESC").all(patientId) as any[])
+    ? (db.prepare("SELECT * FROM lab_reports WHERE patient_id = ? ORDER BY sample_date DESC").all(patientId) as LabReportRow[])
     : [];
   const results = reports.length
     ? (db
         .prepare(`SELECT * FROM lab_results WHERE is_current = 1 AND report_id IN (${reports.map(() => "?").join(",")}) ORDER BY id`)
-        .all(...reports.map((r) => r.id)) as any[])
+        .all(...reports.map((r) => r.id)) as LabResultRow[])
     : [];
   const files = canSeeFiles
     ? (db
         .prepare(`SELECT f.* FROM lab_files f JOIN lab_reports lr ON lr.id = f.report_id WHERE lr.patient_id = ? AND f.is_original = 1 ORDER BY f.id`)
-        .all(patientId) as any[])
+        .all(patientId) as LabFileRow[])
     : [];
   const notes = db
     .prepare("SELECT * FROM clinician_notes WHERE patient_id = ? AND clinician_id = ? ORDER BY id DESC")
-    .all(patientId, u.id) as any[];
+    .all(patientId, u.id) as ClinicianNoteRow[];
 
   return (
     <main className="page">
@@ -143,7 +145,7 @@ export default async function PatientRecord({
             <div className="row" key={e.id} style={{ alignItems: "flex-start" }}>
               <div className="t">
                 <div className="l">{fmtDate(e.captured_at)}</div>
-                <div className="s">{e.items.map((i: any) => `${i.label} (${i.severity})`).join(" · ") || "No symptoms selected"}</div>
+                <div className="s">{e.items.map((i) => `${i.label} (${i.severity})`).join(" · ") || "No symptoms selected"}</div>
                 {e.note && <div className="s">“{e.note}”</div>}
               </div>
             </div>
@@ -176,8 +178,8 @@ export default async function PatientRecord({
             files.map((f) => (
               <div className="row" key={f.id}>
                 <div className="t">
-                  <div className="l">{f.filename}</div>
-                  <div className="s">SHA-256 {f.sha256.slice(0, 16)}…</div>
+                  <div className="l">{f.filename ?? "Uploaded file"}</div>
+                  <div className="s">{f.sha256 ? `SHA-256 ${f.sha256.slice(0, 16)}…` : "No digest recorded"}</div>
                 </div>
                 <a className="link" href={`/api/lab-files/${f.id}`} target="_blank" rel="noreferrer">
                   View original
@@ -198,7 +200,7 @@ export default async function PatientRecord({
           </form>
           {notes.map((n) => (
             <div key={n.id} style={{ marginTop: 10 }}>
-              <div className="tiny">{fmtDate(n.created_at)}</div>
+              {n.created_at && <div className="tiny">{fmtDate(n.created_at)}</div>}
               <p className="small">{n.note}</p>
             </div>
           ))}

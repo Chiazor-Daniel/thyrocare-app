@@ -5,6 +5,7 @@ import { fmtDate, getMedication } from "@/lib/queries";
 import { adherenceSummary, STATUS_LABEL } from "@/lib/rules";
 import LabTable from "@/components/LabTable";
 import PrintButton from "@/components/PrintButton";
+import type { DoseEventRow, LabReportRow, LabResultRow, SymptomEntryRow, SymptomItemRow } from "@/lib/types";
 
 export default async function Preview({
   searchParams,
@@ -29,32 +30,32 @@ export default async function Preview({
   const entries = types.includes("symptoms")
     ? (db
         .prepare("SELECT * FROM symptom_entries WHERE patient_id = ? AND captured_at >= ? AND captured_at <= ? ORDER BY captured_at")
-        .all(u.id, fromISO, toISO) as any[])
+        .all(u.id, fromISO, toISO) as SymptomEntryRow[])
     : [];
   const items = entries.length
     ? (db
         .prepare(`SELECT * FROM symptom_items WHERE entry_id IN (${entries.map(() => "?").join(",")})`)
-        .all(...entries.map((e) => e.id)) as any[])
+        .all(...entries.map((e) => e.id)) as SymptomItemRow[])
     : [];
 
   const doses = types.includes("doses")
     ? (db
         .prepare("SELECT * FROM dose_events WHERE patient_id = ? AND scheduled_at >= ? AND scheduled_at <= ? ORDER BY scheduled_at")
-        .all(u.id, fromISO, toISO) as any[])
+        .all(u.id, fromISO, toISO) as DoseEventRow[])
     : [];
   const adherence = adherenceSummary(u.id, fromISO, toISO);
 
   const reports = types.includes("labs")
     ? (db
         .prepare("SELECT * FROM lab_reports WHERE patient_id = ? AND sample_date >= ? AND sample_date <= ? ORDER BY sample_date")
-        .all(u.id, fromDay, toDay) as any[])
+        .all(u.id, fromDay, toDay) as LabReportRow[])
     : [];
   const results = reports.length
     ? (db
         .prepare(
           `SELECT * FROM lab_results WHERE is_current = 1 AND confirmed_at IS NOT NULL AND report_id IN (${reports.map(() => "?").join(",")}) ORDER BY id`
         )
-        .all(...reports.map((r) => r.id)) as any[])
+        .all(...reports.map((r) => r.id)) as LabResultRow[])
     : [];
 
   const generated = new Date().toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });

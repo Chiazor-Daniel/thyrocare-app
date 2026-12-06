@@ -2,6 +2,7 @@ import fs from "node:fs";
 import { getUser } from "@/lib/session";
 import { db, audit } from "@/lib/db";
 import { canReadPatient } from "@/lib/access";
+import type { LabFileRow } from "@/lib/types";
 
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const u = await getUser();
@@ -14,7 +15,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     .prepare(
       `SELECT f.*, r.patient_id FROM lab_files f JOIN lab_reports r ON r.id = f.report_id WHERE f.id = ?`
     )
-    .get(fileId) as any;
+    .get(fileId) as (LabFileRow & { patient_id: number }) | undefined;
   if (!file) return new Response("Not found", { status: 404 });
 
   const owner = u.role === "patient" && u.id === file.patient_id;

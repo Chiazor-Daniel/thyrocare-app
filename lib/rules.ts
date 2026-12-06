@@ -12,15 +12,9 @@ export type Adherence = {
   rate: number | null;
 };
 
-export function adherenceSummary(patientId: number, from: string, to: string): Adherence {
-  const rows = db
-    .prepare(
-      `SELECT response_status AS s, count(*) AS c
-       FROM dose_events WHERE patient_id = ? AND scheduled_at >= ? AND scheduled_at < ?
-       GROUP BY response_status`
-    )
-    .all(patientId, from, to) as { s: string; c: number }[];
-  const get = (k: string) => rows.find((r) => r.s === k)?.c ?? 0;
+/** Pure core of adherence so the invariants can be property-tested without a database. */
+export function summariseStatuses(statuses: string[]): Adherence {
+  const get = (k: string) => statuses.filter((s) => s === k).length;
   const taken = get("taken");
   const delayed = get("delayed");
   const skipped = get("skipped");
@@ -37,6 +31,16 @@ export function adherenceSummary(patientId: number, from: string, to: string): A
     total: answered + unanswered,
     rate: answered ? taken / answered : null,
   };
+}
+
+export function adherenceSummary(patientId: number, from: string, to: string): Adherence {
+  const rows = db
+    .prepare(
+      `SELECT response_status FROM dose_events
+       WHERE patient_id = ? AND scheduled_at >= ? AND scheduled_at < ?`
+    )
+    .all(patientId, from, to) as { response_status: string }[];
+  return summariseStatuses(rows.map((r) => r.response_status));
 }
 
 export const STATUS_LABEL: Record<string, string> = {

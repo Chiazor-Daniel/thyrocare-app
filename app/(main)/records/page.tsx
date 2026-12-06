@@ -7,6 +7,7 @@ import { STATUS_LABEL } from "@/lib/rules";
 import LabTable from "@/components/LabTable";
 import TrendChart from "@/components/TrendChart";
 import Toast from "@/components/Toast";
+import type { DoseEventRow, LabFileRow, LabReportRow, LabResultRow, ShareGrantRow, SymptomEntryRow, SymptomItemRow } from "@/lib/types";
 
 const TABS = [
   ["medication", "Medication"],
@@ -22,36 +23,36 @@ export default async function Records({ searchParams }: { searchParams: Promise<
   const med = getMedication(u.id);
   const doses = db
     .prepare("SELECT * FROM dose_events WHERE patient_id = ? ORDER BY scheduled_at DESC LIMIT 14")
-    .all(u.id) as any[];
+    .all(u.id) as DoseEventRow[];
 
-  const reports = db.prepare("SELECT * FROM lab_reports WHERE patient_id = ? ORDER BY sample_date DESC").all(u.id) as any[];
+  const reports = db.prepare("SELECT * FROM lab_reports WHERE patient_id = ? ORDER BY sample_date DESC").all(u.id) as LabReportRow[];
   const results = reports.length
     ? (db
         .prepare(`SELECT * FROM lab_results WHERE is_current = 1 AND report_id IN (${reports.map(() => "?").join(",")}) ORDER BY id`)
-        .all(...reports.map((r) => r.id)) as any[])
+        .all(...reports.map((r) => r.id)) as LabResultRow[])
     : [];
   const files = reports.length
     ? (db
         .prepare(`SELECT * FROM lab_files WHERE is_original = 1 AND report_id IN (${reports.map(() => "?").join(",")})`)
-        .all(...reports.map((r) => r.id)) as any[])
+        .all(...reports.map((r) => r.id)) as LabFileRow[])
     : [];
 
   const trends = labTrends(u.id);
   const trendByCode = new Map<string, Trend[]>();
   for (const t of trends) trendByCode.set(t.code, [...(trendByCode.get(t.code) ?? []), t]);
 
-  const entries = db.prepare("SELECT * FROM symptom_entries WHERE patient_id = ? ORDER BY captured_at DESC LIMIT 20").all(u.id) as any[];
+  const entries = db.prepare("SELECT * FROM symptom_entries WHERE patient_id = ? ORDER BY captured_at DESC LIMIT 20").all(u.id) as SymptomEntryRow[];
   const entryItems = entries.length
     ? (db
         .prepare(`SELECT * FROM symptom_items WHERE entry_id IN (${entries.map(() => "?").join(",")})`)
-        .all(...entries.map((e) => e.id)) as any[])
+        .all(...entries.map((e) => e.id)) as SymptomItemRow[])
     : [];
   const grants = db
     .prepare(
       `SELECT g.*, c.display_name AS clinician FROM share_grants g JOIN users c ON c.id = g.clinician_id
        WHERE g.patient_id = ? ORDER BY g.id DESC`
     )
-    .all(u.id) as any[];
+    .all(u.id) as (ShareGrantRow & { clinician: string })[];
 
   const history: { at: string; text: string }[] = [
     ...entries.map((e) => ({
@@ -62,7 +63,7 @@ export default async function Records({ searchParams }: { searchParams: Promise<
       at: d.scheduled_at,
       text: `Dose: ${d.response_status === "unanswered" ? "No response recorded" : d.response_status}`,
     })),
-    ...reports.map((r) => ({ at: r.uploaded_at, text: `Lab report uploaded: sample ${fmtDate(r.sample_date)}` })),
+    ...reports.map((r) => ({ at: r.uploaded_at ?? r.sample_date, text: `Lab report uploaded: sample ${fmtDate(r.sample_date)}` })),
     ...grants.flatMap((g) => [
       { at: g.created_at, text: `Shared records with ${g.clinician}` },
       ...(g.revoked_at ? [{ at: g.revoked_at, text: `Access revoked for ${g.clinician}` }] : []),

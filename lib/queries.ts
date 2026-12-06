@@ -1,4 +1,12 @@
 import { db } from "./db";
+import type {
+  LabReportRow,
+  MedicationRow,
+  PatientProfileRow,
+  SymptomEntryRow,
+  SymptomItemRow,
+  UserRow,
+} from "./types";
 
 export const localDate = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -136,26 +144,26 @@ export function weekStrip(patientId: number) {
 export function latestEntry(patientId: number) {
   const e = db
     .prepare("SELECT * FROM symptom_entries WHERE patient_id = ? ORDER BY captured_at DESC LIMIT 1")
-    .get(patientId) as any;
+    .get(patientId) as SymptomEntryRow | undefined;
   if (!e) return null;
-  const items = db.prepare("SELECT * FROM symptom_items WHERE entry_id = ?").all(e.id) as any[];
+  const items = db.prepare("SELECT * FROM symptom_items WHERE entry_id = ?").all(e.id) as SymptomItemRow[];
   return { ...e, items };
 }
 
 export function patientOverview(patientId: number) {
-  const profile = db.prepare("SELECT * FROM patient_profiles WHERE user_id = ?").get(patientId) as any;
-  const user = db.prepare("SELECT * FROM users WHERE id = ?").get(patientId) as any;
-  const meds = db.prepare("SELECT * FROM medications WHERE patient_id = ? ORDER BY id").all(patientId) as any[];
+  const profile = db.prepare("SELECT * FROM patient_profiles WHERE user_id = ?").get(patientId) as PatientProfileRow | undefined;
+  const user = db.prepare("SELECT * FROM users WHERE id = ?").get(patientId) as UserRow | undefined;
+  const meds = db.prepare("SELECT * FROM medications WHERE patient_id = ? ORDER BY id").all(patientId) as MedicationRow[];
   const entries = db
     .prepare("SELECT * FROM symptom_entries WHERE patient_id = ? ORDER BY captured_at DESC LIMIT 20")
-    .all(patientId) as any[];
+    .all(patientId) as SymptomEntryRow[];
   const items = entries.length
     ? (db
         .prepare(`SELECT * FROM symptom_items WHERE entry_id IN (${entries.map(() => "?").join(",")})`)
-        .all(...entries.map((e) => e.id)) as any[])
+        .all(...entries.map((e) => e.id)) as SymptomItemRow[])
     : [];
   const reports = db
     .prepare("SELECT * FROM lab_reports WHERE patient_id = ? ORDER BY sample_date DESC")
-    .all(patientId) as any[];
+    .all(patientId) as LabReportRow[];
   return { user, profile, meds, entries: entries.map((e) => ({ ...e, items: items.filter((i) => i.entry_id === e.id) })), reports };
 }

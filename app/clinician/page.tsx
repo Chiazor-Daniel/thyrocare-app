@@ -3,10 +3,20 @@ import { signOut } from "@/app/actions";
 import { requireClinician } from "@/lib/session";
 import { db } from "@/lib/db";
 import { latestResult } from "@/lib/queries";
+import type { ClinicianProfileRow } from "@/lib/types";
+
+type PatientGrantRow = {
+  grant_id: number;
+  expires_at: string;
+  scope_json: string;
+  patient_id: number;
+  display_name: string;
+  condition: "hypo" | "hyper" | null;
+};
 
 export default async function ClinicianHome() {
   const u = await requireClinician();
-  const profile = db.prepare("SELECT * FROM clinician_profiles WHERE user_id = ?").get(u.id) as any;
+  const profile = db.prepare("SELECT * FROM clinician_profiles WHERE user_id = ?").get(u.id) as ClinicianProfileRow | undefined;
   const patients = db
     .prepare(
       `SELECT g.id AS grant_id, g.expires_at, g.scope_json, p.id AS patient_id, p.display_name,
@@ -17,11 +27,11 @@ export default async function ClinicianHome() {
        WHERE g.clinician_id = ? AND g.revoked_at IS NULL AND g.expires_at > ?
        ORDER BY g.id DESC`
     )
-    .all(u.id, new Date().toISOString()) as any[];
+    .all(u.id, new Date().toISOString()) as PatientGrantRow[];
 
   // A record needs the summary scope; labs-only grants would list a patient
   // whose page then refuses. Don't advertise what we can't open.
-  const scopesOf = (g: any): string[] => {
+  const scopesOf = (g: PatientGrantRow): string[] => {
     try {
       return JSON.parse(g.scope_json).scope ?? [];
     } catch {
