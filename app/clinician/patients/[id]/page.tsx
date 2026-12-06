@@ -6,6 +6,7 @@ import { db, audit } from "@/lib/db";
 import { activeGrant, canReadPatient, grantScope } from "@/lib/access";
 import { patientOverview, latestResult, fmtDate } from "@/lib/queries";
 import { adherenceSummary } from "@/lib/rules";
+import { RED_FLAG_LABEL } from "@/lib/red-flags";
 import LabTable from "@/components/LabTable";
 import Toast from "@/components/Toast";
 import AccessWatcher from "@/components/AccessWatcher";
@@ -146,8 +147,12 @@ export default async function PatientRecord({
               <div className="t">
                 <div className="l">{fmtDate(e.captured_at)}</div>
                 <div className="s">{e.items.map((i) => `${i.label} (${i.severity})`).join(" · ") || "No symptoms selected"}</div>
+                {e.context_text && <div className="s">{e.context_text}</div>}
                 {e.note && <div className="s">“{e.note}”</div>}
               </div>
+              {e.red_flag_level && RED_FLAG_LABEL[e.red_flag_level] && (
+                <span className={`j-flag j-flag--${e.red_flag_level}`}>{RED_FLAG_LABEL[e.red_flag_level]}</span>
+              )}
             </div>
           ))}
         </section>

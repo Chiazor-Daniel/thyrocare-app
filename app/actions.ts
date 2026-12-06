@@ -8,16 +8,26 @@ import crypto from "node:crypto";
 import { db, uploadsDir, audit } from "@/lib/db";
 import { clearUser, requireClinician, requirePatient, setUser } from "@/lib/session";
 import { activeGrant, canReadPatient } from "@/lib/access";
-import { localDateIn, patientTimezone } from "@/lib/queries";
+import { getMedication, localDateIn, patientTimezone } from "@/lib/queries";
+import { assessRedFlags, RED_FLAG_LABEL } from "@/lib/red-flags";
+import {
+  checkInSchema,
+  clinicianNoteSchema,
+  doseSchema,
+  grantSchema,
+  labCorrectionSchema,
+  parse,
+  reportSchema,
+  revokeSchema,
+  setupSchema,
+  signInSchema,
+} from "@/lib/validation";
 import type { LabReportRow, LabResultRow, ShareGrantRow, UserRow } from "@/lib/types";
 
-const num = (v: FormDataEntryValue | null, fallback = 0) => {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : fallback;
-};
-
 export async function signIn(formData: FormData) {
-  const id = num(formData.get("user"));
+  const input = parse(signInSchema, { user: formData.get("user") });
+  if (!input) redirect("/sign-in?error=unknown");
+  const id = input.user;
   const u = db.prepare("SELECT * FROM users WHERE id = ?").get(id) as { id: number; role: string } | undefined;
   if (!u) redirect("/sign-in?error=unknown");
   await setUser(u.id);
@@ -31,52 +41,74 @@ export async function signOut() {
 
 export async function completeSetup(formData: FormData) {
   const u = await requirePatient();
-  const condition = String(formData.get("condition") ?? "");
-  const timezone = String(formData.get("timezone") ?? "");
-  const consent = formData.get("consent") === "on";
-  if (!["hypo", "hyper"].includes(condition) || !["Africa/Lagos", "Europe/London", "America/New_York"].includes(timezone))
-    redirect("/setup?error=fields");
-  if (!consent) redirect("/setup?error=consent");
+  const fields = parse(setupSchema.omit({ consent: true }), {
+    condition: formData.get("condition"),
+    timezone: formData.get("timezone"),
+  });
+  if (!fields) redirect("/setup?error=fields");
+  if (formData.get("consent") !== "on") redirect("/setup?error=consent");
   db.prepare("UPDATE patient_profiles SET condition = ?, timezone = ?, consent_at = ?, setup_complete = 1 WHERE user_id = ?")
-    .run(condition, timezone, new Date().toISOString(), u.id);
+    .run(fields.condition, fields.timezone, new Date().toISOString(), u.id);
   audit(u.id, u.id, "setup.completed", "patient_profile", u.id);
   redirect("/thyroid");
 }
 
 export async function logDose(formData: FormData) {
   const u = await requirePatient();
-  const eventId = num(formData.get("eventId"));
-  const status = String(formData.get("status") ?? "");
-  if (!["taken", "missed", "delayed", "skipped"].includes(status)) return;
-  const ev = db.prepare("SELECT * FROM dose_events WHERE id = ? AND patient_id = ?").get(eventId, u.id) as { id: number } | undefined;
+  const input = parse(doseSchema, { eventId: formData.get("eventId"), status: formData.get("status") });
+  if (!input) return;
+  const ev = db.prepare("SELECT * FROM dose_events WHERE id = ? AND patient_id = ?").get(input.eventId, u.id) as { id: number } | undefined;
   if (!ev) return;
   const now = new Date().toISOString();
   db.prepare("UPDATE dose_events SET response_status = ?, responded_at = ?, recorded_at = ? WHERE id = ?")
-    .run(status, now, now, eventId);
-  audit(u.id, u.id, `dose.${status}`, "dose_event", eventId);
+    .run(input.status, now, now, input.eventId);
+  audit(u.id, u.id, `dose.${input.status}`, "dose_event", input.eventId);
   revalidatePath("/thyroid");
   revalidatePath("/records");
   revalidatePath("/journal");
 }
 
-type ItemIn = { code: string; label: string; severity: string };
-
-export async function saveCheckIn(items: ItemIn[], note: string) {
+export async function saveCheckIn(payload: unknown) {
   const u = await requirePatient();
-  const clean = (items ?? []).filter((i) => i && i.code && i.label && i.severity).slice(0, 12);
-  if (!clean.length) return { error: "Choose at least one symptom." };
+  const input = parse(checkInSchema, payload);
+  if (!input) return { error: "That check-in could not be read. Choose the symptoms again.", level: "none" as const };
+
+  // Never trust the client's flag result; re-screen on the server.
+  const med = getMedication(u.id);
+  const screening = assessRedFlags({
+    codes: input.items.map((i) => i.code),
+    text: [input.note, input.context, ...input.items.map((i) => i.label)].filter(Boolean).join(" "),
+    medication: med?.name,
+  });
+  if (screening.level === "emergency" && !input.acknowledged)
+    return { error: "Confirm you have read the emergency advice before saving.", level: screening.level };
+
   const now = new Date();
   const entry = db
-    .prepare("INSERT INTO symptom_entries (patient_id,captured_at,local_date,source,note,status) VALUES (?,?,?,?,?,'saved')")
-    .run(u.id, now.toISOString(), localDateIn(now, patientTimezone(u.id)), "check-in", note.trim().slice(0, 1000));
+    .prepare(
+      `INSERT INTO symptom_entries (patient_id,captured_at,local_date,source,note,status,red_flag_level,context_text)
+       VALUES (?,?,?,?,?,'saved',?,?)`
+    )
+    .run(
+      u.id,
+      now.toISOString(),
+      localDateIn(now, patientTimezone(u.id)),
+      "check-in",
+      input.note,
+      screening.level === "none" ? null : screening.level,
+      input.context || null
+    );
   const entryId = Number(entry.lastInsertRowid);
   const ins = db.prepare(
-    "INSERT INTO symptom_items (entry_id,symptom_code,label,severity,onset_text,duration_text,trend,med_relationship) VALUES (?,?,?,?,NULL,NULL,NULL,NULL)"
+    "INSERT INTO symptom_items (entry_id,symptom_code,label,severity,onset_text,duration_text,trend,med_relationship) VALUES (?,?,?,?,?,?,?,?)"
   );
-  for (const i of clean) ins.run(entryId, i.code, i.label, i.severity);
-  audit(u.id, u.id, "checkin.saved", "symptom_entry", entryId);
+  for (const i of input.items)
+    ins.run(entryId, i.code, i.label, i.severity, i.onset ?? null, i.duration ?? null, i.trend ?? null, input.medRelationship ?? null);
+  audit(u.id, u.id, "checkin.saved", "symptom_entry", entryId, { red_flag_level: screening.level });
   revalidatePath("/journal");
-  redirect("/thyroid?toast=" + encodeURIComponent("Check-in saved to your journal"));
+  revalidatePath("/thyroid");
+  const toast = screening.level === "none" ? "Check-in saved to your journal" : `${RED_FLAG_LABEL[screening.level]} — saved to your journal`;
+  redirect("/thyroid?toast=" + encodeURIComponent(toast));
 }
 
 const STUB_RESULTS = [
@@ -146,7 +178,9 @@ export async function uploadLab(formData: FormData) {
 
 export async function confirmLab(formData: FormData) {
   const u = await requirePatient();
-  const reportId = num(formData.get("reportId"));
+  const input = parse(reportSchema, { reportId: formData.get("reportId") });
+  if (!input) return;
+  const reportId = input.reportId;
   const report = db.prepare("SELECT * FROM lab_reports WHERE id = ? AND patient_id = ?").get(reportId, u.id) as LabReportRow | undefined;
   if (!report) return;
   const now = new Date().toISOString();
@@ -160,13 +194,16 @@ export async function confirmLab(formData: FormData) {
 
 export async function correctLab(formData: FormData) {
   const u = await requirePatient();
-  const reportId = num(formData.get("reportId"));
-  const code = String(formData.get("code") ?? "");
-  const valueText = String(formData.get("value") ?? "").trim();
+  const input = parse(labCorrectionSchema, {
+    reportId: formData.get("reportId"),
+    code: formData.get("code"),
+    value: formData.get("value"),
+  });
+  if (!input) return;
+  const { reportId, code, value: valueText } = input;
   const report = db.prepare("SELECT * FROM lab_reports WHERE id = ? AND patient_id = ?").get(reportId, u.id) as LabReportRow | undefined;
-  if (!report || !code || !valueText) return;
+  if (!report) return;
   const valueNum = Number(valueText);
-  if (!Number.isFinite(valueNum)) redirect(`/records/labs/${reportId}?toast=` + encodeURIComponent("Enter a number"));
 
   const current = db.prepare("SELECT * FROM lab_results WHERE report_id = ? AND is_current = 1 ORDER BY id").all(reportId) as LabResultRow[];
   const nextVersion = (report.current_result_version ?? 1) + 1;
@@ -189,10 +226,17 @@ export async function correctLab(formData: FormData) {
 
 export async function grantShare(formData: FormData) {
   const u = await requirePatient();
-  const clinicianId = num(formData.get("clinician"));
-  const days = Math.min(90, Math.max(1, num(formData.get("days"), 7)));
+  const input = parse(grantSchema, {
+    clinician: formData.get("clinician"),
+    days: formData.get("days"),
+    labs: formData.get("scope_labs") === "on",
+    originalFiles: formData.get("scope_original_files") === "on",
+  });
+  if (!input) return;
+  const clinicianId = input.clinician;
+  const days = input.days;
   // Summary is always included; labs and original files are opt-in.
-  const scope = ["summary", ...["labs", "original_files"].filter((s) => formData.get(`scope_${s}`) === "on")];
+  const scope = ["summary", ...(input.labs ? ["labs"] : []), ...(input.originalFiles ? ["original_files"] : [])];
   const clinician = db.prepare("SELECT * FROM users WHERE id = ? AND role = 'clinician'").get(clinicianId) as UserRow | undefined;
   if (!clinician) return;
   const now = new Date();
@@ -209,7 +253,9 @@ export async function grantShare(formData: FormData) {
 
 export async function revokeGrant(formData: FormData) {
   const u = await requirePatient();
-  const grantId = num(formData.get("grantId"));
+  const input = parse(revokeSchema, { grantId: formData.get("grantId") });
+  if (!input) return;
+  const grantId = input.grantId;
   const g = db.prepare("SELECT * FROM share_grants WHERE id = ? AND patient_id = ?").get(grantId, u.id) as ShareGrantRow | undefined;
   if (!g || g.revoked_at) return;
   db.prepare("UPDATE share_grants SET revoked_at = ? WHERE id = ?").run(new Date().toISOString(), grantId);
@@ -222,10 +268,11 @@ export async function revokeGrant(formData: FormData) {
 
 export async function saveClinicianNote(formData: FormData) {
   const u = await requireClinician();
-  const patientId = num(formData.get("patientId"));
-  const note = String(formData.get("note") ?? "").trim().slice(0, 2000);
+  const input = parse(clinicianNoteSchema, { patientId: formData.get("patientId"), note: formData.get("note") });
+  if (!input) return;
+  const { patientId, note } = input;
   const g = activeGrant(u.id, patientId);
-  if (!g || !note) return;
+  if (!g) return;
   if (!canReadPatient(u.id, patientId, "summary")) return;
   const r = db.prepare("INSERT INTO clinician_notes (patient_id,clinician_id,grant_id,note,review_state,created_at) VALUES (?,?,?,?,'noted',?)")
     .run(patientId, u.id, g.id, note, new Date().toISOString());

@@ -4,6 +4,7 @@ import { requirePatient } from "@/lib/session";
 import { db } from "@/lib/db";
 import { fmtDate, getMedication, labTrends, type Trend } from "@/lib/queries";
 import { STATUS_LABEL } from "@/lib/rules";
+import { RED_FLAG_LABEL } from "@/lib/red-flags";
 import LabTable from "@/components/LabTable";
 import TrendChart from "@/components/TrendChart";
 import Toast from "@/components/Toast";
@@ -57,7 +58,9 @@ export default async function Records({ searchParams }: { searchParams: Promise<
   const history: { at: string; text: string }[] = [
     ...entries.map((e) => ({
       at: e.captured_at,
-      text: `Check-in saved: ${entryItems.filter((i) => i.entry_id === e.id).map((i) => `${i.label} (${i.severity})`).join(", ") || "no symptoms"}`,
+      text: `Check-in saved: ${entryItems.filter((i) => i.entry_id === e.id).map((i) => `${i.label} (${i.severity})`).join(", ") || "no symptoms"}${
+        e.red_flag_level && RED_FLAG_LABEL[e.red_flag_level] ? ` · ${RED_FLAG_LABEL[e.red_flag_level]}` : ""
+      }`,
     })),
     ...doses.slice(0, 10).map((d) => ({
       at: d.scheduled_at,

@@ -19,6 +19,15 @@ export const SYMPTOMS: Symptom[] = [
   { code: "frequent_bowel", label: "Frequent bowel movements", side: "hyper" },
   { code: "sweating", label: "Sweating", side: "hyper" },
   { code: "irritability", label: "Irritability", side: "hyper" },
+  // Red-flag symptoms. Urgent ones are screened against antithyroid medicine in lib/red-flags.ts.
+  { code: "fever", label: "Fever", side: "hyper" },
+  { code: "sore_throat", label: "Sore throat", side: "hyper" },
+  { code: "mouth_ulcers", label: "Mouth ulcers", side: "hyper" },
+  { code: "jaundice", label: "Yellow eyes or skin", side: "hyper" },
+  { code: "dark_urine", label: "Dark urine", side: "hyper" },
+  { code: "chest_pain", label: "Chest pain", side: "common" },
+  { code: "fainting", label: "Fainting", side: "common" },
+  { code: "breathlessness", label: "Severe breathlessness", side: "common" },
 ];
 
 export const symptomLabel = (code: string) => SYMPTOMS.find((s) => s.code === code)?.label ?? code;

@@ -51,7 +51,8 @@ CREATE TABLE IF NOT EXISTS dose_events (
 );
 CREATE TABLE IF NOT EXISTS symptom_entries (
   id INTEGER PRIMARY KEY, patient_id INTEGER NOT NULL REFERENCES users(id),
-  captured_at TEXT NOT NULL, local_date TEXT, source TEXT, note TEXT, status TEXT DEFAULT 'saved'
+  captured_at TEXT NOT NULL, local_date TEXT, source TEXT, note TEXT, status TEXT DEFAULT 'saved',
+  red_flag_level TEXT, context_text TEXT
 );
 CREATE TABLE IF NOT EXISTS symptom_items (
   id INTEGER PRIMARY KEY, entry_id INTEGER NOT NULL REFERENCES symptom_entries(id),
@@ -90,6 +91,14 @@ CREATE TABLE IF NOT EXISTS audit_events (
   meta_json TEXT, created_at TEXT
 );
 `);
+
+/** Idempotent column migration for databases created before a column existed. */
+function addColumn(table: string, column: string, type: string) {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
+  if (!cols.some((c) => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+}
+addColumn("symptom_entries", "red_flag_level", "TEXT");
+addColumn("symptom_entries", "context_text", "TEXT");
 
 const iso = (d: Date) => d.toISOString();
 const day = (offset: number, h: number, m = 0) => {
@@ -138,11 +147,14 @@ function seed() {
                 VALUES (2,2,?,?,?,?)`).run(iso(at), "taken", iso(at), iso(at));
   }
 
-  db.prepare("INSERT INTO symptom_entries VALUES (1,1,?, '2026-11-28','check-in','Felt tired by late afternoon.','saved')").run(iso(new Date("2026-11-28T18:20:00+01:00")));
+  const entry = db.prepare(
+    "INSERT INTO symptom_entries (id,patient_id,captured_at,local_date,source,note,status) VALUES (?,?,?,?,?,?,?)"
+  );
+  entry.run(1, 1, iso(new Date("2026-11-28T18:20:00+01:00")), "2026-11-28", "check-in", "Felt tired by late afternoon.", "saved");
   db.prepare("INSERT INTO symptom_items VALUES (1,1,'fatigue','Fatigue','Moderate',NULL,NULL,NULL,NULL)").run();
-  db.prepare("INSERT INTO symptom_entries VALUES (2,1,?, '2026-12-02','check-in','Cold hands in the morning.','saved')").run(iso(new Date("2026-12-02T09:05:00+01:00")));
+  entry.run(2, 1, iso(new Date("2026-12-02T09:05:00+01:00")), "2026-12-02", "check-in", "Cold hands in the morning.", "saved");
   db.prepare("INSERT INTO symptom_items VALUES (2,2,'cold_intolerance','Cold intolerance','Mild',NULL,NULL,NULL,NULL)").run();
-  db.prepare("INSERT INTO symptom_entries VALUES (3,2,?, '2026-12-01','check-in','Heart racing after lunch.','saved')").run(iso(new Date("2026-12-01T14:10:00+01:00")));
+  entry.run(3, 2, iso(new Date("2026-12-01T14:10:00+01:00")), "2026-12-01", "check-in", "Heart racing after lunch.", "saved");
   db.prepare("INSERT INTO symptom_items VALUES (3,3,'palpitations','Palpitations','Moderate',NULL,NULL,NULL,NULL)").run();
 
   // lab reports: older (Sep) + current (28 Nov)

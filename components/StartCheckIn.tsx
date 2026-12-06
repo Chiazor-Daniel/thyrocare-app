@@ -6,7 +6,7 @@ import CheckInWizard from "@/components/CheckInWizard";
 import { SYMPTOMS } from "@/lib/symptoms";
 
 /** Desktop opens the wizard in the side panel; phones go to the full page. */
-export default function StartCheckIn({ condition }: { condition: "hypo" | "hyper" }) {
+export default function StartCheckIn({ condition, medication }: { condition: "hypo" | "hyper"; medication: string | null }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const list = SYMPTOMS.filter((s) => s.side === "common" || s.side === condition);
@@ -33,7 +33,7 @@ export default function StartCheckIn({ condition }: { condition: "hypo" | "hyper
           ← Back
         </button>
       </div>
-      <CheckInWizard symptoms={list} condition={condition} />
+      <CheckInWizard symptoms={list} medication={medication} />
     </div>
   );
 }

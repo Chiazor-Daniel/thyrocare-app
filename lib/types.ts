@@ -56,6 +56,8 @@ export type SymptomEntryRow = {
   source: string | null;
   note: string | null;
   status: string | null;
+  red_flag_level: string | null;
+  context_text: string | null;
 };
 
 export type SymptomItemRow = {

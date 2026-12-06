@@ -2,6 +2,7 @@ import Link from "next/link";
 import { requirePatient } from "@/lib/session";
 import { db } from "@/lib/db";
 import { SEVERITIES } from "@/lib/symptoms";
+import { RED_FLAG_LABEL } from "@/lib/red-flags";
 import type { SymptomEntryRow, SymptomItemRow } from "@/lib/types";
 
 const part = (iso: string, opts: Intl.DateTimeFormatOptions) => new Date(iso).toLocaleDateString("en-GB", opts);
@@ -60,6 +61,9 @@ export default async function Journal() {
                         </>
                       )}
                     </p>
+                    {e.red_flag_level && RED_FLAG_LABEL[e.red_flag_level] && (
+                      <span className={`j-flag j-flag--${e.red_flag_level}`}>{RED_FLAG_LABEL[e.red_flag_level]}</span>
+                    )}
                     <ul className="j-symptoms">
                       {its.length === 0 && <li className="j-none">No symptoms recorded.</li>}
                       {its.map((i) => (
@@ -78,6 +82,7 @@ export default async function Journal() {
                         </li>
                       ))}
                     </ul>
+                    {e.context_text && <p className="j-detail">Context: {e.context_text}</p>}
                     {e.note && <p className="j-note">“{e.note}”</p>}
                   </div>
                 </li>
