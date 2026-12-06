@@ -16,7 +16,8 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
-const { clearUser, getUser, homeFor, requireClinician, requirePatient, setUser } = await import("@/lib/session");
+const { bumpSessionVersion, clearUser, getUser, homeFor, requireClinician, requirePatient, setUser, signSession, verifySession } =
+  await import("@/lib/session");
 const { db } = await import("@/lib/db");
 
 beforeEach(() => jar.clear());
@@ -33,13 +34,39 @@ describe("session cookie", () => {
     expect(await getUser()).toBeNull();
   });
 
-  it("rejects malformed and unknown ids", async () => {
-    jar.set("tc_uid", "not-a-number");
+  it("ignores the pre-upgrade raw-id cookie", async () => {
+    jar.set("tc_uid", "1");
     expect(await getUser()).toBeNull();
-    jar.set("tc_uid", "0");
+  });
+
+  it("rejects tampered, expired and unknown sessions", async () => {
+    await setUser(1);
+    const good = jar.get("tc_session")!;
+    jar.set("tc_session", good.replace(/.$/, (c) => (c === "A" ? "B" : "A")));
     expect(await getUser()).toBeNull();
-    jar.set("tc_uid", "9999");
+
+    jar.set("tc_session", signSession(1, 0, Date.now() - 1000));
     expect(await getUser()).toBeNull();
+
+    jar.set("tc_session", signSession(9999, 0));
+    expect(await getUser()).toBeNull();
+  });
+
+  it("invalidates older cookies when the session version is bumped", async () => {
+    await setUser(1);
+    expect(await getUser()).not.toBeNull();
+    bumpSessionVersion(1);
+    expect(await getUser()).toBeNull();
+  });
+});
+
+describe("token format", () => {
+  it("round-trips a signed payload and rejects a different secret", () => {
+    const token = signSession(7, 3);
+    expect(verifySession(token)).toEqual({ id: 7, version: 3 });
+    expect(verifySession(token, "another-secret-that-is-long-enough")).toBeNull();
+    expect(verifySession("garbage")).toBeNull();
+    expect(verifySession(undefined)).toBeNull();
   });
 });
 

@@ -34,7 +34,12 @@ export const checkInSchema = z
 
 export type CheckInInput = z.infer<typeof checkInSchema>;
 
-export const signInSchema = z.object({ user: id });
+export const signInSchema = z.object({
+  email: z.string().trim().toLowerCase().pipe(z.email().max(254)),
+  password: z.string().min(1).max(200),
+});
+export const demoSignInSchema = z.object({ user: id });
+export const mfaCodeSchema = z.object({ code: z.string().trim().regex(/^\d{6}$/, "Enter the six-digit code") });
 export const setupSchema = z.object({
   condition: z.enum(["hypo", "hyper"]),
   timezone: z.enum(["Africa/Lagos", "Europe/London", "America/New_York"]),

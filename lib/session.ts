@@ -1,31 +1,114 @@
+import crypto from "node:crypto";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { db } from "./db";
+import { env } from "./env";
 
 export type Role = "patient" | "clinician";
 export type User = { id: number; email: string; role: Role; display_name: string };
 
-const COOKIE = "tc_uid";
+const COOKIE = "tc_session";
+const MFA_COOKIE = "tc_mfa";
+const LEGACY_COOKIE = "tc_uid";
+const TTL_MS = 30 * 864e5;
+const MFA_TTL_MS = 10 * 60e3;
 
-export async function getUser(): Promise<User | null> {
-  const raw = (await cookies()).get(COOKIE)?.value;
-  if (!raw) return null;
-  const id = Number(raw);
-  if (!Number.isInteger(id) || id <= 0) return null;
-  return (db.prepare("SELECT * FROM users WHERE id = ?").get(id) as User) ?? null;
+/** Cookie value: `<id>.<session_version>.<expires>.<hmac>`. */
+export function signSession(id: number, version: number, expires = Date.now() + TTL_MS, secret = env.sessionSecret): string {
+  const payload = `${id}.${version}.${expires}`;
+  return `${payload}.${hmac(payload, secret)}`;
 }
 
+export function verifySession(value: string | undefined, secret = env.sessionSecret): { id: number; version: number } | null {
+  if (!value) return null;
+  const [id, version, expires, mac] = value.split(".");
+  if (!id || !version || !expires || !mac) return null;
+  const expected = hmac(`${id}.${version}.${expires}`, secret);
+  if (mac.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(mac), Buffer.from(expected))) return null;
+  if (Number(expires) < Date.now()) return null;
+  return { id: Number(id), version: Number(version) };
+}
+
+function hmac(payload: string, secret: string): string {
+  return crypto.createHmac("sha256", secret).update(payload).digest("base64url");
+}
+
+const cookieOptions = {
+  httpOnly: true,
+  sameSite: "lax" as const,
+  path: "/",
+  secure: env.cookieSecure,
+};
+
+/** Starts a session for a user; the version pins the cookie to the current credential state. */
 export async function setUser(id: number) {
-  (await cookies()).set(COOKIE, String(id), {
-    httpOnly: true,
-    sameSite: "lax",
-    path: "/",
-    maxAge: 60 * 60 * 24 * 30,
-  });
+  const row = db.prepare("SELECT session_version FROM users WHERE id = ?").get(id) as { session_version: number | null } | undefined;
+  const version = row?.session_version ?? 0;
+  const store = await cookies();
+  store.set(COOKIE, signSession(id, version), { ...cookieOptions, maxAge: TTL_MS / 1000 });
+  // Pre-upgrade cookies carried a raw user id; drop them on the next sign-in.
+  store.delete(LEGACY_COOKIE);
+}
+
+/** Signs a user out of every device: old cookies fail the version check. */
+export function bumpSessionVersion(id: number) {
+  db.prepare("UPDATE users SET session_version = COALESCE(session_version, 0) + 1 WHERE id = ?").run(id);
 }
 
 export async function clearUser() {
   (await cookies()).delete(COOKIE);
+}
+
+/** Pending MFA step: `<id>.<expires>.<hmac>`, valid for ten minutes. */
+export async function setPendingMfa(id: number) {
+  const payload = `${id}.${Date.now() + MFA_TTL_MS}`;
+  (await cookies()).set(MFA_COOKIE, `${payload}.${hmac(payload, env.sessionSecret)}`, { ...cookieOptions, maxAge: MFA_TTL_MS / 1000 });
+}
+
+export function verifyPendingMfa(value: string | undefined): number | null {
+  if (!value) return null;
+  const [id, expires, mac] = value.split(".");
+  if (!id || !expires || !mac) return null;
+  const expected = hmac(`${id}.${expires}`, env.sessionSecret);
+  if (mac.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(mac), Buffer.from(expected))) return null;
+  if (Number(expires) < Date.now()) return null;
+  return Number(id);
+}
+
+export async function pendingMfaUser(): Promise<number | null> {
+  return verifyPendingMfa((await cookies()).get(MFA_COOKIE)?.value);
+}
+
+export async function clearPendingMfa() {
+  (await cookies()).delete(MFA_COOKIE);
+}
+
+export async function getUser(): Promise<User | null> {
+  const store = await cookies();
+  const session = verifySession(store.get(COOKIE)?.value);
+  if (!session) return null;
+  const row = db.prepare("SELECT * FROM users WHERE id = ?").get(session.id) as
+    | (User & { session_version: number | null })
+    | undefined;
+  if (!row) return null;
+  if ((row.session_version ?? 0) !== session.version) return null;
+  return { id: row.id, email: row.email, role: row.role, display_name: row.display_name };
+}
+
+/** Route handlers can validate the same cookie without the server-component store. */
+export function userFromRequest(req: Request): User | null {
+  const raw = req.headers
+    .get("cookie")
+    ?.split(";")
+    .map((c) => c.trim().split("="))
+    .find(([k]) => k === COOKIE)?.[1];
+  const session = verifySession(raw ? decodeURIComponent(raw) : undefined);
+  if (!session) return null;
+  const row = db.prepare("SELECT * FROM users WHERE id = ?").get(session.id) as
+    | (User & { session_version: number | null })
+    | undefined;
+  if (!row || (row.session_version ?? 0) !== session.version) return null;
+  return { id: row.id, email: row.email, role: row.role, display_name: row.display_name };
 }
 
 export async function requirePatient(): Promise<User> {

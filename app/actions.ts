@@ -6,16 +6,33 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { db, uploadsDir, audit } from "@/lib/db";
-import { clearUser, requireClinician, requirePatient, setUser } from "@/lib/session";
+import {
+  bumpSessionVersion,
+  clearPendingMfa,
+  clearUser,
+  getUser,
+  homeFor,
+  pendingMfaUser,
+  requireClinician,
+  requirePatient,
+  setPendingMfa,
+  setUser,
+} from "@/lib/session";
+import { env } from "@/lib/env";
+import { verifyPassword } from "@/lib/password";
+import { verifyTotp } from "@/lib/totp";
+import { encryptBytes } from "@/lib/crypto";
 import { activeGrant, canReadPatient } from "@/lib/access";
 import { getMedication, localDateIn, patientTimezone } from "@/lib/queries";
 import { assessRedFlags, RED_FLAG_LABEL } from "@/lib/red-flags";
 import {
   checkInSchema,
   clinicianNoteSchema,
+  demoSignInSchema,
   doseSchema,
   grantSchema,
   labCorrectionSchema,
+  mfaCodeSchema,
   parse,
   reportSchema,
   revokeSchema,
@@ -24,17 +41,82 @@ import {
 } from "@/lib/validation";
 import type { LabReportRow, LabResultRow, ShareGrantRow, UserRow } from "@/lib/types";
 
-export async function signIn(formData: FormData) {
-  const input = parse(signInSchema, { user: formData.get("user") });
-  if (!input) redirect("/sign-in?error=unknown");
-  const id = input.user;
-  const u = db.prepare("SELECT * FROM users WHERE id = ?").get(id) as { id: number; role: string } | undefined;
-  if (!u) redirect("/sign-in?error=unknown");
+type AuthUser = {
+  id: number;
+  email: string;
+  role: "patient" | "clinician";
+  display_name: string;
+  password_hash: string | null;
+  mfa_secret: string | null;
+  is_demo: number | null;
+};
+
+/** Shared tail of both sign-in paths: MFA step when enrolled, otherwise a full session. */
+async function completeSignIn(u: AuthUser): Promise<never> {
+  if (env.mfaEnforced && u.mfa_secret) {
+    await setPendingMfa(u.id);
+    redirect("/mfa");
+  }
   await setUser(u.id);
-  redirect(u.role === "clinician" ? "/clinician" : "/thyroid");
+  audit(u.id, null, "auth.signed_in", "user", u.id, { mfa: false, demo: u.is_demo === 1 });
+  redirect(await homeFor(u));
+}
+
+export async function signIn(formData: FormData) {
+  const input = parse(signInSchema, {
+    email: formData.get("email"),
+    password: formData.get("password"),
+  });
+  if (!input) redirect("/sign-in?error=invalid");
+  const u = db.prepare("SELECT * FROM users WHERE lower(email) = ?").get(input.email) as AuthUser | undefined;
+  if (!u || !verifyPassword(input.password, u.password_hash)) {
+    audit(null, u?.id ?? null, "auth.signin_failed", "user", u?.id ?? null, { email: input.email });
+    redirect("/sign-in?error=invalid");
+  }
+  await completeSignIn(u);
+}
+
+/** One-click demo cards; only demo-seeded accounts, and only when DEMO_MODE is on. */
+export async function demoSignIn(formData: FormData) {
+  if (!env.demoMode) redirect("/sign-in?error=invalid");
+  const input = parse(demoSignInSchema, { user: formData.get("user") });
+  if (!input) redirect("/sign-in?error=invalid");
+  const u = db.prepare("SELECT * FROM users WHERE id = ? AND is_demo = 1").get(input.user) as AuthUser | undefined;
+  if (!u) redirect("/sign-in?error=invalid");
+  await completeSignIn(u);
+}
+
+export async function verifyMfa(formData: FormData) {
+  const pending = await pendingMfaUser();
+  if (!pending) redirect("/sign-in?error=mfa");
+  const input = parse(mfaCodeSchema, { code: formData.get("code") });
+  const u = db.prepare("SELECT * FROM users WHERE id = ?").get(pending) as AuthUser | undefined;
+  if (!input || !u?.mfa_secret || !verifyTotp(input.code, u.mfa_secret)) {
+    audit(u?.id ?? pending, null, "auth.mfa_failed", "user", u?.id ?? pending);
+    redirect("/mfa?error=code");
+  }
+  await clearPendingMfa();
+  await setUser(u.id);
+  audit(u.id, null, "auth.signed_in", "user", u.id, { mfa: true });
+  redirect(await homeFor(u));
+}
+
+/** Enrolment confirmation; the secret is generated and shown by /mfa/setup. */
+export async function confirmMfaSetup(formData: FormData) {
+  const u = await getUser();
+  if (!u) redirect("/sign-in");
+  const input = parse(mfaCodeSchema, { code: formData.get("code") });
+  const row = db.prepare("SELECT mfa_secret FROM users WHERE id = ?").get(u.id) as { mfa_secret: string | null } | undefined;
+  if (!input || !row?.mfa_secret || !verifyTotp(input.code, row.mfa_secret)) redirect("/mfa/setup?error=code");
+  db.prepare("UPDATE users SET mfa_enrolled_at = ? WHERE id = ?").run(new Date().toISOString(), u.id);
+  audit(u.id, u.id, "auth.mfa_enrolled", "user", u.id);
+  redirect(await homeFor(u));
 }
 
 export async function signOut() {
+  const u = await getUser();
+  if (u) bumpSessionVersion(u.id);
+  await clearPendingMfa();
   await clearUser();
   redirect("/sign-in");
 }
@@ -160,10 +242,12 @@ export async function uploadLab(formData: FormData) {
   const fileVersion = (maxFile.v ?? 0) + 1;
 
   const dest = path.join(uploadsDir, `${reportId}-v${fileVersion}-${filename}`);
-  fs.writeFileSync(dest, bytes);
+  const { bytes: stored, ivHex } = encryptBytes(bytes);
+  fs.writeFileSync(dest, stored);
   const sha = crypto.createHash("sha256").update(bytes).digest("hex");
-  db.prepare("INSERT INTO lab_files (report_id,version,filename,mime,storage_path,sha256,uploaded_at,is_original) VALUES (?,?,?,?,?,?,?,?)")
-    .run(reportId, fileVersion, filename, mime, dest, sha, now, fileVersion === 1 ? 1 : 0);
+  db.prepare(
+    "INSERT INTO lab_files (report_id,version,filename,mime,storage_path,sha256,uploaded_at,is_original,encrypted,iv) VALUES (?,?,?,?,?,?,?,?,1,?)"
+  ).run(reportId, fileVersion, filename, mime, dest, sha, now, fileVersion === 1 ? 1 : 0, ivHex);
 
   db.prepare("UPDATE lab_results SET is_current = 0 WHERE report_id = ?").run(reportId);
   const ins = db.prepare(

@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { env, assertProductionEnv } from "./env";
+import { hashPassword } from "./password";
 
 assertProductionEnv();
 const root = process.cwd();
@@ -99,6 +100,16 @@ function addColumn(table: string, column: string, type: string) {
 }
 addColumn("symptom_entries", "red_flag_level", "TEXT");
 addColumn("symptom_entries", "context_text", "TEXT");
+addColumn("users", "password_hash", "TEXT");
+addColumn("users", "is_demo", "INTEGER DEFAULT 0");
+addColumn("users", "mfa_secret", "TEXT");
+addColumn("users", "mfa_enrolled_at", "TEXT");
+addColumn("users", "session_version", "INTEGER DEFAULT 0");
+addColumn("users", "reset_token_hash", "TEXT");
+addColumn("users", "reset_expires_at", "TEXT");
+addColumn("lab_files", "encrypted", "INTEGER DEFAULT 0");
+addColumn("lab_files", "iv", "TEXT");
+addColumn("audit_events", "request_id", "TEXT");
 
 const iso = (d: Date) => d.toISOString();
 const day = (offset: number, h: number, m = 0) => {
@@ -195,3 +206,18 @@ export function copyLabFile(reportId: number, version: number, sourcePath: strin
 
 const seeded = db.prepare("SELECT count(*) c FROM users").get() as { c: number };
 if (seeded.c === 0) seed();
+
+/** Demo accounts get the configured demo password once; existing hashes are never overwritten. */
+function backfillDemoAuth() {
+  const rows = db
+    .prepare("SELECT id, email, role, password_hash, mfa_secret FROM users WHERE email LIKE '%@demo.local'")
+    .all() as { id: number; email: string; role: string; password_hash: string | null; mfa_secret: string | null }[];
+  const setHash = db.prepare("UPDATE users SET password_hash = ?, is_demo = 1 WHERE id = ? AND password_hash IS NULL");
+  const setSecret = db.prepare("UPDATE users SET mfa_secret = ? WHERE id = ? AND mfa_secret IS NULL AND role = 'clinician'");
+  for (const u of rows) {
+    setHash.run(hashPassword(env.demoPassword), u.id);
+    db.prepare("UPDATE users SET is_demo = 1 WHERE id = ?").run(u.id);
+    if (env.demoMfaSecret && u.mfa_secret === null) setSecret.run(env.demoMfaSecret, u.id);
+  }
+}
+backfillDemoAuth();

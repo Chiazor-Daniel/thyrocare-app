@@ -1,11 +1,12 @@
 import fs from "node:fs";
-import { getUser } from "@/lib/session";
+import { userFromRequest } from "@/lib/session";
+import { decryptBytes } from "@/lib/crypto";
 import { db, audit } from "@/lib/db";
 import { canReadPatient } from "@/lib/access";
 import type { LabFileRow } from "@/lib/types";
 
-export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const u = await getUser();
+export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const u = userFromRequest(req);
   if (!u) return new Response("Sign in required", { status: 401 });
   const { id } = await params;
   const fileId = Number(id);
@@ -28,7 +29,12 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     scope: owner ? "owner" : "original_files",
   });
 
-  const bytes = fs.readFileSync(file.storage_path);
+  let bytes: Buffer;
+  try {
+    bytes = decryptBytes(fs.readFileSync(file.storage_path));
+  } catch {
+    return new Response("File unavailable", { status: 500 });
+  }
   return new Response(new Uint8Array(bytes), {
     headers: {
       "Content-Type": file.mime || "application/octet-stream",

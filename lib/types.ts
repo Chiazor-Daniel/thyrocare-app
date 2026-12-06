@@ -92,6 +92,8 @@ export type LabFileRow = {
   sha256: string | null;
   uploaded_at: string | null;
   is_original: number;
+  encrypted?: number | null;
+  iv?: string | null;
 };
 
 export type LabResultRow = {

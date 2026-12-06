@@ -10,6 +10,8 @@ import {
   revokeSchema,
   setupSchema,
   signInSchema,
+  demoSignInSchema,
+  mfaCodeSchema,
 } from "@/lib/validation";
 
 const item = (over: Record<string, unknown> = {}) => ({
@@ -54,9 +56,17 @@ describe("check-in validation", () => {
 
 describe("other schemas", () => {
   it("coerces ids from form strings and rejects zero/negatives", () => {
-    expect(parse(signInSchema, { user: "3" })?.user).toBe(3);
-    expect(parse(signInSchema, { user: "0" })).toBeNull();
+    expect(parse(demoSignInSchema, { user: "3" })?.user).toBe(3);
+    expect(parse(demoSignInSchema, { user: "0" })).toBeNull();
     expect(parse(revokeSchema, { grantId: "abc" })).toBeNull();
+  });
+
+  it("normalises sign-in email and demands a password", () => {
+    expect(parse(signInSchema, { email: "  Amara@Demo.Local ", password: "x" })?.email).toBe("amara@demo.local");
+    expect(parse(signInSchema, { email: "not-an-email", password: "x" })).toBeNull();
+    expect(parse(signInSchema, { email: "a@b.co", password: "" })).toBeNull();
+    expect(parse(mfaCodeSchema, { code: "123 456" })).toBeNull();
+    expect(parse(mfaCodeSchema, { code: "123456" })?.code).toBe("123456");
   });
 
   it("bounds share days and requires real booleans", () => {
