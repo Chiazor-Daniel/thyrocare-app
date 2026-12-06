@@ -1,0 +1,213 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { saveClinicianNote, signOut } from "@/app/actions";
+import { requireClinician } from "@/lib/session";
+import { db, audit } from "@/lib/db";
+import { activeGrant, canReadPatient, grantScope } from "@/lib/access";
+import { patientOverview, latestResult, fmtDate } from "@/lib/queries";
+import { adherenceSummary } from "@/lib/rules";
+import LabTable from "@/components/LabTable";
+import Toast from "@/components/Toast";
+import AccessWatcher from "@/components/AccessWatcher";
+
+export default async function PatientRecord({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ toast?: string }>;
+}) {
+  const u = await requireClinician();
+  const { id } = await params;
+  const sp = await searchParams;
+  const patientId = Number(id);
+  if (!Number.isInteger(patientId)) notFound();
+
+  // Check access before reading anything about the patient, so a denied URL
+  // cannot reveal even a name. Same generic screen for missing and unshared.
+  if (!canReadPatient(u.id, patientId, "summary")) {
+    return (
+      <main className="page">
+        <AccessWatcher patientId={patientId} allowed={false} />
+        <header className="topbar">
+          <Link className="back" href="/clinician">
+            ← Patients
+          </Link>
+          <span className="tiny">{u.display_name}</span>
+        </header>
+        <h1 className="page-title">Record not shared</h1>
+        <div className="wrap">
+          <section className="card">
+            <span className="card-title">Access denied</span>
+            <p className="small muted">
+              This patient has not shared a record with you, or the grant was revoked or expired. Nothing about them is shown on this screen.
+            </p>
+            <p className="tiny" style={{ marginTop: 10 }}>
+              This page rechecks every 3 seconds. If access is granted while it is open, the record appears.
+            </p>
+          </section>
+        </div>
+      </main>
+    );
+  }
+
+  const patient = db.prepare("SELECT * FROM users WHERE id = ? AND role = 'patient'").get(patientId) as any;
+  if (!patient) notFound();
+  const grant = activeGrant(u.id, patientId)!;
+  audit(u.id, patientId, "clinician.record_viewed", "patient_record", patientId);
+  const scopes = grantScope(grant);
+  const overview = patientOverview(patientId);
+  const tsh = latestResult(patientId, "TSH");
+  const adherence = adherenceSummary(patientId, new Date(Date.now() - 90 * 864e5).toISOString(), new Date().toISOString());
+  const canSeeLabs = canReadPatient(u.id, patientId, "labs");
+  const canSeeFiles = canReadPatient(u.id, patientId, "original_files");
+  const reports = canSeeLabs
+    ? (db.prepare("SELECT * FROM lab_reports WHERE patient_id = ? ORDER BY sample_date DESC").all(patientId) as any[])
+    : [];
+  const results = reports.length
+    ? (db
+        .prepare(`SELECT * FROM lab_results WHERE is_current = 1 AND report_id IN (${reports.map(() => "?").join(",")}) ORDER BY id`)
+        .all(...reports.map((r) => r.id)) as any[])
+    : [];
+  const files = canSeeFiles
+    ? (db
+        .prepare(`SELECT f.* FROM lab_files f JOIN lab_reports lr ON lr.id = f.report_id WHERE lr.patient_id = ? AND f.is_original = 1 ORDER BY f.id`)
+        .all(patientId) as any[])
+    : [];
+  const notes = db
+    .prepare("SELECT * FROM clinician_notes WHERE patient_id = ? AND clinician_id = ? ORDER BY id DESC")
+    .all(patientId, u.id) as any[];
+
+  return (
+    <main className="page">
+      <AccessWatcher patientId={patientId} allowed />
+      <header className="topbar">
+        <Link className="back" href="/clinician">
+          ← Patients
+        </Link>
+        <form action={signOut}>
+          <button className="icon-btn" type="submit" aria-label="Sign out">
+            ↩
+          </button>
+        </form>
+      </header>
+      <h1 className="page-title">{patient.display_name}</h1>
+      <p className="page-sub">
+        Shared by the patient · until {fmtDate(grant.expires_at)} · {scopes.map((s) => (s === "summary" ? "Summary" : s === "labs" ? "Labs" : "Original files")).join(" · ")}
+      </p>
+      <div className="wrap wrap--record">
+        <Toast msg={sp.toast} />
+
+        <section className="card">
+          <span className="card-title">Overview</span>
+          <div className="row">
+            <div className="t">
+              <div className="l">Condition</div>
+              <div className="s">Recorded by the patient</div>
+            </div>
+            <span>{overview.profile?.condition === "hyper" ? "Hyperthyroid" : overview.profile?.condition === "hypo" ? "Hypothyroid" : "Not recorded"}</span>
+          </div>
+          <div className="row">
+            <div className="t">
+              <div className="l">Medication</div>
+              <div className="s">{overview.meds[0]?.instructions ?? "Not recorded"}</div>
+            </div>
+            <span>{overview.meds[0] ? `${overview.meds[0].name} ${overview.meds[0].dose_value} ${overview.meds[0].dose_unit}` : "—"}</span>
+          </div>
+          <div className="row">
+            <div className="t">
+              <div className="l">Latest TSH</div>
+              <div className="s">{tsh ? `Sample ${fmtDate(tsh.sample_date)} · ref ${tsh.ref_text}` : "No confirmed result"}</div>
+            </div>
+            <span>{tsh ? `${tsh.value_text} ${tsh.unit}` : "—"}</span>
+          </div>
+          <div className="row">
+            <div className="t">
+              <div className="l">Dose responses, 90 days</div>
+              <div className="s">
+                {adherence.taken} taken · {adherence.delayed} delayed · {adherence.skipped} skipped · {adherence.missed} missed ·{" "}
+                {adherence.unanswered} no response
+              </div>
+            </div>
+            <span className="pill pill--info">{adherence.rate === null ? "—" : `${Math.round(adherence.rate * 100)}%`}</span>
+          </div>
+          <p className="tiny" style={{ marginTop: 8 }}>
+            The rate counts explicit answers only. Unanswered doses are not misses.
+          </p>
+        </section>
+
+        <section className="card">
+          <span className="card-title">Recent check-ins</span>
+          {overview.entries.length === 0 && <div className="empty">No check-ins recorded.</div>}
+          {overview.entries.slice(0, 6).map((e) => (
+            <div className="row" key={e.id} style={{ alignItems: "flex-start" }}>
+              <div className="t">
+                <div className="l">{fmtDate(e.captured_at)}</div>
+                <div className="s">{e.items.map((i: any) => `${i.label} (${i.severity})`).join(" · ") || "No symptoms selected"}</div>
+                {e.note && <div className="s">“{e.note}”</div>}
+              </div>
+            </div>
+          ))}
+        </section>
+
+        <section className="card">
+          <span className="card-title">Lab results</span>
+          {!canSeeLabs && <p className="small muted">Lab results were not included in this grant.</p>}
+          {canSeeLabs && reports.length === 0 && <div className="empty">No lab results recorded.</div>}
+          {reports.map((r) => {
+            const rows = results.filter((x) => x.report_id === r.id);
+            const unconfirmed = rows.some((x) => !x.confirmed_at);
+            return (
+              <div key={r.id} style={{ marginTop: 12 }}>
+                <div className="tiny" style={{ marginBottom: 6 }}>
+                  Sample {fmtDate(r.sample_date)} · {r.laboratory_name} · version {r.current_result_version}
+                </div>
+                <LabTable rows={rows} />
+                {unconfirmed && (
+                  <p className="tiny" style={{ marginTop: 6 }}>
+                    Extracted values. Not confirmed by the patient yet; do not treat as a result.
+                  </p>
+                )}
+              </div>
+            );
+          })}
+          {!canSeeFiles && canSeeLabs && <p className="tiny" style={{ marginTop: 10 }}>Original files were not included in this grant.</p>}
+          {canSeeFiles &&
+            files.map((f) => (
+              <div className="row" key={f.id}>
+                <div className="t">
+                  <div className="l">{f.filename}</div>
+                  <div className="s">SHA-256 {f.sha256.slice(0, 16)}…</div>
+                </div>
+                <a className="link" href={`/api/lab-files/${f.id}`} target="_blank" rel="noreferrer">
+                  View original
+                </a>
+              </div>
+            ))}
+        </section>
+
+        <section className="card">
+          <span className="card-title">Your notes</span>
+          <p className="tiny">Notes are private to you; the patient does not see them.</p>
+          <form action={saveClinicianNote} className="stack" style={{ marginTop: 10 }}>
+            <input type="hidden" name="patientId" value={patientId} />
+            <textarea className="input" name="note" rows={3} maxLength={2000} required placeholder="What to remember before the visit…" />
+            <button className="btn btn--primary btn--small" type="submit">
+              Save note
+            </button>
+          </form>
+          {notes.map((n) => (
+            <div key={n.id} style={{ marginTop: 10 }}>
+              <div className="tiny">{fmtDate(n.created_at)}</div>
+              <p className="small">{n.note}</p>
+            </div>
+          ))}
+        </section>
+
+        <p className="tiny">
+          Read-only view of patient-entered data. ThyroCare does not verify the values. Access ends at expiry or on revocation.
+        </p>
+      </div>
+    </main>
+  );
+}

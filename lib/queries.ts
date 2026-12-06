@@ -1,0 +1,161 @@
+import { db } from "./db";
+
+export const localDate = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+/** Calendar date in the patient's own timezone. */
+export const localDateIn = (d: Date, tz = "Africa/Lagos") =>
+  new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(d);
+
+export function patientTimezone(patientId: number) {
+  const row = db.prepare("SELECT timezone FROM patient_profiles WHERE user_id = ?").get(patientId) as { timezone?: string } | undefined;
+  return row?.timezone ?? "Africa/Lagos";
+}
+
+export const fmtDate = (iso: string) =>
+  new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+
+export const fmtDateLong = (d: Date) =>
+  d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+
+export function fmtTime(hhmm: string) {
+  const [h, m] = hhmm.split(":").map(Number);
+  const ampm = h >= 12 ? "PM" : "AM";
+  return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${ampm}`;
+}
+
+export function getMedication(patientId: number) {
+  return db
+    .prepare(
+      `SELECT m.*, s.id AS schedule_id, s.times_json
+       FROM medications m JOIN medication_schedules s ON s.medication_id = m.id
+       WHERE m.patient_id = ? ORDER BY m.id LIMIT 1`
+    )
+    .get(patientId) as
+    | {
+        id: number;
+        name: string;
+        dose_value: number;
+        dose_unit: string;
+        instructions: string;
+        verification_status: string;
+        schedule_id: number;
+        times_json: string;
+      }
+    | undefined;
+}
+
+export function getDoseToday(patientId: number) {
+  const now = new Date();
+  const from = new Date(now);
+  from.setHours(0, 0, 0, 0);
+  const to = new Date(from);
+  to.setDate(to.getDate() + 1);
+  return db
+    .prepare(
+      `SELECT * FROM dose_events WHERE patient_id = ? AND scheduled_at >= ? AND scheduled_at < ? ORDER BY scheduled_at LIMIT 1`
+    )
+    .get(patientId, from.toISOString(), to.toISOString()) as
+    | { id: number; scheduled_at: string; response_status: string }
+    | undefined;
+}
+
+/**
+ * Latest current value. Defaults to patient-confirmed rows only so an
+ * extraction nobody has checked is never presented as a result.
+ */
+export function latestResult(patientId: number, code = "TSH", confirmedOnly = true) {
+  return db
+    .prepare(
+      `SELECT r.test_code, r.value_text, r.unit, r.ref_text, r.version, lr.sample_date, lr.id AS report_id
+       FROM lab_results r JOIN lab_reports lr ON lr.id = r.report_id
+       WHERE lr.patient_id = ? AND r.test_code = ? AND r.is_current = 1
+         ${confirmedOnly ? "AND r.confirmed_at IS NOT NULL" : ""}
+       ORDER BY lr.sample_date DESC, r.version DESC, r.id DESC LIMIT 1`
+    )
+    .get(patientId, code) as
+    | { test_code: string; value_text: string; unit: string; ref_text: string; version: number; sample_date: string; report_id: number }
+    | undefined;
+}
+
+export type TrendPoint = { date: string; value: number; valueText: string };
+export type Trend = { code: string; unit: string; points: TrendPoint[] };
+
+/** Confirmed current values grouped by test + unit. One series per unit. */
+export function labTrends(patientId: number): Trend[] {
+  const rows = db
+    .prepare(
+      `SELECT r.test_code, r.unit, r.value_num, r.value_text, r.version, lr.sample_date
+       FROM lab_results r JOIN lab_reports lr ON lr.id = r.report_id
+       WHERE lr.patient_id = ? AND r.is_current = 1 AND r.confirmed_at IS NOT NULL AND r.value_num IS NOT NULL
+       ORDER BY lr.sample_date ASC, r.version ASC`
+    )
+    .all(patientId) as { test_code: string; unit: string; value_num: number; value_text: string; version: number; sample_date: string }[];
+
+  // One point per sample date: keep the highest result version.
+  const latest = new Map<string, (typeof rows)[number]>();
+  for (const r of rows) {
+    const key = `${r.test_code}|${r.unit}|${r.sample_date}`;
+    const prev = latest.get(key);
+    if (!prev || r.version >= prev.version) latest.set(key, r);
+  }
+
+  const groups = new Map<string, Trend>();
+  for (const r of latest.values()) {
+    const key = `${r.test_code}|${r.unit}`;
+    const g = groups.get(key) ?? { code: r.test_code, unit: r.unit, points: [] };
+    g.points.push({ date: r.sample_date, value: r.value_num, valueText: r.value_text });
+    groups.set(key, g);
+  }
+  return [...groups.values()].map((g) => ({ ...g, points: g.points.sort((a, b) => (a.date < b.date ? -1 : 1)) }));
+}
+
+export function weekStrip(patientId: number) {
+  const rows = db
+    .prepare("SELECT DISTINCT local_date FROM symptom_entries WHERE patient_id = ? ORDER BY local_date")
+    .all(patientId) as { local_date: string }[];
+  const done = new Set(rows.map((r) => r.local_date));
+  const days: { key: string; label: string; num: number; done: boolean; today: boolean }[] = [];
+  const now = new Date();
+  const tz = patientTimezone(patientId);
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(now);
+    d.setDate(d.getDate() - i);
+    const key = localDateIn(d, tz);
+    days.push({
+      key,
+      label: d.toLocaleDateString("en-GB", { weekday: "short", timeZone: tz }).slice(0, 2),
+      num: d.getDate(),
+      done: done.has(key),
+      today: i === 0,
+    });
+  }
+  return days;
+}
+
+export function latestEntry(patientId: number) {
+  const e = db
+    .prepare("SELECT * FROM symptom_entries WHERE patient_id = ? ORDER BY captured_at DESC LIMIT 1")
+    .get(patientId) as any;
+  if (!e) return null;
+  const items = db.prepare("SELECT * FROM symptom_items WHERE entry_id = ?").all(e.id) as any[];
+  return { ...e, items };
+}
+
+export function patientOverview(patientId: number) {
+  const profile = db.prepare("SELECT * FROM patient_profiles WHERE user_id = ?").get(patientId) as any;
+  const user = db.prepare("SELECT * FROM users WHERE id = ?").get(patientId) as any;
+  const meds = db.prepare("SELECT * FROM medications WHERE patient_id = ? ORDER BY id").all(patientId) as any[];
+  const entries = db
+    .prepare("SELECT * FROM symptom_entries WHERE patient_id = ? ORDER BY captured_at DESC LIMIT 20")
+    .all(patientId) as any[];
+  const items = entries.length
+    ? (db
+        .prepare(`SELECT * FROM symptom_items WHERE entry_id IN (${entries.map(() => "?").join(",")})`)
+        .all(...entries.map((e) => e.id)) as any[])
+    : [];
+  const reports = db
+    .prepare("SELECT * FROM lab_reports WHERE patient_id = ? ORDER BY sample_date DESC")
+    .all(patientId) as any[];
+  return { user, profile, meds, entries: entries.map((e) => ({ ...e, items: items.filter((i) => i.entry_id === e.id) })), reports };
+}

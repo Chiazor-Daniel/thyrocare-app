@@ -1,9 +1,10 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
+  // Every route reads the session and a live SQLite file; there is no static shell to cache.
+  cacheComponents: false,
+  partialPrefetching: false,
+  devIndicators: false,
   turbopack: {
     rules: {
       "*.css": {

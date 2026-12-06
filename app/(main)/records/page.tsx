@@ -1,0 +1,342 @@
+import Link from "next/link";
+import { uploadLab } from "@/app/actions";
+import { requirePatient } from "@/lib/session";
+import { db } from "@/lib/db";
+import { fmtDate, getMedication, labTrends, type Trend } from "@/lib/queries";
+import { STATUS_LABEL } from "@/lib/rules";
+import LabTable from "@/components/LabTable";
+import TrendChart from "@/components/TrendChart";
+import Toast from "@/components/Toast";
+
+const TABS = [
+  ["medication", "Medication"],
+  ["labs", "Labs"],
+  ["history", "Care history"],
+] as const;
+
+export default async function Records({ searchParams }: { searchParams: Promise<{ tab?: string; toast?: string }> }) {
+  const u = await requirePatient();
+  const sp = await searchParams;
+  const tab = TABS.some(([k]) => k === sp.tab) ? sp.tab! : "medication";
+
+  const med = getMedication(u.id);
+  const doses = db
+    .prepare("SELECT * FROM dose_events WHERE patient_id = ? ORDER BY scheduled_at DESC LIMIT 14")
+    .all(u.id) as any[];
+
+  const reports = db.prepare("SELECT * FROM lab_reports WHERE patient_id = ? ORDER BY sample_date DESC").all(u.id) as any[];
+  const results = reports.length
+    ? (db
+        .prepare(`SELECT * FROM lab_results WHERE is_current = 1 AND report_id IN (${reports.map(() => "?").join(",")}) ORDER BY id`)
+        .all(...reports.map((r) => r.id)) as any[])
+    : [];
+  const files = reports.length
+    ? (db
+        .prepare(`SELECT * FROM lab_files WHERE is_original = 1 AND report_id IN (${reports.map(() => "?").join(",")})`)
+        .all(...reports.map((r) => r.id)) as any[])
+    : [];
+
+  const trends = labTrends(u.id);
+  const trendByCode = new Map<string, Trend[]>();
+  for (const t of trends) trendByCode.set(t.code, [...(trendByCode.get(t.code) ?? []), t]);
+
+  const entries = db.prepare("SELECT * FROM symptom_entries WHERE patient_id = ? ORDER BY captured_at DESC LIMIT 20").all(u.id) as any[];
+  const entryItems = entries.length
+    ? (db
+        .prepare(`SELECT * FROM symptom_items WHERE entry_id IN (${entries.map(() => "?").join(",")})`)
+        .all(...entries.map((e) => e.id)) as any[])
+    : [];
+  const grants = db
+    .prepare(
+      `SELECT g.*, c.display_name AS clinician FROM share_grants g JOIN users c ON c.id = g.clinician_id
+       WHERE g.patient_id = ? ORDER BY g.id DESC`
+    )
+    .all(u.id) as any[];
+
+  const history: { at: string; text: string }[] = [
+    ...entries.map((e) => ({
+      at: e.captured_at,
+      text: `Check-in saved: ${entryItems.filter((i) => i.entry_id === e.id).map((i) => `${i.label} (${i.severity})`).join(", ") || "no symptoms"}`,
+    })),
+    ...doses.slice(0, 10).map((d) => ({
+      at: d.scheduled_at,
+      text: `Dose: ${d.response_status === "unanswered" ? "No response recorded" : d.response_status}`,
+    })),
+    ...reports.map((r) => ({ at: r.uploaded_at, text: `Lab report uploaded: sample ${fmtDate(r.sample_date)}` })),
+    ...grants.flatMap((g) => [
+      { at: g.created_at, text: `Shared records with ${g.clinician}` },
+      ...(g.revoked_at ? [{ at: g.revoked_at, text: `Access revoked for ${g.clinician}` }] : []),
+    ]),
+  ]
+    .sort((a, b) => (a.at < b.at ? 1 : -1))
+    .slice(0, 24);
+
+  const compiled = new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+
+  return (
+    <main className="page">
+      <header className="topbar">
+        <div className="brand">ThyroCare</div>
+        <span className="tiny who">{u.display_name}</span>
+      </header>
+      <h1 className="page-title">Records</h1>
+      <p className="page-sub">Everything you&apos;ve recorded, ready to show.</p>
+      <Toast msg={sp.toast} />
+
+      <div className="wrap wrap--read">
+        <div className="sheet-links" style={{ marginBottom: 12 }}>
+          <Link className="link" href="/prepare">
+            Prepare for a visit →
+          </Link>
+        </div>
+        <article className="sheet">
+          <header className="sheet-head">
+            <div>
+              <div className="name">{u.display_name}</div>
+              <div className="kind">Patient record</div>
+            </div>
+            <div className="date">Compiled {compiled}</div>
+          </header>
+
+          <nav className="sheet-index" aria-label="Record sections">
+            {TABS.map(([key, label]) => (
+              <Link key={key} href={`/records?tab=${key}`} className="sheet-tab" aria-current={tab === key ? "page" : undefined} replace>
+                {label}
+              </Link>
+            ))}
+          </nav>
+
+          {tab === "medication" && (
+            <>
+              <section className="sheet-sec">
+                <h2 className="sheet-title">Medication</h2>
+                {med ? (
+                  <>
+                    <div className="sheet-headline">
+                      <h3 className="sheet-figure">
+                        {med.name} · {med.dose_value} {med.dose_unit}
+                      </h3>
+                      <span className="stamp stamp--muted">Unverified</span>
+                    </div>
+                    <p className="sheet-note">{med.instructions}</p>
+                    <p className="tiny" style={{ marginTop: 8 }}>
+                      Source: you entered this. ThyroCare records what you report; it does not verify prescriptions.
+                    </p>
+                  </>
+                ) : (
+                  <p className="sheet-empty">No medication recorded yet.</p>
+                )}
+              </section>
+
+              <section className="sheet-sec">
+                <h2 className="sheet-title">Dose log</h2>
+                {doses.length === 0 ? (
+                  <p className="sheet-empty">No doses logged.</p>
+                ) : (
+                  <table className="data">
+                    <thead>
+                      <tr>
+                        <th>Date</th>
+                        <th>Time</th>
+                        <th>Response</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {doses.map((d) => (
+                        <tr key={d.id}>
+                          <td>{fmtDate(d.scheduled_at)}</td>
+                          <td className="num">
+                            {new Date(d.scheduled_at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}
+                          </td>
+                          <td>
+                            <span className={`stamp stamp--${d.response_status}`}>
+                              {STATUS_LABEL[d.response_status] ?? d.response_status}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+                {med && doses.some((d) => d.response_status === "unanswered") && (
+                  <p className="tiny" style={{ marginTop: 10 }}>
+                    Missing answers stay &ldquo;No response&rdquo;.{" "}
+                    <Link className="link link--inline" href="/thyroid">
+                      Answer today&apos;s dose →
+                    </Link>
+                  </p>
+                )}
+              </section>
+            </>
+          )}
+
+          {tab === "labs" && (
+            <>
+              {reports.length === 0 && (
+                <section className="sheet-sec">
+                  <p className="sheet-empty">No lab reports yet. Upload a photo or PDF, or use the sample report.</p>
+                </section>
+              )}
+
+              {reports.map((r) => {
+                const rows = results.filter((x) => x.report_id === r.id);
+                const file = files.find((f) => f.report_id === r.id);
+                const ok = r.extraction_status === "confirmed";
+                return (
+                  <section className="sheet-sec" key={r.id}>
+                    <div className="sheet-headline">
+                      <h2 className="sheet-figure">Sample {fmtDate(r.sample_date)}</h2>
+                      <span className={`stamp ${ok ? "stamp--ok" : "stamp--warn"}`}>
+                        {ok ? "Patient-confirmed" : "Needs review"}
+                      </span>
+                    </div>
+                    <p className="sheet-note">
+                      {r.laboratory_name} · Version {r.current_result_version}
+                    </p>
+                    {!ok && (
+                      <p className="tiny" style={{ marginTop: 6 }}>
+                        Needs review: ThyroCare read these values from your uploaded report. Only you can confirm them —
+                        check each one against the original, then confirm. Until then your clinician sees them as unverified.
+                      </p>
+                    )}
+                    <LabTable rows={rows} />
+                    <div className="sheet-links">
+                      <Link className="link" href={`/records/labs/${r.id}`}>
+                        {ok ? "View results" : "Review extracted values"} →
+                      </Link>
+                      {file && (
+                        <a className="link" href={`/api/lab-files/${file.id}`} target="_blank" rel="noreferrer" style={{ color: "var(--muted)" }}>
+                          Original file
+                        </a>
+                      )}
+                    </div>
+                  </section>
+                );
+              })}
+
+              {trendByCode.size > 0 && (
+                <section className="sheet-sec">
+                  <h2 className="sheet-title">Trends</h2>
+                  <p className="tiny">Grouped by test and unit. Only confirmed results are plotted; each chart has a table.</p>
+                  {[...trendByCode.entries()].map(([code, groups]) => {
+                    const units = [...new Set(groups.map((g) => g.unit))];
+                    const all = groups
+                      .flatMap((g) => g.points.map((p) => ({ ...p, unit: g.unit })))
+                      .sort((a, b) => (a.date < b.date ? -1 : 1));
+                    const table = (
+                      <table className="data" style={{ marginTop: 8 }}>
+                        <thead>
+                          <tr>
+                            <th>Date</th>
+                            <th>Result</th>
+                            <th>Unit</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {all.map((p) => (
+                            <tr key={`${p.date}-${p.unit}`}>
+                              <td>{fmtDate(p.date)}</td>
+                              <td className="num">
+                                <b>{p.valueText}</b>
+                              </td>
+                              <td className="num">{p.unit}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    );
+                    return (
+                      <div key={code} style={{ marginTop: 14 }}>
+                        <h3 className="sheet-sub">
+                          {code}
+                          {units.length === 1 ? ` · ${units[0]}` : ""}
+                        </h3>
+                        {units.length > 1 ? (
+                          <>
+                            <p className="tiny">More than one unit reported ({units.join(", ")}). Not plotted together; table only.</p>
+                            {table}
+                          </>
+                        ) : groups[0].points.length < 2 ? (
+                          <>
+                            <p className="small muted">
+                              One confirmed result so far ({groups[0].points[0]?.valueText} {groups[0].unit}). A trend needs at least two.
+                            </p>
+                            {table}
+                          </>
+                        ) : (
+                          <>
+                            <TrendChart code={code} unit={units[0]} points={groups[0].points} />
+                            <details>
+                              <summary className="link">View as table</summary>
+                              {table}
+                            </details>
+                          </>
+                        )}
+                      </div>
+                    );
+                  })}
+                </section>
+              )}
+
+              <form className="sheet-sec form-grid" action={uploadLab} encType="multipart/form-data">
+                <h2 className="sheet-title" style={{ margin: 0 }}>
+                  Add a report
+                </h2>
+                <div className="field">
+                  <label htmlFor="lab-file" className="field-label">
+                    Attach the report
+                  </label>
+                  <input id="lab-file" className="sr-only" type="file" name="file" accept="image/png,image/jpeg,application/pdf" />
+                  <label htmlFor="lab-file" className="btn btn--secondary btn--block">
+                    Choose photo or PDF
+                  </label>
+                  <span className="form-help">Demo data only. The file is not changed.</span>
+                </div>
+                <button className="btn btn--primary" type="submit" name="action" value="upload">
+                  Upload &amp; extract
+                </button>
+                <button className="btn btn--secondary" type="submit" name="useSample" value="1" formNoValidate>
+                  Use sample report
+                </button>
+                <p className="tiny">
+                  The demo extractor always returns the sample values (TSH 3.2, FT4 14.2, T3 1.1, sampled 28 Nov). Nothing leaves this device. The
+                  original file never changes; a correction adds a new version.
+                </p>
+              </form>
+            </>
+          )}
+
+          {tab === "history" && (
+            <section className="sheet-sec">
+              {history.length === 0 ? (
+                <p className="sheet-empty">Nothing recorded yet.</p>
+              ) : (
+                <table className="data">
+                  <thead>
+                    <tr>
+                      <th>When</th>
+                      <th>Event</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {history.map((h, i) => (
+                      <tr key={i}>
+                        <td className="num" style={{ whiteSpace: "nowrap" }}>
+                          {new Date(h.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
+                        </td>
+                        <td>{h.text}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+              <p className="tiny" style={{ marginTop: 12 }}>
+                Built from your check-ins, dose answers, lab uploads and sharing changes.
+              </p>
+            </section>
+          )}
+        </article>
+      </div>
+    </main>
+  );
+}

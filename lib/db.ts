@@ -1,0 +1,181 @@
+import { DatabaseSync } from "node:sqlite";
+import fs from "node:fs";
+import path from "node:path";
+import crypto from "node:crypto";
+
+const root = process.cwd();
+const dataDir = path.join(root, "data");
+export const uploadsDir = path.join(dataDir, "uploads");
+fs.mkdirSync(uploadsDir, { recursive: true });
+
+const g = globalThis as typeof globalThis & { __tcDb?: DatabaseSync };
+export const db = (g.__tcDb ??= new DatabaseSync(path.join(dataDir, "thyrocare.db")));
+
+db.exec(`
+PRAGMA journal_mode = WAL;
+PRAGMA foreign_keys = ON;
+
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY, email TEXT UNIQUE NOT NULL,
+  role TEXT NOT NULL CHECK (role IN ('patient','clinician')), display_name TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS patient_profiles (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id),
+  condition TEXT CHECK (condition IN ('hypo','hyper')),
+  condition_source TEXT, timezone TEXT DEFAULT 'Africa/Lagos',
+  consent_at TEXT, setup_complete INTEGER DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS clinician_profiles (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id), clinic TEXT, title TEXT
+);
+CREATE TABLE IF NOT EXISTS medications (
+  id INTEGER PRIMARY KEY, patient_id INTEGER NOT NULL REFERENCES users(id),
+  name TEXT NOT NULL, dose_value REAL, dose_unit TEXT, instructions TEXT,
+  source TEXT, verification_status TEXT, created_at TEXT
+);
+CREATE TABLE IF NOT EXISTS medication_schedules (
+  id INTEGER PRIMARY KEY, medication_id INTEGER NOT NULL REFERENCES medications(id),
+  times_json TEXT NOT NULL, start_date TEXT, end_date TEXT, timezone TEXT,
+  version INTEGER DEFAULT 1, created_by INTEGER, created_at TEXT
+);
+CREATE TABLE IF NOT EXISTS dose_events (
+  id INTEGER PRIMARY KEY, schedule_id INTEGER NOT NULL REFERENCES medication_schedules(id),
+  patient_id INTEGER NOT NULL REFERENCES users(id), scheduled_at TEXT NOT NULL,
+  response_status TEXT NOT NULL DEFAULT 'unanswered'
+    CHECK (response_status IN ('taken','missed','delayed','skipped','unanswered')),
+  responded_at TEXT, reason TEXT, recorded_at TEXT
+);
+CREATE TABLE IF NOT EXISTS symptom_entries (
+  id INTEGER PRIMARY KEY, patient_id INTEGER NOT NULL REFERENCES users(id),
+  captured_at TEXT NOT NULL, local_date TEXT, source TEXT, note TEXT, status TEXT DEFAULT 'saved'
+);
+CREATE TABLE IF NOT EXISTS symptom_items (
+  id INTEGER PRIMARY KEY, entry_id INTEGER NOT NULL REFERENCES symptom_entries(id),
+  symptom_code TEXT, label TEXT, severity TEXT, onset_text TEXT, duration_text TEXT,
+  trend TEXT, med_relationship TEXT
+);
+CREATE TABLE IF NOT EXISTS lab_reports (
+  id INTEGER PRIMARY KEY, patient_id INTEGER NOT NULL REFERENCES users(id),
+  laboratory_name TEXT, sample_date TEXT, uploaded_at TEXT,
+  extraction_status TEXT DEFAULT 'confirmed', current_result_version INTEGER DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS lab_files (
+  id INTEGER PRIMARY KEY, report_id INTEGER NOT NULL REFERENCES lab_reports(id),
+  version INTEGER NOT NULL, filename TEXT, mime TEXT, storage_path TEXT,
+  sha256 TEXT, uploaded_at TEXT, is_original INTEGER DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS lab_results (
+  id INTEGER PRIMARY KEY, report_id INTEGER NOT NULL REFERENCES lab_reports(id),
+  version INTEGER NOT NULL, test_code TEXT NOT NULL, value_text TEXT, value_num REAL,
+  unit TEXT, ref_low REAL, ref_high REAL, ref_text TEXT, confirmed_at TEXT,
+  is_current INTEGER DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS share_grants (
+  id INTEGER PRIMARY KEY, patient_id INTEGER NOT NULL REFERENCES users(id),
+  clinician_id INTEGER NOT NULL REFERENCES users(id), scope_json TEXT,
+  created_at TEXT, expires_at TEXT, revoked_at TEXT
+);
+CREATE TABLE IF NOT EXISTS clinician_notes (
+  id INTEGER PRIMARY KEY, patient_id INTEGER NOT NULL REFERENCES users(id),
+  clinician_id INTEGER NOT NULL REFERENCES users(id), grant_id INTEGER,
+  note TEXT, review_state TEXT, created_at TEXT
+);
+CREATE TABLE IF NOT EXISTS audit_events (
+  id INTEGER PRIMARY KEY, actor_id INTEGER, patient_id INTEGER,
+  action TEXT NOT NULL, resource_type TEXT, resource_id INTEGER,
+  meta_json TEXT, created_at TEXT
+);
+`);
+
+const iso = (d: Date) => d.toISOString();
+const day = (offset: number, h: number, m = 0) => {
+  const d = new Date();
+  d.setDate(d.getDate() + offset);
+  d.setHours(h, m, 0, 0);
+  return d;
+};
+
+export function audit(actor: number | null, patient: number | null, action: string, type: string, id: number | null, meta?: object) {
+  db.prepare(`INSERT INTO audit_events (actor_id,patient_id,action,resource_type,resource_id,meta_json,created_at)
+              VALUES (?,?,?,?,?,?,?)`).run(actor, patient, action, type, id, meta ? JSON.stringify(meta) : null, iso(new Date()));
+}
+
+function seed() {
+  const now = new Date();
+  const users = [
+    [1, "amara@demo.local", "patient", "Amara Eze"],
+    [2, "grace@demo.local", "patient", "Grace Adeyemi"],
+    [3, "adaeze@demo.local", "clinician", "Dr Adaeze Nwosu"],
+  ];
+  for (const u of users) db.prepare("INSERT INTO users (id,email,role,display_name) VALUES (?,?,?,?)").run(...u);
+
+  db.prepare("INSERT INTO patient_profiles VALUES (1,'hypo','Entered by patient','Africa/Lagos',?,1)").run(iso(now));
+  db.prepare("INSERT INTO patient_profiles VALUES (2,'hyper','Entered by patient','Africa/Lagos',?,1)").run(iso(now));
+  db.prepare("INSERT INTO clinician_profiles VALUES (3,'Lagos Endocrine Clinic','Consultant')").run();
+
+  const meds = [
+    [1, 1, "Levothyroxine", 50, "mcg", "Take on an empty stomach", "Patient entry", "unverified", iso(now)],
+    [2, 2, "Methimazole", 10, "mg", "Take with breakfast", "Patient entry", "unverified", iso(now)],
+  ];
+  for (const m of meds) db.prepare("INSERT INTO medications VALUES (?,?,?,?,?,?,?,?,?)").run(...m);
+
+  db.prepare("INSERT INTO medication_schedules VALUES (1,1,'[\"07:00\"]','2026-11-01',NULL,'Africa/Lagos',1,1,?)").run(iso(now));
+  db.prepare("INSERT INTO medication_schedules VALUES (2,2,'[\"08:00\"]','2026-11-01',NULL,'Africa/Lagos',1,2,?)").run(iso(now));
+
+  const statuses = ["taken", "taken", "delayed", "taken", "skipped", "unanswered", "unanswered"];
+  statuses.forEach((s, i) => {
+    const at = day(i - 6, 7);
+    db.prepare(`INSERT INTO dose_events (schedule_id,patient_id,scheduled_at,response_status,responded_at,recorded_at)
+                VALUES (1,1,?,?,?,?)`).run(iso(at), s, s === "unanswered" ? null : iso(at), s === "unanswered" ? null : iso(at));
+  });
+  for (let i = 5; i >= 0; i--) {
+    const at = day(-i, 8);
+    db.prepare(`INSERT INTO dose_events (schedule_id,patient_id,scheduled_at,response_status,responded_at,recorded_at)
+                VALUES (2,2,?,?,?,?)`).run(iso(at), "taken", iso(at), iso(at));
+  }
+
+  db.prepare("INSERT INTO symptom_entries VALUES (1,1,?, '2026-11-28','check-in','Felt tired by late afternoon.','saved')").run(iso(new Date("2026-11-28T18:20:00+01:00")));
+  db.prepare("INSERT INTO symptom_items VALUES (1,1,'fatigue','Fatigue','Moderate',NULL,NULL,NULL,NULL)").run();
+  db.prepare("INSERT INTO symptom_entries VALUES (2,1,?, '2026-12-02','check-in','Cold hands in the morning.','saved')").run(iso(new Date("2026-12-02T09:05:00+01:00")));
+  db.prepare("INSERT INTO symptom_items VALUES (2,2,'cold_intolerance','Cold intolerance','Mild',NULL,NULL,NULL,NULL)").run();
+  db.prepare("INSERT INTO symptom_entries VALUES (3,2,?, '2026-12-01','check-in','Heart racing after lunch.','saved')").run(iso(new Date("2026-12-01T14:10:00+01:00")));
+  db.prepare("INSERT INTO symptom_items VALUES (3,3,'palpitations','Palpitations','Moderate',NULL,NULL,NULL,NULL)").run();
+
+  // lab reports: older (Sep) + current (28 Nov)
+  db.prepare("INSERT INTO lab_reports VALUES (1,1,'Lagos Diagnostics','2026-09-28',?,'confirmed',1)").run(iso(new Date("2026-09-29T10:00:00+01:00")));
+  db.prepare("INSERT INTO lab_results (report_id,version,test_code,value_text,value_num,unit,ref_low,ref_high,ref_text,confirmed_at,is_current) VALUES (1,1,'TSH','3.8',3.8,'mIU/L',0.4,4.0,'0.4–4.0',?,1)").run(iso(new Date("2026-09-29T10:00:00+01:00")));
+  db.prepare("INSERT INTO lab_results (report_id,version,test_code,value_text,value_num,unit,ref_low,ref_high,ref_text,confirmed_at,is_current) VALUES (1,1,'FT4','1.1',1.1,'ng/dL',0.8,1.8,'0.8–1.8',?,1)").run(iso(new Date("2026-09-29T10:00:00+01:00")));
+
+  db.prepare("INSERT INTO lab_reports VALUES (2,1,'Lagos Diagnostics','2026-11-28',?,'confirmed',1)").run(iso(new Date("2026-11-29T09:30:00+01:00")));
+  const res = [
+    ["TSH", "3.2", 3.2, "mIU/L", 0.4, 4.0, "0.4–4.0"],
+    ["FT4", "14.2", 14.2, "pmol/L", 9, 19, "9–19"],
+    ["T3", "1.1", 1.1, "nmol/L", 0.9, 2.5, "0.9–2.5"],
+  ];
+  for (const r of res) {
+    db.prepare(`INSERT INTO lab_results (report_id,version,test_code,value_text,value_num,unit,ref_low,ref_high,ref_text,confirmed_at,is_current)
+                VALUES (2,1,?,?,?,?,?,?,?,?,1)`).run(...r, iso(new Date("2026-11-29T09:30:00+01:00")));
+  }
+
+  const fixture = path.join(root, "fixtures", "labs", "thyroid-panel-28-nov.png");
+  if (fs.existsSync(fixture)) copyLabFile(2, 1, fixture, "thyroid-panel-28-nov.png");
+
+  // Grace shared with Dr Adaeze
+  const exp = new Date(now.getTime() + 7 * 864e5);
+  db.prepare("INSERT INTO share_grants VALUES (1,2,3,?,?,?,NULL)").run(JSON.stringify({ scope: ["summary", "labs", "original_files"] }), iso(now), iso(exp));
+
+  audit(1, 1, "lab.uploaded", "lab_report", 2, { version: 1 });
+  audit(2, 2, "share.granted", "share_grant", 1, { clinician_id: 3 });
+}
+
+export function copyLabFile(reportId: number, version: number, sourcePath: string, filename: string) {
+  const dest = path.join(uploadsDir, `${reportId}-v${version}-${filename.replace(/[^\w.-]/g, "_")}`);
+  fs.copyFileSync(sourcePath, dest);
+  const sha = crypto.createHash("sha256").update(fs.readFileSync(dest)).digest("hex");
+  db.prepare(`INSERT INTO lab_files (report_id,version,filename,mime,storage_path,sha256,uploaded_at,is_original)
+              VALUES (?,?,?,?,?,?,?,?)`).run(reportId, version, filename, "image/png", dest, sha, iso(new Date()), version === 1 ? 1 : 0);
+  return dest;
+}
+
+const seeded = db.prepare("SELECT count(*) c FROM users").get() as { c: number };
+if (seeded.c === 0) seed();
