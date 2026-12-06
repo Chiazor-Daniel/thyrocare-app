@@ -1,4 +1,5 @@
 import { audit } from "@/lib/db";
+import { sendAlert } from "@/lib/alerts";
 import { log } from "@/lib/log";
 import { authorizeFhir } from "./auth";
 import { FHIR_HEADERS, fhirError } from "./outcome";
@@ -55,6 +56,7 @@ export function fhirGet(req: Request, kind: FhirKind, pathId?: string): Response
   const problems = problemsIn(resource);
   if (problems.length) {
     log.error({ fhirKind: kind, problems: problems.slice(0, 5) }, "fhir output failed validation");
+    void sendAlert("fhir_validation_failed", { kind, problems: problems.slice(0, 5), patientId });
     return fhirError(500, "exception", "The server produced a resource that failed its own validation.");
   }
 

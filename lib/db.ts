@@ -4,6 +4,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { env, assertProductionEnv } from "./env";
 import { hashPassword } from "./password";
+import { withBusyRetry } from "./resilience";
 
 assertProductionEnv();
 const root = process.cwd();
@@ -11,9 +12,30 @@ fs.mkdirSync(path.dirname(env.dbPath), { recursive: true });
 export const uploadsDir = env.uploadsDir;
 fs.mkdirSync(uploadsDir, { recursive: true });
 
-const g = globalThis as typeof globalThis & { __tcDb?: DatabaseSync };
-export const db = (g.__tcDb ??= new DatabaseSync(env.dbPath));
+const g = globalThis as typeof globalThis & { __tcDb?: DatabaseSync; __tcInit?: boolean };
 
+/**
+ * Opened on first query. `next build` imports route modules in parallel workers;
+ * opening and migrating at import time made them race over the SQLite lock.
+ */
+function open(): DatabaseSync {
+  const database = (g.__tcDb ??= new DatabaseSync(env.dbPath));
+  if (!g.__tcInit) {
+    g.__tcInit = true;
+    init();
+  }
+  return database;
+}
+
+export const db = new Proxy({} as DatabaseSync, {
+  get(_target, property) {
+    const database = open();
+    const value = Reflect.get(database, property, database);
+    return typeof value === "function" ? value.bind(database) : value;
+  },
+});
+
+function init() {
 db.exec(`
 PRAGMA journal_mode = WAL;
 PRAGMA busy_timeout = 5000;
@@ -110,6 +132,9 @@ addColumn("users", "reset_expires_at", "TEXT");
 addColumn("lab_files", "encrypted", "INTEGER DEFAULT 0");
 addColumn("lab_files", "iv", "TEXT");
 addColumn("audit_events", "request_id", "TEXT");
+seedIfEmpty();
+backfillDemoAuth();
+}
 
 const iso = (d: Date) => d.toISOString();
 const day = (offset: number, h: number, m = 0) => {
@@ -120,8 +145,10 @@ const day = (offset: number, h: number, m = 0) => {
 };
 
 export function audit(actor: number | null, patient: number | null, action: string, type: string, id: number | null, meta?: object) {
-  db.prepare(`INSERT INTO audit_events (actor_id,patient_id,action,resource_type,resource_id,meta_json,created_at)
-              VALUES (?,?,?,?,?,?,?)`).run(actor, patient, action, type, id, meta ? JSON.stringify(meta) : null, iso(new Date()));
+  withBusyRetry(() =>
+    db.prepare(`INSERT INTO audit_events (actor_id,patient_id,action,resource_type,resource_id,meta_json,created_at)
+              VALUES (?,?,?,?,?,?,?)`).run(actor, patient, action, type, id, meta ? JSON.stringify(meta) : null, iso(new Date()))
+  );
 }
 
 function seed() {
@@ -204,8 +231,10 @@ export function copyLabFile(reportId: number, version: number, sourcePath: strin
   return dest;
 }
 
-const seeded = db.prepare("SELECT count(*) c FROM users").get() as { c: number };
-if (seeded.c === 0) seed();
+function seedIfEmpty() {
+  const seeded = db.prepare("SELECT count(*) c FROM users").get() as { c: number };
+  if (seeded.c === 0) seed();
+}
 
 /** Demo accounts get the configured demo password once; existing hashes are never overwritten. */
 function backfillDemoAuth() {
@@ -220,4 +249,3 @@ function backfillDemoAuth() {
     if (env.demoMfaSecret && u.mfa_secret === null) setSecret.run(env.demoMfaSecret, u.id);
   }
 }
-backfillDemoAuth();

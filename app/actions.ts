@@ -25,6 +25,7 @@ import { encryptBytes } from "@/lib/crypto";
 import { activeGrant, canReadPatient } from "@/lib/access";
 import { publish } from "@/lib/events";
 import { inc } from "@/lib/metrics";
+import { consume } from "@/lib/rate-limit";
 import { getMedication, localDateIn, patientTimezone } from "@/lib/queries";
 import { assessRedFlags, RED_FLAG_LABEL } from "@/lib/red-flags";
 import {
@@ -70,6 +71,11 @@ export async function signIn(formData: FormData) {
     password: formData.get("password"),
   });
   if (!input) redirect("/sign-in?error=invalid");
+  if (!consume(`signin:${input.email}`, 10, 15 * 60_000).ok) {
+    inc("thyrocare_rate_limited_total", "Requests rejected by the in-process limiter", { scope: "signin" });
+    audit(null, null, "auth.signin_throttled", "user", null, { email: input.email });
+    redirect("/sign-in?error=throttled");
+  }
   const u = db.prepare("SELECT * FROM users WHERE lower(email) = ?").get(input.email) as AuthUser | undefined;
   if (!u || !verifyPassword(input.password, u.password_hash)) {
     audit(null, u?.id ?? null, "auth.signin_failed", "user", u?.id ?? null, { email: input.email });
@@ -91,6 +97,10 @@ export async function demoSignIn(formData: FormData) {
 export async function verifyMfa(formData: FormData) {
   const pending = await pendingMfaUser();
   if (!pending) redirect("/sign-in?error=mfa");
+  if (!consume(`mfa:${pending}`, 8, 10 * 60_000).ok) {
+    inc("thyrocare_rate_limited_total", "Requests rejected by the in-process limiter", { scope: "mfa" });
+    redirect("/mfa?error=throttled");
+  }
   const input = parse(mfaCodeSchema, { code: formData.get("code") });
   const u = db.prepare("SELECT * FROM users WHERE id = ?").get(pending) as AuthUser | undefined;
   if (!input || !u?.mfa_secret || !verifyTotp(input.code, u.mfa_secret)) {
@@ -207,6 +217,10 @@ const STUB_RESULTS = [
 
 export async function uploadLab(formData: FormData) {
   const u = await requirePatient();
+  if (!consume(`upload:${u.id}`, 30, 60 * 60_000).ok) {
+    inc("thyrocare_rate_limited_total", "Requests rejected by the in-process limiter", { scope: "upload" });
+    redirect("/records?tab=labs&toast=" + encodeURIComponent("Too many uploads. Try again in a little while."));
+  }
   const useSample = formData.get("useSample") === "1";
   const file = formData.get("file");
   const now = new Date().toISOString();

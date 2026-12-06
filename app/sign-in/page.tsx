@@ -7,6 +7,7 @@ import { env } from "@/lib/env";
 const ERRORS: Record<string, string> = {
   invalid: "Email or password is not recognised.",
   mfa: "That sign-in attempt expired. Start again.",
+  throttled: "Too many attempts. Wait a few minutes before trying again.",
 };
 
 export default async function SignIn({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
