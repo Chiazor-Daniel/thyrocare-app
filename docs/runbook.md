@@ -1,0 +1,176 @@
+# Runbook — ThyroCare
+
+Operational guide for running the app locally and as a single Docker
+container. Everything is one Node process, one SQLite file and one uploads
+directory.
+
+## Layout
+
+| Path | Contents |
+|---|---|
+| `$DATA_DIR/thyrocare.db` (+ `-wal`, `-shm`) | All relational data |
+| `$DATA_DIR/uploads/` | Encrypted lab files (`TCENC1`) |
+| `.next/standalone` | Production server (`node server.js`) |
+
+Defaults: `DATA_DIR=./data`; `TC_DB_PATH` and `TC_UPLOADS_DIR` override the two
+paths independently. The container sets `DATA_DIR=/data` on a named volume.
+
+## Environment
+
+Required in production (`lib/env.ts` fails fast otherwise):
+
+| Variable | Meaning |
+|---|---|
+| `SESSION_SECRET` | 32+ chars; signs session cookies |
+| `UPLOAD_KEY` | 32 bytes, base64; AES-256-GCM key for lab files |
+| `APP_BASE_URL` | Used for cookie security decisions and absolute links |
+
+Optional:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `DATA_DIR` / `TC_DB_PATH` / `TC_UPLOADS_DIR` | `./data` | Storage |
+| `DEMO_MODE` | `1` | One-click demo identity cards |
+| `DEMO_PASSWORD` | `thyrocare-demo` | Password hashed into `*@demo.local` on first boot |
+| `DEMO_MFA_SECRET` | unset | Base32 TOTP secret seeded onto the demo clinician |
+| `MFA_ENFORCED` | `0` | Steps up sign-in for users that have an MFA secret |
+| `COOKIE_SECURE` | auto | `1` only when served over HTTPS |
+| `METRICS_TOKEN` | unset | Bearer token for `/api/metrics`; without it production returns 404 |
+| `ALERT_WEBHOOK_URL` | unset | JSON POST on failed/5xx actions |
+| `RESET_WEBHOOK_URL` | unset | Reserved; password reset flow is not implemented |
+| `LOG_LEVEL` | `info` | pino level |
+
+`.env.example` lists the same names. Copy to `.env.local` for local runs.
+
+## Local development
+
+```sh
+cp .env.example .env.local
+npm install
+npm run dev            # http://localhost:3000
+```
+
+Sign in with the demo cards (`amara@demo.local`, `grace@demo.local`,
+`adaeze@demo.local`) and `DEMO_PASSWORD` (default `thyrocare-demo`).
+
+Checks:
+
+```sh
+npm run check          # typegen, tsc, eslint, vitest + coverage
+npm run build
+```
+
+## Production, bare metal
+
+```sh
+npm ci
+npm run build
+SESSION_SECRET=... UPLOAD_KEY=... APP_BASE_URL=https://... DATA_DIR=/var/lib/thyrocare node .next/standalone/server.js
+```
+
+`next start` also works but does not include the standalone tracing. `public/`,
+`.next/static` and `fixtures/` must sit next to `server.js` if you assemble the
+standalone output by hand; the Dockerfile already does this.
+
+## Docker
+
+```sh
+SESSION_SECRET=$(openssl rand -base64 32) \
+UPLOAD_KEY=$(openssl rand -base64 32) \
+docker compose up --build -d
+```
+
+- App on `:3000`, data on the `thyrocare-data` volume.
+- Health: `curl -fsS http://localhost:3000/api/health` → `{ ok: true }`.
+- Metrics: `curl -H "Authorization: Bearer $METRICS_TOKEN" http://localhost:3000/api/metrics`.
+- Monitoring profile: `docker compose --profile monitoring up -d` adds
+  Prometheus `:9090` and Grafana `:3002` (anonymous viewer).
+
+Logs: `docker compose logs -f app` — pino JSON lines, one access line per
+request from `proxy.ts`, `x-request-id` on both the header and the line.
+
+## Database
+
+SQLite is opened with WAL, `busy_timeout=5000` and `synchronous=NORMAL`.
+Schema creation and the column backfills in `lib/db.ts` are idempotent
+(`CREATE TABLE IF NOT EXISTS`, `PRAGMA table_info` checks), so upgrading means
+replacing the image and restarting; there is no separate migration command.
+
+### Backup
+
+Stop writes or accept a WAL-consistent copy. Safest:
+
+```sh
+docker compose exec app node -e "
+  const {DatabaseSync}=require('node:sqlite');
+  new DatabaseSync('/data/thyrocare.db').exec(\"VACUUM INTO '/data/backup.db'\");
+"
+docker compose cp app:/data/backup.db ./thyrocare-$(date +%F).db
+```
+
+For a hot copy without stopping the app, copy `thyrocare.db`, `-wal` and
+`-shm` together; copying only the main file can lose the latest transactions.
+Also archive `uploads/` (encrypted files are useless without `UPLOAD_KEY`).
+
+### Restore
+
+Stop the app, replace `/data/thyrocare.db` with the backup, keep
+`uploads/` from the same backup set, start. If the backup was taken with
+`VACUUM INTO`, no `-wal`/`-shm` files are needed.
+
+### Key rotation
+
+- `SESSION_SECRET`: rotate freely; all sessions sign out.
+- `UPLOAD_KEY`: **rotating it makes existing lab files unreadable**. There is no
+  re-encryption tool. Keep the old key until files are migrated, or treat lab
+  file loss as an accepted consequence of rotation.
+- Bump `users.session_version` to revoke one user's sessions without rotating
+  the secret:
+  `UPDATE users SET session_version = session_version + 1 WHERE id = ?;`
+
+### Operator tasks without UI
+
+Password reset and MFA reset are not exposed in the app (documented cut). With
+shell access and the app stopped:
+
+```sh
+# Password: generate a scrypt hash with the app's own helper, then update the row.
+node -e "import('./lib/password.ts').then(m=>console.log(m.hashPassword(process.argv[1])))" 'new-password'
+# MFA: clear the secret so the user can re-enrol at /mfa/setup.
+sqlite3 /data/thyrocare.db "UPDATE users SET mfa_secret=NULL, mfa_enrolled_at=NULL, session_version=session_version+1 WHERE id=4;"
+```
+
+Demo clinician MFA code: `DEMO_MFA_SECRET=<base32> npm run demo:totp`.
+
+## Health, metrics and alerts
+
+| Signal | Where |
+|---|---|
+| Liveness + DB + uploads writability | `/api/health` (503 when either dependency fails) |
+| Action outcomes, rate limits, alerts, SSE connections, HTTP responses, DB size, uptime | `/api/metrics` (`lib/metrics.ts`) |
+| Human status page | `/status` |
+| Audit trail | `audit_events` table (`fhir.read`, `checkin.saved`, `lab.*`, `share.*`, `clinician.*`, `auth.*`, `profile.updated`, `setup.completed`) |
+
+Alert webhook payloads are best-effort: failures are counted in
+`thyrocare_alerts_total` and the circuit breaker opens after repeated failures.
+The user request never fails because an alert could not be delivered.
+
+Useful queries:
+
+```sh
+sqlite3 /data/thyrocare.db "SELECT action, count(*) FROM audit_events GROUP BY action ORDER BY 2 DESC;"
+sqlite3 /data/thyrocare.db "SELECT * FROM audit_events ORDER BY id DESC LIMIT 20;"
+```
+
+## Troubleshooting
+
+| Symptom | Cause / fix |
+|---|---|
+| Boot error `Invalid environment` | A variable failed zod validation; the message names the field |
+| `Production requires SESSION_SECRET, UPLOAD_KEY` | Set both before `node server.js` |
+| `/api/metrics` 404 in production | `METRICS_TOKEN` unset; set it in the app and the scraper |
+| `SQLITE_BUSY` under load | Writes already retry; check for a second writer (sqlite3 shell left open) |
+| Lab download shows an error | `UPLOAD_KEY` changed after upload, or file copied without the key |
+| Demo cards missing | `DEMO_MODE=0` or the seed was removed |
+| Clinician sees no patients | Grant expired/revoked or lacks the `summary` scope |
+| SSE not live behind a proxy | Proxy must not buffer; the route sends `X-Accel-Buffering: no` |

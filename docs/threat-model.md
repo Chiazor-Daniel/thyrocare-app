@@ -1,0 +1,134 @@
+# Threat model — ThyroCare
+
+Scope: the patient and clinician web app in this repository, run as a single
+Next.js instance with SQLite and a local uploads directory. Out of scope: the
+host OS, the reverse proxy/TLS terminator, and any future multi-instance
+deployment.
+
+## Assets
+
+| Asset | Where | Why it matters |
+|---|---|---|
+| Symptom check-ins, dose log | `symptom_entries`, `dose_events` | Free text and health status |
+| Lab reports and original files | `lab_reports`, `lab_results`, `lab_files`, `data/uploads/` | Clinical measurements and images; most sensitive store |
+| Clinician notes | `clinician_notes` | Never shown to patients |
+| Session cookie | Browser | Grants the identity of a patient or clinician |
+| Share grants | `share_grants` | Who may read which patient record, and which scope |
+| Audit log | `audit_events` | Accountability for every read/write |
+| Secrets | `SESSION_SECRET`, `UPLOAD_KEY`, `DEMO_MFA_SECRET`, `METRICS_TOKEN` | Session forgery, file decryption, metrics exposure |
+
+## Trust boundaries
+
+1. **Browser → server.** Every request crosses this boundary. Server actions
+   and route handlers validate all input with zod (`lib/validation.ts`,
+   `lib/fhir/validate.ts`).
+2. **Server → SQLite/uploads.** The app is the only writer; the DB file and
+   uploads live under `DATA_DIR` and are readable by the OS account running
+   the process.
+3. **Server → outbound webhooks.** Alert and reset webhooks
+   (`ALERT_WEBHOOK_URL`, `RESET_WEBHOOK_URL`) receive operational data only.
+
+## STRIDE
+
+### Spoofing
+
+- Sessions are an HMAC-signed cookie `userId.version.exp.hmac`
+  (`lib/session.ts`). Any change invalidates it. `SESSION_SECRET` is required
+  in production (`lib/env.ts#assertProductionEnv`).
+- Passwords use scrypt with per-password salt (`lib/password.ts`); comparison
+  is timing-safe.
+- Clinicians with an enrolled secret go through TOTP with a one-step drift
+  window (`lib/totp.ts`), and the MFA challenge is rate-limited (`mfa` scope in
+  `app/actions.ts`).
+- Sign-in attempts are rate-limited per identity; failures are audited as
+  `auth.mfa_failed` and successful sign-ins as `auth.signed_in` with an
+  `mfa` flag.
+- Password or MFA changes bump `users.session_version`, killing every prior
+  cookie.
+
+Residual: there is no account lockout beyond the in-process limiter, and the
+limiter is per-instance.
+
+### Tampering
+
+- All actions and FHIR routes re-check authorization server-side; none trust
+  a hidden field for identity. `canReadPatient` / `activeGrant` decide access.
+- Lab uploads are capped at 10 MB and checked by magic bytes before storage
+  (`app/actions.ts`), then encrypted with AES-256-GCM (`lib/crypto.ts`,
+  `TCENC1` framing, random IV per file).
+- Corrections create a new `lab_results` version; the original file row is
+  never rewritten (`lab_files.is_original`).
+- Parameterised SQL everywhere; no string interpolation of user input.
+- FHIR bundle/selection validation is structural (zod); it is not a
+  conformant HL7 validator.
+
+Residual: the app does not sign records; an operator with filesystem access
+can edit the SQLite file.
+
+### Repudiation
+
+- `audit_events` records actor, patient, action, object, timestamp and request
+  id for reads (`fhir.read`), writes (`checkin.saved`, `lab.*`, `share.*`,
+  `clinician.note`, `clinician.reviewed`, `profile.updated`,
+  `setup.completed`) and auth events.
+- Access records are append-only by convention: the app never updates or
+  deletes audit rows.
+- Residual: there is no hash chain or external log sink, so an operator can
+  still alter the local table. Production should ship logs to an append-only
+  store.
+
+### Information disclosure
+
+- Patient data is rendered only after a role and grant check; clinician pages
+  filter grants to those with the `summary` scope before listing.
+- SSE frames carry event types and ids only, never clinical values, and are
+  scoped per user (`lib/events.ts`, `app/api/events/route.ts`).
+- Lab files are encrypted at rest; downloads stream through an authorization
+  check (`app/api/lab-files/[id]`).
+- Pino redacts cookies, authorization headers, passwords, tokens, MFA secrets
+  and note fields (`lib/log.ts#REDACT_PATHS`).
+- Security headers come from `proxy.ts`: CSP (report-only), nosniff,
+  frame-ancestors `none`, referrer policy, permissions policy, HSTS in
+  production.
+- FHIR responses are `Cache-Control: no-store`.
+- Residual: SQLite itself is unencrypted on disk. Anyone with filesystem
+  access reads symptom text, medications and lab values. Mitigate with
+  full-disk encryption or an encrypted volume for `DATA_DIR`.
+- Residual: CSP is report-only (`content-security-policy-report-only`) because
+  Next.js injects inline bootstrap scripts. Enforcing it needs nonces and is a
+  deliberate, documented cut.
+
+### Denial of service
+
+- Uploads are size- and type-limited; sign-in, MFA and upload are rate-limited.
+- `/api/health` returns 503 if SQLite or the uploads directory is unavailable.
+- Outbound webhook failures are wrapped in a circuit breaker and never fail the
+  user request (`lib/resilience.ts`, `lib/alerts.ts`).
+- Writes retry on `SQLITE_BUSY` with jittered backoff (`withBusyRetry`).
+
+Residual: the in-process limiter and SSE bus are per-instance and reset on
+restart. A determined client can still consume CPU with large uploads.
+
+### Elevation of privilege
+
+- Role comes from the session user row, never from a form or query parameter.
+- `requirePatient` / `requireClinician` guard every page and action.
+- Grant scope is checked on every page, every file download and every FHIR
+  read; a revoked or expired grant closes access immediately.
+- Demo sign-in is gated by `DEMO_MODE=1` **and** `users.is_demo=1`
+  (`app/actions.ts#demoSignIn`).
+
+Residual: there is no admin role, so there is no privilege boundary to
+escalate into — but also no operator UI for password resets; use the runbook.
+
+## Known residual risks
+
+| Risk | Impact | Mitigation / next step |
+|---|---|---|
+| SQLite and `DATA_DIR` unencrypted | Medium — full record readable with disk access | Disk/volume encryption; restrict permissions to the service account |
+| Single-instance SSE and metrics (`globalThis`) | Low — no live updates across replicas | Sticky sessions or an external bus (Redis) before scaling out |
+| CSP report-only | Low–Medium — weaker XSS defence | Nonce-based CSP; remove `unsafe-inline`/`unsafe-eval` |
+| Demo mode left on in production | High — anyone who can reach the app signs in as demo users | Set `DEMO_MODE=0`; demo accounts keep hashed passwords but no cards |
+| No audit log shipping | Medium — local tampering possible | Stream pino output to an append-only sink |
+| No automated backups | High — data loss on volume loss | Schedule the backup procedure in `docs/runbook.md` |
+| No MFA recovery codes | Low — lost device locks clinicians out | Admin reset via runbook; add recovery codes later |

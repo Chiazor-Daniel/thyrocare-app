@@ -1,36 +1,115 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# ThyroCare
 
-## Getting Started
+A patient-held thyroid record for people on levothyroxine or antithyroid
+medication, and the clinician view they explicitly share it with. Mobile-first
+web app: 3D-feel thyroid scene, daily dose and check-in, lab upload with
+confirmation, printable visit summary, FHIR export, and an audited sharing
+model.
 
-First, run the development server:
+All names, medicines, symptoms and lab values in the demo are made up. This is
+a student prototype, **not a medical device**.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+## Run it
+
+```sh
+cp .env.example .env.local
+npm install
+npm run dev            # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Sign in with a one-click demo card on `/sign-in`:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+| Account | Role |
+|---|---|
+| `amara@demo.local` | Patient, daily doses and check-ins |
+| `grace@demo.local` | Patient, has shared a record |
+| `adaeze@demo.local` | Clinician, Lagos Endocrine Clinic |
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Password: `DEMO_PASSWORD` (default `thyrocare-demo`). MFA is off locally by
+default; to exercise it set `DEMO_MFA_SECRET` and `MFA_ENFORCED=1`, then run
+`npm run demo:totp`.
 
-## Learn More
+Requires Node 22.22.2 (`.nvmrc`). SQLite is the built-in `node:sqlite` module —
+no external database.
 
-To learn more about Next.js, take a look at the following resources:
+## What it does
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+- **Thyroid screen** — the whole gland is visible at phone and desktop sizes,
+  with today's dose, next-dose countdown, latest TSH and a check-in action.
+- **Check-in** — three steps: symptoms (including "None of these" and
+  "Other"), onset/duration/trend/context, review. Emergency and
+  antithyroid-related red flags interrupt with a "get help now" card and are
+  stored on the entry.
+- **Labs** — upload a photo or PDF (10 MB limit, magic-byte check), confirm the
+  extracted values, correct them as a new version. Originals are encrypted at
+  rest and never rewritten.
+- **Records** — dose log, lab results, trends (d3 chart plus table), care
+  history, FHIR bundle download, and a safety card.
+- **Prepare for a visit** — printable summary for a 30/90/365-day window with a
+  deterministic content digest, shareable with a clinician for a fixed period
+  and scope.
+- **Clinician view** — only patients with an active grant, review queue,
+  adherence ring, private notes, and "mark reviewed".
+- **Real-time** — SSE pushes dose, check-in, lab and access events; the client
+  falls back to polling when the stream is unavailable.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Scripts
 
-## Deploy on Vercel
+```sh
+npm run dev        # development server
+npm run build      # production build
+npm start          # serve the build (plain Node host)
+npm run check      # typegen, typecheck, lint, tests with coverage
+npm run test       # tests only
+npm run demo:totp  # current TOTP code for the demo clinician
+```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Architecture
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+| Area | Implementation |
+|---|---|
+| Framework | Next.js 16 App Router, React 19, TypeScript strict |
+| Data | SQLite via `node:sqlite`, WAL, parameterised SQL, `lib/db.ts` |
+| Auth | Signed HMAC session cookie, scrypt passwords, TOTP MFA, session versioning |
+| Validation | zod at every action and API boundary (`lib/validation.ts`) |
+| Lab files | AES-256-GCM (`TCENC1`), streamed through an authorization check |
+| Sharing | Time-limited grants with `summary` / `labs` / `files` scopes |
+| API | Read-only FHIR R4 subset under `/api/fhir/*` |
+| Real-time | `globalThis` event bus + SSE route, per-user scope |
+| Observability | pino JSON logs with redaction, Prometheus text metrics, `/status`, `/api/health` |
+| Resilience | Rate limits, retries with jitter, circuit breaker, non-blocking alert webhook |
+| Deployment | Multi-stage Docker image, compose with a data volume, optional Prometheus/Grafana |
+
+Request flow: `proxy.ts` adds a request id, an access log line and security
+headers (never auth), pages and actions re-check identity and grant scope on
+every call, and every read/write lands in `audit_events`.
+
+## Docker
+
+```sh
+SESSION_SECRET=$(openssl rand -base64 32) \
+UPLOAD_KEY=$(openssl rand -base64 32) \
+docker compose up --build -d
+```
+
+App on `:3000`, data on the `thyrocare-data` volume, healthcheck on
+`/api/health`. `docker compose --profile monitoring up` adds Prometheus and
+Grafana.
+
+## Documentation
+
+- [`docs/threat-model.md`](docs/threat-model.md) — assets, STRIDE, residual risks
+- [`docs/fhir.md`](docs/fhir.md) — endpoints, scopes, mapping, limits
+- [`docs/runbook.md`](docs/runbook.md) — env, backup, restore, key rotation, troubleshooting
+- [`docs/rubric.md`](docs/rubric.md) — claim → code → test → command
+- [`docs/test-report.md`](docs/test-report.md) — latest results and manual checks
+
+## Limitations
+
+- Demo, not a medical device: no OCR, no prescribing, no clinician
+  notification, no reminders outside the app.
+- Single instance: SSE and rate limits are in-process; SQLite is a single file.
+  Scale-out needs an external bus and database.
+- Password reset and MFA recovery codes are operator tasks, not UI flows.
+- FHIR is a structural subset, not HL7-validator certified.
+- CSP is report-only; enforcing it needs nonces.
