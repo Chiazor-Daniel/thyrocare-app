@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // pino ships its own transport workers; bundling it breaks them.
+  serverExternalPackages: ["pino"],
   // Every route reads the session and a live SQLite file; there is no static shell to cache.
   cacheComponents: false,
   partialPrefetching: false,

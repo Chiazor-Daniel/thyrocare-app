@@ -3,6 +3,7 @@ import { signOut } from "@/app/actions";
 import { requireClinician } from "@/lib/session";
 import { db } from "@/lib/db";
 import { latestResult } from "@/lib/queries";
+import LiveUpdates from "@/components/LiveUpdates";
 import type { ClinicianProfileRow } from "@/lib/types";
 
 type PatientGrantRow = {
@@ -42,6 +43,7 @@ export default async function ClinicianHome() {
 
   return (
     <main className="page">
+      <LiveUpdates />
       <header className="topbar">
         <span className="brand">ThyroCare</span>
         <form action={signOut}>

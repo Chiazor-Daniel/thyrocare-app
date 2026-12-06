@@ -269,7 +269,7 @@ export default async function Records({ searchParams }: { searchParams: Promise<
                           </>
                         ) : (
                           <>
-                            <TrendChart code={code} unit={units[0]} points={groups[0].points} />
+                            <TrendChart code={code} unit={units[0]} points={groups[0].points} refLow={groups[0].refLow} refHigh={groups[0].refHigh} />
                             <details>
                               <summary className="link">View as table</summary>
                               {table}

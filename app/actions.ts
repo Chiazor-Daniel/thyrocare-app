@@ -23,6 +23,8 @@ import { verifyPassword } from "@/lib/password";
 import { verifyTotp } from "@/lib/totp";
 import { encryptBytes } from "@/lib/crypto";
 import { activeGrant, canReadPatient } from "@/lib/access";
+import { publish } from "@/lib/events";
+import { inc } from "@/lib/metrics";
 import { getMedication, localDateIn, patientTimezone } from "@/lib/queries";
 import { assessRedFlags, RED_FLAG_LABEL } from "@/lib/red-flags";
 import {
@@ -145,6 +147,8 @@ export async function logDose(formData: FormData) {
   db.prepare("UPDATE dose_events SET response_status = ?, responded_at = ?, recorded_at = ? WHERE id = ?")
     .run(input.status, now, now, input.eventId);
   audit(u.id, u.id, `dose.${input.status}`, "dose_event", input.eventId);
+  inc("thyrocare_actions_total", "Server actions by outcome", { action: "dose", outcome: input.status });
+  publish(u.id, "dose");
   revalidatePath("/thyroid");
   revalidatePath("/records");
   revalidatePath("/journal");
@@ -187,6 +191,8 @@ export async function saveCheckIn(payload: unknown) {
   for (const i of input.items)
     ins.run(entryId, i.code, i.label, i.severity, i.onset ?? null, i.duration ?? null, i.trend ?? null, input.medRelationship ?? null);
   audit(u.id, u.id, "checkin.saved", "symptom_entry", entryId, { red_flag_level: screening.level });
+  inc("thyrocare_actions_total", "Server actions by outcome", { action: "checkin", outcome: screening.level });
+  publish(u.id, "checkin");
   revalidatePath("/journal");
   revalidatePath("/thyroid");
   const toast = screening.level === "none" ? "Check-in saved to your journal" : `${RED_FLAG_LABEL[screening.level]} — saved to your journal`;
@@ -256,6 +262,8 @@ export async function uploadLab(formData: FormData) {
   for (const r of STUB_RESULTS) ins.run(reportId, resultVersion, r.code, r.text, r.value, r.unit, r.low, r.high, r.ref);
   db.prepare("UPDATE lab_reports SET current_result_version = ?, extraction_status = 'extracted' WHERE id = ?").run(resultVersion, reportId);
   audit(u.id, u.id, "lab.uploaded", "lab_report", reportId, { result_version: resultVersion, file_version: fileVersion });
+  inc("thyrocare_actions_total", "Server actions by outcome", { action: "lab_upload", outcome: "ok" });
+  publish(u.id, "lab");
   revalidatePath("/records");
   redirect(`/records/labs/${reportId}?toast=` + encodeURIComponent("Demo extractor: check each value, then confirm"));
 }
@@ -271,6 +279,7 @@ export async function confirmLab(formData: FormData) {
   db.prepare("UPDATE lab_results SET confirmed_at = ? WHERE report_id = ? AND is_current = 1").run(now, reportId);
   db.prepare("UPDATE lab_reports SET extraction_status = 'confirmed' WHERE id = ?").run(reportId);
   audit(u.id, u.id, "lab.confirmed", "lab_report", reportId, { version: report.current_result_version });
+  publish(u.id, "lab");
   revalidatePath("/records");
   revalidatePath("/thyroid");
   redirect(`/records/labs/${reportId}?toast=` + encodeURIComponent("Values confirmed"));
@@ -330,6 +339,8 @@ export async function grantShare(formData: FormData) {
   const r = db.prepare("INSERT INTO share_grants (patient_id,clinician_id,scope_json,created_at,expires_at,revoked_at) VALUES (?,?,?,?,?,NULL)")
     .run(u.id, clinicianId, JSON.stringify({ scope }), now.toISOString(), exp.toISOString());
   audit(u.id, u.id, "share.granted", "share_grant", Number(r.lastInsertRowid), { clinician_id: clinicianId, days });
+  inc("thyrocare_actions_total", "Server actions by outcome", { action: "share_grant", outcome: "ok" });
+  publish(u.id, "access");
   revalidatePath("/prepare/share");
   revalidatePath("/clinician");
   redirect("/prepare/share?toast=" + encodeURIComponent("Access granted to " + clinician.display_name));
@@ -344,6 +355,7 @@ export async function revokeGrant(formData: FormData) {
   if (!g || g.revoked_at) return;
   db.prepare("UPDATE share_grants SET revoked_at = ? WHERE id = ?").run(new Date().toISOString(), grantId);
   audit(u.id, u.id, "share.revoked", "share_grant", grantId, { clinician_id: g.clinician_id });
+  publish(g.patient_id, "access", [g.clinician_id]);
   revalidatePath("/prepare/share");
   revalidatePath("/clinician");
   revalidatePath("/clinician/patients/" + g.patient_id);

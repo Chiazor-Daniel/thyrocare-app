@@ -87,18 +87,27 @@ export function latestResult(patientId: number, code = "TSH", confirmedOnly = tr
 }
 
 export type TrendPoint = { date: string; value: number; valueText: string };
-export type Trend = { code: string; unit: string; points: TrendPoint[] };
+export type Trend = { code: string; unit: string; points: TrendPoint[]; refLow: number | null; refHigh: number | null };
 
 /** Confirmed current values grouped by test + unit. One series per unit. */
 export function labTrends(patientId: number): Trend[] {
   const rows = db
     .prepare(
-      `SELECT r.test_code, r.unit, r.value_num, r.value_text, r.version, lr.sample_date
+      `SELECT r.test_code, r.unit, r.value_num, r.value_text, r.ref_low, r.ref_high, r.version, lr.sample_date
        FROM lab_results r JOIN lab_reports lr ON lr.id = r.report_id
        WHERE lr.patient_id = ? AND r.is_current = 1 AND r.confirmed_at IS NOT NULL AND r.value_num IS NOT NULL
        ORDER BY lr.sample_date ASC, r.version ASC`
     )
-    .all(patientId) as { test_code: string; unit: string; value_num: number; value_text: string; version: number; sample_date: string }[];
+    .all(patientId) as {
+      test_code: string;
+      unit: string;
+      value_num: number;
+      value_text: string;
+      ref_low: number | null;
+      ref_high: number | null;
+      version: number;
+      sample_date: string;
+    }[];
 
   // One point per sample date: keep the highest result version.
   const latest = new Map<string, (typeof rows)[number]>();
@@ -111,7 +120,9 @@ export function labTrends(patientId: number): Trend[] {
   const groups = new Map<string, Trend>();
   for (const r of latest.values()) {
     const key = `${r.test_code}|${r.unit}`;
-    const g = groups.get(key) ?? { code: r.test_code, unit: r.unit, points: [] };
+    const g = groups.get(key) ?? { code: r.test_code, unit: r.unit, points: [], refLow: null, refHigh: null };
+    g.refLow = r.ref_low;
+    g.refHigh = r.ref_high;
     g.points.push({ date: r.sample_date, value: r.value_num, valueText: r.value_text });
     groups.set(key, g);
   }

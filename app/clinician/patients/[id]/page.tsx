@@ -9,7 +9,7 @@ import { adherenceSummary } from "@/lib/rules";
 import { RED_FLAG_LABEL } from "@/lib/red-flags";
 import LabTable from "@/components/LabTable";
 import Toast from "@/components/Toast";
-import AccessWatcher from "@/components/AccessWatcher";
+import LiveUpdates from "@/components/LiveUpdates";
 import type { ClinicianNoteRow, LabFileRow, LabReportRow, LabResultRow, UserRow } from "@/lib/types";
 
 export default async function PatientRecord({
@@ -30,7 +30,7 @@ export default async function PatientRecord({
   if (!canReadPatient(u.id, patientId, "summary")) {
     return (
       <main className="page">
-        <AccessWatcher patientId={patientId} allowed={false} />
+        <LiveUpdates patientId={patientId} />
         <header className="topbar">
           <Link className="back" href="/clinician">
             ← Patients
@@ -45,7 +45,7 @@ export default async function PatientRecord({
               This patient has not shared a record with you, or the grant was revoked or expired. Nothing about them is shown on this screen.
             </p>
             <p className="tiny" style={{ marginTop: 10 }}>
-              This page rechecks every 3 seconds. If access is granted while it is open, the record appears.
+              This page keeps checking. If access is granted while it is open, the record appears.
             </p>
           </section>
         </div>
@@ -83,7 +83,7 @@ export default async function PatientRecord({
 
   return (
     <main className="page">
-      <AccessWatcher patientId={patientId} allowed />
+      <LiveUpdates patientId={patientId} />
       <header className="topbar">
         <Link className="back" href="/clinician">
           ← Patients
