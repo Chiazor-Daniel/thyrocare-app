@@ -91,6 +91,29 @@ docker compose up --build -d
 Logs: `docker compose logs -f app` — pino JSON lines, one access line per
 request from `proxy.ts`, `x-request-id` on both the header and the line.
 
+## Hardened deployment
+
+The files above describe the public student demo: demo sign-in on, plain-HTTP
+cookies, MFA not enforced, no metrics token. That is deliberately open for
+reviewers. For a hardened deployment, use the overlay:
+
+```sh
+APP_BASE_URL=https://thyrocare.example.com \
+SESSION_SECRET=$(openssl rand -base64 32) \
+UPLOAD_KEY=$(openssl rand -base64 32) \
+METRICS_TOKEN=$(openssl rand -hex 24) \
+docker compose -f compose.yaml -f compose.hardened.yaml up -d --build
+```
+
+The overlay sets `COOKIE_SECURE=1`, `MFA_ENFORCED=1`, `DEMO_MODE=0` and requires
+`APP_BASE_URL` to be the public HTTPS URL and a `METRICS_TOKEN`. Verify on
+`/system-admin`: secure cookies and MFA read on, demo sign-in reads off, and
+the metrics token reads on. `/api/metrics` without the bearer token returns 404,
+and the sign-in page shows no demo cards.
+
+Sensor ingest stays simulated until a physical device is available; start
+`scripts/sensor-sim.mjs` against this deployment to stream readings live.
+
 ## Database
 
 SQLite is opened with WAL, `busy_timeout=5000` and `synchronous=NORMAL`.

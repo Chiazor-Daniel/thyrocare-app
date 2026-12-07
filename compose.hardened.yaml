@@ -1,0 +1,11 @@
+# Hardened overlay for compose.yaml. Use it instead of the public demo defaults:
+#   docker compose -f compose.yaml -f compose.hardened.yaml up -d --build
+# Requires SESSION_SECRET, UPLOAD_KEY, APP_BASE_URL (https) and METRICS_TOKEN.
+services:
+  app:
+    environment:
+      APP_BASE_URL: ${APP_BASE_URL:?Set APP_BASE_URL to the public https URL}
+      COOKIE_SECURE: "1"
+      MFA_ENFORCED: "1"
+      DEMO_MODE: "0"
+      METRICS_TOKEN: ${METRICS_TOKEN:?Set METRICS_TOKEN for /api/metrics}

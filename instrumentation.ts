@@ -1,9 +1,14 @@
 import type { Instrumentation } from "next";
-import { sendAlert } from "@/lib/alerts";
-import { log } from "@/lib/log";
 
-/** Next calls this for every uncaught server error; alerting must never throw. */
+/**
+ * Next compiles this file for both runtimes. The logger and alert transport are
+ * Node-only, so they are imported inside the Node guard; the edge bundle never
+ * pulls in node:crypto or node:fs.
+ */
 export const onRequestError: Instrumentation.onRequestError = async (err, request, context) => {
+  if (process.env.NEXT_RUNTIME !== "nodejs") return;
+
+  const [{ log }, { sendAlert }] = await Promise.all([import("@/lib/log"), import("@/lib/alerts")]);
   const message = err instanceof Error ? err.message : String(err);
   const requestId = request.headers["x-request-id"];
 

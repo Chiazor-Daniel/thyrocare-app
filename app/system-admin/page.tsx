@@ -39,6 +39,8 @@ export default async function SystemAdmin({
   const size = dbSizeBytes();
   const devLink = sp.invited && sp.dev ? `/reset-password?token=${encodeURIComponent(sp.dev)}` : null;
 
+  const hardened = !env.demoMode && env.mfaEnforced && env.cookieSecure && Boolean(env.metricsToken);
+
   const config: [string, string][] = [
     ["Environment", env.nodeEnv],
     ["Public base URL", env.appBaseUrl],
@@ -162,6 +164,11 @@ export default async function SystemAdmin({
           </div>
           <p className="small" style={{ marginTop: 10 }}>
             Values come from the process environment at boot. Change them in the deployment, not here.
+          </p>
+          <p className="small" style={{ marginTop: 6 }}>
+            {hardened
+              ? "Hardened profile: demo sign-in off, secure cookies, MFA enforced and a metrics token required."
+              : "Public demo profile. The hardened profile is documented in docs/runbook.md (Hardened deployment)."}
           </p>
         </section>
 
