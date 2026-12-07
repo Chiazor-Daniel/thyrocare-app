@@ -53,22 +53,18 @@ export default function DoseResponse({ eventId, current, recordedAt, action }: P
           )}
         </div>
       ) : (
-        <div className="dose dose--recorded">
-          <span className="dose-state">
-            <span className={`pill pill--${current ?? "unanswered"}`}>
-              {current === "taken" && (
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M5 12.5l4.5 4.5L19 7.5" />
-                </svg>
-              )}
-              {LABEL[current ?? ""] ?? "No response recorded"}
-            </span>
-            <span className="small">{recordedAt ? `Recorded ${recordedAt}` : "Recorded"}</span>
-          </span>
-          <button className="btn btn--ghost btn--small" type="button" onClick={() => setEditing(true)}>
-            Edit
-          </button>
-        </div>
+        <button
+          className="dose-edit"
+          type="button"
+          aria-label="Edit today's dose"
+          title={recordedAt ? `Recorded ${recordedAt}. Edit today's dose` : "Edit today's dose"}
+          onClick={() => setEditing(true)}
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M4 20h4L19 9l-4-4L4 16v4Z" />
+            <path d="M13.5 6.5l4 4" />
+          </svg>
+        </button>
       )}
 
       <dialog

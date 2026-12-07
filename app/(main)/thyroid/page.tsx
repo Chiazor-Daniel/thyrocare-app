@@ -56,37 +56,39 @@ export default async function Thyroid({ searchParams }: { searchParams: Promise<
           <div className="today-card">
           <div className="rows">
             <div className="today-label">Today</div>
-            <Link className="row" href="/medications">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
-                <path d="M7.05 16.95a4 4 0 0 1 0-5.66l4.24-4.24a4 4 0 0 1 5.66 5.66l-4.24 4.24a4 4 0 0 1-5.66 0Z" />
-                <path d="M9.2 9.2l5.6 5.6" />
-              </svg>
-              <div className="t">
-                <div className="l">{med ? med.name : "Add your medication"}</div>
-                <div className="s">
-                  <StatusPill status={pillStatus} />
-                  {next && (
-                    <NextDose
-                      target={next.at.toISOString()}
-                      hhmm={next.hhmm}
-                      tomorrow={nextTomorrow}
-                      quiet={next.quiet}
-                      initialMinutes={next.minutesUntil}
-                    />
-                  )}
+            <div className="row row--dose">
+              <Link className="row-main" href="/medications">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
+                  <path d="M7.05 16.95a4 4 0 0 1 0-5.66l4.24-4.24a4 4 0 0 1 5.66 5.66l-4.24 4.24a4 4 0 0 1-5.66 0Z" />
+                  <path d="M9.2 9.2l5.6 5.6" />
+                </svg>
+                <div className="t">
+                  <div className="l">{med ? med.name : "Add your medication"}</div>
+                  <div className="s">
+                    <StatusPill status={pillStatus} />
+                    {next && (
+                      <NextDose
+                        target={next.at.toISOString()}
+                        hhmm={next.hhmm}
+                        tomorrow={nextTomorrow}
+                        quiet={next.quiet}
+                        initialMinutes={next.minutesUntil}
+                      />
+                    )}
+                  </div>
                 </div>
-              </div>
+              </Link>
               <div className="v">{time || "—"}</div>
-            </Link>
 
-            {med && dose && (
-              <DoseResponse
-                eventId={dose.id}
-                current={dose.response_status}
-                recordedAt={dose.responded_at ? new Date(dose.responded_at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : null}
-                action={logDose}
-              />
-            )}
+              {med && dose && (
+                <DoseResponse
+                  eventId={dose.id}
+                  current={dose.response_status}
+                  recordedAt={dose.responded_at ? new Date(dose.responded_at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : null}
+                  action={logDose}
+                />
+              )}
+            </div>
 
             <Link className="row row--labs" href="/records?tab=labs">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
