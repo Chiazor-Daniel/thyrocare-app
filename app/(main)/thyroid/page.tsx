@@ -6,7 +6,8 @@ import NextDose from "@/components/NextDose";
 import { logDose } from "@/app/actions";
 import { requirePatient } from "@/lib/session";
 import { db } from "@/lib/db";
-import { fmtDate, fmtTime, getDoseToday, getMedication, latestResult, localDateIn, patientTimezone } from "@/lib/queries";
+import { ensureDoseToday, fmtDate, fmtTime, getDoseToday, getMedication, latestResult, localDateIn, patientTimezone } from "@/lib/queries";
+import { displayStatus } from "@/lib/rules";
 import { nextDoseAt } from "@/lib/schedule";
 import StatusPill from "@/components/StatusPill";
 
@@ -14,10 +15,12 @@ export default async function Thyroid({ searchParams }: { searchParams: Promise<
   const u = await requirePatient();
   const sp = await searchParams;
   const med = getMedication(u.id);
+  ensureDoseToday(u.id);
   const dose = getDoseToday(u.id);
   const tsh = latestResult(u.id, "TSH");
   const pendingTsh = latestResult(u.id, "TSH", false);
   const status = dose?.response_status ?? "unanswered";
+  const pillStatus = dose ? displayStatus(status, dose.scheduled_at) : status;
   const time = med ? fmtTime(JSON.parse(med.times_json)[0]) : "";
   const profile = db.prepare("SELECT condition FROM patient_profiles WHERE user_id = ?").get(u.id) as { condition?: string };
   const condition = profile?.condition === "hyper" ? "hyper" : "hypo";
@@ -49,6 +52,7 @@ export default async function Thyroid({ searchParams }: { searchParams: Promise<
             <span className="when-focus">Tap to return</span>
           </p>
 
+          <div className="today-card">
           <div className="rows">
             <div className="today-label">Today</div>
             <Link className="row" href="/medications">
@@ -59,7 +63,7 @@ export default async function Thyroid({ searchParams }: { searchParams: Promise<
               <div className="t">
                 <div className="l">{med ? med.name : "Add your medication"}</div>
                 <div className="s">
-                  <StatusPill status={status} />
+                  <StatusPill status={pillStatus} />
                   {next && (
                     <NextDose
                       target={next.at.toISOString()}
@@ -120,6 +124,7 @@ export default async function Thyroid({ searchParams }: { searchParams: Promise<
               →
             </span>
           </Link>
+          </div>
         </section>
       </div>
     </main>

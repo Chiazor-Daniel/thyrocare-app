@@ -49,4 +49,12 @@ export const STATUS_LABEL: Record<string, string> = {
   skipped: "Skipped",
   missed: "Missed",
   unanswered: "No response recorded",
+  scheduled: "Upcoming",
 };
+
+/** An unanswered dose is not a missed one before its time arrives. */
+export function displayStatus(status: string, scheduledAt: string | Date, now = new Date()) {
+  if (status !== "unanswered") return status;
+  const at = scheduledAt instanceof Date ? scheduledAt : new Date(scheduledAt);
+  return at.getTime() > now.getTime() ? "scheduled" : status;
+}

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import {
+  ensureDoseToday,
   fmtDate,
   fmtTime,
   getDoseToday,
@@ -68,6 +69,17 @@ describe("patient data", () => {
     insert.run(med.schedule_id, earlier.toISOString());
     insert.run(med.schedule_id, yesterday.toISOString());
     expect(getDoseToday(2)?.scheduled_at).toBe(earlier.toISOString());
+  });
+
+  it("creates today's doses once and leaves them alone on a second call", () => {
+    const med = getMedication(2)!;
+    db.prepare("DELETE FROM dose_events WHERE patient_id = 2").run();
+    ensureDoseToday(2);
+    const count = () =>
+      (db.prepare("SELECT count(*) AS n FROM dose_events WHERE patient_id = 2").get() as { n: number }).n;
+    expect(count()).toBe((JSON.parse(med.times_json) as string[]).length);
+    ensureDoseToday(2);
+    expect(count()).toBe((JSON.parse(med.times_json) as string[]).length);
   });
 
   it("returns only confirmed current results by default", () => {

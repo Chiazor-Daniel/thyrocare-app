@@ -61,6 +61,26 @@ export function getMedication(patientId: number) {
     | undefined;
 }
 
+/** Materialise today's dose rows from the active schedule; ids stay stable across calls. */
+export function ensureDoseToday(patientId: number) {
+  const med = getMedication(patientId);
+  if (!med || !med.start_date) return;
+  const tz = patientTimezone(patientId);
+  const today = localDateIn(new Date(), tz);
+  if (med.start_date > today || (med.end_date && med.end_date < today)) return;
+  const exists = db.prepare("SELECT id FROM dose_events WHERE schedule_id = ? AND scheduled_at = ?");
+  const insert = db.prepare(
+    "INSERT INTO dose_events (schedule_id,patient_id,scheduled_at,response_status,recorded_at) VALUES (?,?,?,'unanswered',?)"
+  );
+  const now = new Date().toISOString();
+  for (const hhmm of JSON.parse(med.times_json) as string[]) {
+    const at = doseInstantOn(today, hhmm, tz);
+    if (at && !exists.get(med.schedule_id, at.toISOString())) {
+      insert.run(med.schedule_id, patientId, at.toISOString(), now);
+    }
+  }
+}
+
 export function getDoseToday(patientId: number) {
   const tz = patientTimezone(patientId);
   const today = localDateIn(new Date(), tz);
