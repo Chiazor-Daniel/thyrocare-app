@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { inviteStaff, setStaffStatus, signOut, updateClinic } from "@/app/actions";
 import Toast from "@/components/Toast";
+import ConfirmSubmit from "@/components/ConfirmSubmit";
 import { requireClinicAdmin } from "@/lib/session";
 import { db } from "@/lib/db";
 
@@ -89,13 +90,14 @@ export default async function ClinicAdmin({ searchParams }: { searchParams: Prom
                         {STATUS_TEXT[status] ?? status}
                       </span>
                       {status !== "suspended" ? (
-                        <form action={setStaffStatus}>
-                          <input type="hidden" name="userId" value={s.id} />
-                          <input type="hidden" name="status" value="suspended" />
-                          <button className="btn btn--danger btn--small" type="submit">
-                            Suspend
-                          </button>
-                        </form>
+                        <ConfirmSubmit
+                          action={setStaffStatus}
+                          fields={{ userId: s.id, status: "suspended" }}
+                          title={`Suspend ${s.display_name}?`}
+                          body="They are signed out everywhere and cannot sign in until someone reactivates them. Patient records are not affected."
+                          confirm="Suspend account"
+                          trigger="Suspend"
+                        />
                       ) : (
                         <form action={setStaffStatus}>
                           <input type="hidden" name="userId" value={s.id} />

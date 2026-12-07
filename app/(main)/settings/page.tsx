@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { updateProfile } from "@/app/actions";
+import { signOut, updateProfile } from "@/app/actions";
 import Toast from "@/components/Toast";
 import { requirePatient } from "@/lib/session";
 import { db } from "@/lib/db";
@@ -79,6 +79,35 @@ export default async function Settings({ searchParams }: { searchParams: Promise
             Save profile
           </button>
         </form>
+
+        <section className="card" aria-labelledby="account-heading" style={{ marginTop: 16 }}>
+          <h2 id="account-heading" className="card-title">
+            Account
+          </h2>
+          <div className="row">
+            <span className="avatar" aria-hidden="true">
+              {u.display_name
+                .split(" ")
+                .map((w) => w[0])
+                .slice(0, 2)
+                .join("")}
+            </span>
+            <div className="t">
+              <div className="l">{u.display_name}</div>
+              <div className="s">{u.email}</div>
+            </div>
+          </div>
+          <div className="spread" style={{ marginTop: 14 }}>
+            <Link className="link" href="/sign-in">
+              Switch account
+            </Link>
+            <form action={signOut}>
+              <button className="btn btn--secondary btn--small" type="submit">
+                Sign out
+              </button>
+            </form>
+          </div>
+        </section>
       </div>
     </main>
   );

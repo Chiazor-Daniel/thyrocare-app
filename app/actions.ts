@@ -653,6 +653,7 @@ export async function markReviewed(formData: FormData) {
   if (!canReadPatient(u.id, input.patientId, "summary")) return;
   audit(u.id, input.patientId, "clinician.reviewed", "patient_record", input.patientId);
   revalidatePath(`/clinician/patients/${input.patientId}`);
+  redirect(`/clinician/patients/${input.patientId}?toast=` + encodeURIComponent("Marked as reviewed"));
 }
 
 type ClinicRow = { id: number; name: string; timezone: string };
@@ -702,6 +703,7 @@ export async function setStaffStatus(formData: FormData) {
   if (input.status === "suspended") bumpSessionVersion(input.userId);
   audit(u.id, null, `staff.${input.status}`, "user", input.userId, { clinic_id: clinic.id });
   revalidatePath("/clinic-admin");
+  redirect(`/clinic-admin?toast=` + encodeURIComponent(input.status === "suspended" ? "Account suspended" : "Account reactivated"));
 }
 
 export async function updateClinic(formData: FormData) {

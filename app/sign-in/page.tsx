@@ -73,10 +73,11 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<{
         </Link>
       </p>
       {people.length > 0 && (
-        <>
-          <p className="field-label" style={{ marginBottom: 10 }}>
-            Demo accounts — one click
-          </p>
+        <details className="demo-showcase">
+          <summary>
+            <span>Demo showcase</span>
+            <span className="small">Sign in as a patient, clinician or admin</span>
+          </summary>
           <div className="stack demo-list">
             {people.map((p) => (
               <form action={demoSignIn} key={p.id}>
@@ -103,12 +104,12 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<{
               </form>
             ))}
           </div>
-        </>
+          <p className="demo-note">
+            Every name, medicine, symptom and lab result here is made up. This is a student prototype, not a medical device. Patients grant and
+            revoke access; clinicians only see patients who shared.
+          </p>
+        </details>
       )}
-      <p className="demo-note">
-        Every name, medicine, symptom and lab result here is made up. This is a student prototype, not a medical device. Patients grant and revoke
-        access; clinicians only see patients who shared.
-      </p>
     </div>
   );
 }

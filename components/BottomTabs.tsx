@@ -63,12 +63,12 @@ export default function BottomTabs({ name, role }: { name: string; role: string 
           </Link>
         );
       })}
-      <Link href="/sign-in" className="tab tab--account" aria-label="Switch identity" replace>
+      <Link href="/settings" className="tab tab--account" aria-label="Account and sign out" replace>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
           <circle cx="12" cy="8" r="3.4" />
           <path d="M5.5 19c1.4-3.2 3.9-4.6 6.5-4.6s5.1 1.4 6.5 4.6" strokeLinecap="round" />
         </svg>
-        <span>Switch</span>
+        <span>Account</span>
         <span className="dot" />
       </Link>
       <div className="rail-foot">
@@ -80,8 +80,8 @@ export default function BottomTabs({ name, role }: { name: string; role: string 
           </div>
         </div>
         <form action={signOut}>
-          <button className="switch" aria-label="Switch identity">
-            Switch identity
+          <button className="switch" aria-label="Sign out">
+            Sign out
           </button>
         </form>
       </div>

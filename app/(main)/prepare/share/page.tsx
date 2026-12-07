@@ -3,6 +3,7 @@ import { grantShare, revokeGrant } from "@/app/actions";
 import { requirePatient } from "@/lib/session";
 import { db } from "@/lib/db";
 import Toast from "@/components/Toast";
+import ConfirmSubmit from "@/components/ConfirmSubmit";
 import type { ShareGrantRow, UserRow } from "@/lib/types";
 
 type GrantRow = ShareGrantRow & { clinician: string };
@@ -100,12 +101,15 @@ export default async function Share({ searchParams }: { searchParams: Promise<{ 
                     {s === "active" ? "Active" : s === "revoked" ? "Revoked" : "Expired"}
                   </span>
                   {s === "active" && (
-                    <form action={revokeGrant}>
-                      <input type="hidden" name="grantId" value={g.id} />
-                      <button className="btn btn--danger" type="submit">
-                        Revoke
-                      </button>
-                    </form>
+                    <ConfirmSubmit
+                      action={revokeGrant}
+                      fields={{ grantId: g.id }}
+                      title={`Revoke ${g.clinician}'s access?`}
+                      body="They lose the record at once. A file they already downloaded cannot be recalled."
+                      confirm="Revoke access"
+                      trigger="Revoke"
+                      className="btn btn--danger btn--small"
+                    />
                   )}
                 </div>
               </div>

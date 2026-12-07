@@ -589,6 +589,41 @@ table.data td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .id-card .t .r { color: var(--muted); font-size: 12.5px; }
 .id-card .arrow { color: var(--muted); transition: transform var(--dur-base) var(--ease), color var(--dur-base) var(--ease); }
 .demo-note { margin-top: 28px; font-size: 12px; color: var(--muted); line-height: 1.55; }
+
+/* Demo accounts are a showcase drawer, folded away so sign-in reads as the product */
+.demo-showcase { margin-top: 18px; border-top: 1px solid var(--line); }
+.demo-showcase > summary { list-style: none; cursor: pointer; min-height: 44px; padding: 13px 0 4px; display: flex; flex-direction: column; gap: 1px; }
+.demo-showcase > summary::-webkit-details-marker { display: none; }
+.demo-showcase > summary > span:first-child { font-size: 14px; font-weight: 600; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.demo-showcase > summary > span:first-child::after {
+  content: ""; width: 7px; height: 7px; flex: none; margin-right: 4px;
+  border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted);
+  transform: rotate(45deg) translateY(-2px); transition: transform var(--dur-fast) var(--ease);
+}
+.demo-showcase[open] > summary > span:first-child::after { transform: rotate(-135deg) translateY(-2px); }
+.demo-showcase > summary > span:last-child { font-size: 12px; color: var(--muted); }
+.demo-showcase[open] > summary { padding-bottom: 10px; }
+.demo-showcase .demo-note { margin-top: 12px; }
+
+/* Confirmation dialog (ConfirmSubmit) */
+dialog.confirm {
+  border: 1px solid var(--line-strong); border-radius: var(--r-sheet);
+  padding: 22px; width: calc(100% - 40px); max-width: 400px;
+  background: var(--surface); color: var(--text);
+  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.45);
+}
+dialog.confirm::backdrop { background: rgba(3, 16, 21, 0.62); }
+dialog.confirm h2 { font-size: 18px; font-weight: 600; letter-spacing: -0.01em; margin: 0 0 8px; }
+dialog.confirm p { font-size: 14px; line-height: 1.55; color: var(--muted); margin: 0 0 20px; }
+.confirm-actions { display: flex; justify-content: flex-end; align-items: center; gap: 10px; flex-wrap: wrap; }
+.confirm-actions form { margin: 0; }
+.confirm-actions .btn { height: 44px; }
+.card .avatar {
+  width: 40px; height: 40px; border-radius: 50%; flex: none; display: grid; place-items: center;
+  font-size: 13px; font-weight: 600; color: var(--apricot);
+  background: radial-gradient(120% 120% at 30% 20%, rgba(255, 173, 113, 0.28), rgba(255, 173, 113, 0.1));
+  border: 1px solid rgba(255, 173, 113, 0.28);
+}
 .signin-current { margin-bottom: 14px; }
 .signin-form { margin-bottom: 20px; }
 .signin-links { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
