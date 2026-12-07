@@ -91,7 +91,7 @@ export default async function Thyroid({ searchParams }: { searchParams: Promise<
               </form>
             )}
 
-            <Link className="row" href="/records?tab=labs">
+            <Link className="row row--labs" href="/records?tab=labs">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M9.5 3.5h5M10.5 3.5V9L5.8 17a2 2 0 0 0 1.7 3h9a2 2 0 0 0 1.7-3L13.5 9V3.5" />
               </svg>

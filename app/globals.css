@@ -425,20 +425,25 @@ nav.seg .seg-link[aria-current="page"] {
     linear-gradient(180deg, #08303d 0%, #062733 40%, #052730 100%);
 }
 
-/* phones: the stage holds the whole bust, the controls sit below it on solid ground */
+/* phones: the bust is the whole stage; one translucent card floats over its foot */
 @media (max-width: 899px) {
   .page:not(.page--screen) { padding-bottom: calc(88px + env(safe-area-inset-bottom)); }
   /* the shell cannot exceed the visible viewport on the stage screen */
   .shell:has(.page--screen) { height: 100dvh; }
   /* the stage must shrink to the space above the tab bar, not to its content */
   .shell-main:has(.page--screen) { min-height: 0; }
-  /* short phones scroll inside the stage so the last rows clear the tab bar */
-  .screen { height: auto; flex: 1; min-height: 0; padding-bottom: calc(8px + env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior: contain; }
-  /* one translucent card at the top holds only today's facts and the action */
+  .screen { height: auto; flex: 1; min-height: 0; padding: 0; overflow: hidden; }
+  /* keep the brand and title legible over the head */
+  .screen::before {
+    content: ""; position: absolute; inset: 0 0 auto; height: 168px; z-index: 1; pointer-events: none;
+    background: linear-gradient(180deg, rgba(5, 39, 48, 0.9), rgba(5, 39, 48, 0.45) 55%, transparent);
+  }
+  .screen header.thy-head, .screen h1 { position: relative; z-index: 2; }
   .screen .caption { display: none; }
   .screen .today-card {
-    order: 3; display: flex; flex-direction: column;
-    margin: 8px 14px 0; padding: 6px 12px 8px; border-radius: 20px;
+    position: absolute; left: 14px; right: 14px; bottom: calc(10px + env(safe-area-inset-bottom)); z-index: 2;
+    display: flex; flex-direction: column;
+    margin: 0; padding: 6px 12px 8px; border-radius: 20px;
     border: 1px solid rgba(244, 248, 250, 0.14);
     background: linear-gradient(160deg, rgba(255, 173, 113, 0.07), rgba(6, 39, 51, 0.52) 42%, rgba(6, 39, 51, 0.62));
     -webkit-backdrop-filter: blur(14px) saturate(1.05);
@@ -448,13 +453,20 @@ nav.seg .seg-link[aria-current="page"] {
   .screen .today-card .rows { order: 0; margin: 0; }
   .screen .today-card .today-label { display: none; }
   .screen .today-card .rows .row { min-height: 44px; padding: 6px 0; }
-  .screen .today-card .rows .dose { padding: 6px 0 8px; }
-  .screen .today-card .cta { order: 1; margin: 8px 0 0; height: 46px; flex: none; }
+  /* the labs row and the prepare link both live in Records; the card keeps the daily task */
+  .screen .today-card .row--labs { display: none; }
+  .screen .today-card .rows .dose { padding: 4px 0 6px; }
+  .screen .today-card .cta { order: 1; margin: 6px 0 0; height: 46px; flex: none; }
   /* the review card repeats what the TSH row already says; the row is the compact form */
   .screen .today-card .attention { display: none; }
-  .screen .today-card .more { order: 3; min-height: 40px; margin: 2px 0 0; font-size: 14px; border-bottom: 0; }
-  /* the bust keeps its whole frame below the card and fills whatever height is left */
-  .hero { order: 4; flex: 1 1 auto; height: auto; min-height: clamp(250px, 36dvh, 430px); max-height: 460px; margin-top: 4px; }
+  .screen .today-card .more { display: none; }
+  /* the bust takes the screen; the card sits on its chest, clear of the gland */
+  .hero { position: absolute; inset: 0; z-index: 0; height: auto; min-height: 0; max-height: none; margin: 0; }
+  .hero::after, .hero--waiting::after, .hero--bloom::before {
+    background: radial-gradient(22% 14% at 50% 65%, rgba(255, 173, 113, 0.16), transparent 72%);
+  }
+  .hero--waiting::after { background: radial-gradient(22% 14% at 50% 65%, rgba(255, 173, 113, 0.09), transparent 72%); }
+  .callout { top: 65%; }
 }
 
 @media (min-width: 600px) and (max-width: 899px) {
