@@ -93,7 +93,7 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<{
                         : p.role === "clinic_admin"
                           ? "Clinic administrator · staff and settings"
                           : p.role === "system_admin"
-                            ? "System administrator · read-only ops"
+                            ? "System administrator · clinic setup"
                             : p.id === 2
                               ? "Patient · has shared records"
                               : "Patient · demo data"}

@@ -108,6 +108,11 @@ export const staffInviteSchema = z.object({
   title: shortText(80).default(""),
 });
 export const staffStatusSchema = z.object({ userId: id, status: z.enum(["active", "suspended"]) });
+export const clinicAdminCreateSchema = z.object({
+  displayName: shortText(80).min(1, "Enter a name"),
+  email,
+  clinicId: id,
+});
 export const clinicSettingsSchema = z.object({ name: shortText(120).min(1, "Enter a clinic name"), timezone });
 
 /** Device ingest. One shared key today; see the route for the shortcut note. */

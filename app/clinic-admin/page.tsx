@@ -4,6 +4,7 @@ import Toast from "@/components/Toast";
 import ConfirmSubmit from "@/components/ConfirmSubmit";
 import { requireClinicAdmin } from "@/lib/session";
 import { db } from "@/lib/db";
+import { env } from "@/lib/env";
 
 type ClinicRow = { id: number; name: string; timezone: string };
 type StaffRow = {
@@ -21,7 +22,11 @@ const ERROR_TEXT: Record<string, string> = {
   noclinic: "Your account is not linked to a clinic.",
 };
 
-export default async function ClinicAdmin({ searchParams }: { searchParams: Promise<{ toast?: string; invited?: string; error?: string }> }) {
+export default async function ClinicAdmin({
+  searchParams,
+}: {
+  searchParams: Promise<{ toast?: string; invited?: string; dev?: string; error?: string }>;
+}) {
   const u = await requireClinicAdmin();
   const sp = await searchParams;
   const clinic = db
@@ -59,7 +64,21 @@ export default async function ClinicAdmin({ searchParams }: { searchParams: Prom
       <div className="wrap">
         <Toast msg={sp.toast} />
         {sp.error && ERROR_TEXT[sp.error] && <div className="toast toast--error">{ERROR_TEXT[sp.error]}</div>}
-        {sp.invited && <div className="toast">Invitation sent to {sp.invited}. They set a password from the emailed link.</div>}
+        {sp.invited && (
+          <div className="toast">
+            Invitation sent to {sp.invited}. They set a password from the emailed link.
+            {sp.dev && !env.resetWebhookUrl && (
+              <>
+                {" "}
+                No email service is configured —{" "}
+                <Link className="link" href={`/reset-password?token=${encodeURIComponent(sp.dev)}`} style={{ color: "var(--apricot)" }}>
+                  open the reset link
+                </Link>
+                .
+              </>
+            )}
+          </div>
+        )}
 
         {!clinic ? (
           <div className="card">

@@ -1,11 +1,19 @@
 import Link from "next/link";
-import { signOut } from "@/app/actions";
+import { createClinicAdmin, signOut } from "@/app/actions";
+import Toast from "@/components/Toast";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import { dbSizeBytes } from "@/lib/metrics";
 import { requireSystemAdmin } from "@/lib/session";
 
 type RoleCount = { role: string; n: number };
+type ClinicOption = { id: number; name: string };
+
+const ERROR_TEXT: Record<string, string> = {
+  fields: "Check the name, email and clinic, then try again.",
+  exists: "An account already uses that email.",
+  noclinic: "Choose an existing clinic.",
+};
 
 const ROLE_LABEL: Record<string, string> = {
   patient: "Patients",
@@ -18,11 +26,18 @@ function flag(on: boolean) {
   return on ? "on" : "off";
 }
 
-export default async function SystemAdmin() {
+export default async function SystemAdmin({
+  searchParams,
+}: {
+  searchParams: Promise<{ toast?: string; invited?: string; dev?: string; error?: string }>;
+}) {
   const u = await requireSystemAdmin();
+  const sp = await searchParams;
   const roles = db.prepare("SELECT role, COUNT(*) AS n FROM users GROUP BY role ORDER BY role").all() as RoleCount[];
-  const clinics = (db.prepare("SELECT COUNT(*) AS n FROM clinics").get() as { n: number }).n;
+  const clinicList = db.prepare("SELECT id, name FROM clinics ORDER BY name").all() as ClinicOption[];
+  const clinics = clinicList.length;
   const size = dbSizeBytes();
+  const devLink = sp.invited && sp.dev ? `/reset-password?token=${encodeURIComponent(sp.dev)}` : null;
 
   const config: [string, string][] = [
     ["Environment", env.nodeEnv],
@@ -52,10 +67,27 @@ export default async function SystemAdmin() {
       </header>
       <h1 className="page-title">System administration</h1>
       <p className="page-sub">
-        Read-only operations view. Patient health data is not shown here and is not readable with this role — every read of a record is audited
-        against the grant that allowed it.
+        Operations view. Patient health data is not shown here and is not readable with this role — every read of a record is audited against the
+        grant that allowed it.
       </p>
       <div className="wrap">
+        <Toast msg={sp.toast} />
+        {sp.error && ERROR_TEXT[sp.error] && <div className="toast toast--error">{ERROR_TEXT[sp.error]}</div>}
+        {sp.invited && (
+          <div className="toast">
+            Account created for {sp.invited}. They set a password from the emailed link.
+            {devLink && !env.resetWebhookUrl && (
+              <>
+                {" "}
+                No email service is configured —{" "}
+                <Link className="link" href={devLink} style={{ color: "var(--apricot)" }}>
+                  open the reset link
+                </Link>
+                .
+              </>
+            )}
+          </div>
+        )}
         <section className="card" aria-labelledby="accounts-heading">
           <h2 id="accounts-heading" className="card-title">
             Accounts
@@ -76,6 +108,42 @@ export default async function SystemAdmin() {
               </div>
             ))}
           </div>
+        </section>
+
+        <section className="card" aria-labelledby="create-admin-heading" style={{ marginTop: 16 }}>
+          <h2 id="create-admin-heading" className="card-title">
+            Create a clinic administrator
+          </h2>
+          <p className="small" style={{ marginBottom: 12 }}>
+            The clinic administrator manages that clinic&apos;s clinicians and settings. They get an email link to set their own password.
+          </p>
+          {clinicList.length === 0 ? (
+            <p className="small">No clinics exist yet.</p>
+          ) : (
+            <form action={createClinicAdmin} className="form-grid">
+              <div className="field">
+                <label htmlFor="adminName">Name</label>
+                <input id="adminName" className="input" name="displayName" maxLength={80} required />
+              </div>
+              <div className="field">
+                <label htmlFor="adminEmail">Work email</label>
+                <input id="adminEmail" className="input" name="email" type="email" autoComplete="off" maxLength={254} required />
+              </div>
+              <div className="field">
+                <label htmlFor="adminClinic">Clinic</label>
+                <select id="adminClinic" className="input" name="clinicId" required>
+                  {clinicList.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <button className="btn btn--primary" type="submit">
+                Create account
+              </button>
+            </form>
+          )}
         </section>
 
         <section className="card" aria-labelledby="config-heading" style={{ marginTop: 16 }}>

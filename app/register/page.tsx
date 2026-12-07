@@ -18,6 +18,9 @@ export default async function Register({ searchParams }: { searchParams: Promise
       <BrandMark />
       <h1>Create your record</h1>
       <p className="sub">Your symptoms, doses and labs in one place. You choose who sees it.</p>
+      <p className="small" style={{ marginBottom: 18 }}>
+        This creates a patient account. Clinicians join when a clinic administrator invites them.
+      </p>
       {sp.error && ERRORS[sp.error] && (
         <div className="toast toast--error" style={{ margin: "0 0 14px" }}>
           {ERRORS[sp.error]}

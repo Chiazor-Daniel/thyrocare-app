@@ -16,6 +16,7 @@ import {
   requireClinicAdmin,
   requireClinician,
   requirePatient,
+  requireSystemAdmin,
   setPendingMfa,
   setUser,
 } from "@/lib/session";
@@ -34,6 +35,7 @@ import { doseInstantOn } from "@/lib/schedule";
 import { HEART_RATE, insertReading } from "@/lib/sensor";
 import {
   checkInSchema,
+  clinicAdminCreateSchema,
   clinicianNoteSchema,
   demoSignInSchema,
   doseSchema,
@@ -96,7 +98,7 @@ function sendResetLink(id: number, email: string) {
       body: JSON.stringify({ email, link, expires_at: expires }),
     }).catch(() => {});
   }
-  if (!env.isProd) console.info(`[thyrocare] password reset link for ${email}: ${link}`);
+  if (!env.resetWebhookUrl) console.info(`[thyrocare] password reset link for ${email}: ${link}`);
   return token;
 }
 
@@ -185,7 +187,7 @@ export async function requestPasswordReset(formData: FormData) {
   if (!u) redirect("/forgot-password?sent=1");
   const token = sendResetLink(u.id, u.email);
   audit(u.id, u.id, "auth.reset_requested", "user", u.id);
-  redirect(`/forgot-password?sent=1${env.isProd ? "" : `&dev=${encodeURIComponent(token)}`}`);
+  redirect(`/forgot-password?sent=1${env.resetWebhookUrl ? "" : `&dev=${encodeURIComponent(token)}`}`);
 }
 
 export async function resetPassword(formData: FormData) {
@@ -685,9 +687,10 @@ export async function inviteStaff(formData: FormData) {
     input.title,
     clinic.id
   );
-  sendResetLink(id, input.email);
+  const token = sendResetLink(id, input.email);
   audit(u.id, null, "staff.invited", "user", id, { clinic_id: clinic.id });
-  redirect(`/clinic-admin?invited=${encodeURIComponent(input.email)}`);
+  const dev = env.resetWebhookUrl ? "" : `&dev=${encodeURIComponent(token)}`;
+  redirect(`/clinic-admin?invited=${encodeURIComponent(input.email)}${dev}`);
 }
 
 export async function setStaffStatus(formData: FormData) {
@@ -718,4 +721,32 @@ export async function updateClinic(formData: FormData) {
   audit(u.id, null, "clinic.settings_updated", "clinic", clinic.id, { timezone: input.timezone });
   revalidatePath("/clinic-admin");
   redirect("/clinic-admin?toast=" + encodeURIComponent("Clinic settings saved"));
+}
+
+/** System administrators create the account that runs a clinic; the invitee sets their own password. */
+export async function createClinicAdmin(formData: FormData) {
+  const u = await requireSystemAdmin();
+  const input = parse(clinicAdminCreateSchema, {
+    displayName: formData.get("displayName"),
+    email: formData.get("email"),
+    clinicId: formData.get("clinicId"),
+  });
+  if (!input) redirect("/system-admin?error=fields");
+  const clinic = db.prepare("SELECT id, name FROM clinics WHERE id = ?").get(input.clinicId) as { id: number; name: string } | undefined;
+  if (!clinic) redirect("/system-admin?error=noclinic");
+  if (db.prepare("SELECT 1 FROM users WHERE lower(email) = ?").get(input.email)) redirect("/system-admin?error=exists");
+
+  const res = db.prepare("INSERT INTO users (email, role, display_name) VALUES (?, 'clinic_admin', ?)").run(input.email, input.displayName);
+  const id = Number(res.lastInsertRowid);
+  db.prepare("INSERT INTO clinician_profiles (user_id, clinic, title, clinic_id, account_status) VALUES (?,?,?,?,'active')").run(
+    id,
+    clinic.name,
+    "Clinic administrator",
+    clinic.id
+  );
+  const token = sendResetLink(id, input.email);
+  audit(u.id, null, "admin.clinic_admin_created", "user", id, { clinic_id: clinic.id });
+  revalidatePath("/system-admin");
+  const dev = env.resetWebhookUrl ? "" : `&dev=${encodeURIComponent(token)}`;
+  redirect(`/system-admin?invited=${encodeURIComponent(input.email)}${dev}`);
 }

@@ -46,7 +46,7 @@ export default async function ForgotPassword({
       )}
       {devLink && (
         <p className="small" style={{ marginBottom: 18 }}>
-          Development only — no email is sent locally.{" "}
+          No email service is configured.{" "}
           <Link className="link" href={devLink} style={{ color: "var(--apricot)" }}>
             Open the reset link
           </Link>
