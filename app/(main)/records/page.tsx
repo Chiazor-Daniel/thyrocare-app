@@ -286,18 +286,16 @@ export default async function Records({
                   </>
                 ) : (
                   <p className="sheet-empty">
-                    No sensor readings yet. A paired device posts them here automatically; the Vitals tab updates
-                    without a reload.
+                    No readings yet. When your device sends a heart rate, it appears here on its own.
                   </p>
                 )}
               </section>
 
               <section className="sheet-sec">
-                <h2 className="sheet-title">How readings arrive</h2>
+                <h2 className="sheet-title">About these readings</h2>
                 <p className="sheet-note">
-                  A wearable gateway posts each reading to <code>/api/sensor/readings</code>. ThyroCare stores it,
-                  pushes a live update to this page, and exposes it as a FHIR R4 Observation (LOINC 8867-4, heart
-                  rate, UCUM <code>/min</code>). Readings are never edited; the table keeps the raw sequence.
+                  A paired device sends these automatically. New readings are added; old ones are never edited
+                  or deleted, so the list stays exactly as your device sent it.
                 </p>
                 {env.demoMode && (
                   <form action={demoSensorReading} style={{ marginTop: 12 }}>

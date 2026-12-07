@@ -84,7 +84,7 @@ docker compose up --build -d
 - App on `:3000`, data on the `thyrocare-data` volume.
 - Health: `curl -fsS http://localhost:3000/api/health` → `{ ok: true }`.
 - Metrics: `curl -H "Authorization: Bearer $METRICS_TOKEN" http://localhost:3000/api/metrics`.
-- Sensor demo: `node --env-file=.env.local scripts/sensor-sim.mjs` posts one heart rate every 5 s; open `/records?tab=vitals` and watch it update without a reload. Rotating the key means editing `.env.local` and restarting the app.
+- Sensor demo: `node --env-file=.env.local scripts/sensor-sim.mjs` posts one heart rate every 5 s to `POST /api/sensor/readings`; open `/records?tab=vitals` and watch it update without a reload. Each stored reading is also served as a FHIR R4 `Observation` (LOINC 8867-4, UCUM `/min`) and can never be edited or deleted through the app. Rotating the key means editing `.env.local` and restarting the app.
 - Monitoring profile: `docker compose --profile monitoring up -d` adds
   Prometheus `:9090` and Grafana `:3002` (anonymous viewer).
 
