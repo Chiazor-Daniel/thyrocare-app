@@ -101,6 +101,7 @@ Each row is checkable: open the file, run the test file, or run the command.
 | Degradation: SSE → polling, chart → table, DB → error boundary | `components/LiveUpdates.tsx`, `components/TrendChart.tsx`, `app/error.tsx` | manual |
 | Real-time updates scoped and private | `lib/events.ts`, `app/api/events` | `tests/unit/events.test.ts` |
 | Real-time health-sensor stream: ingest → store → SSE → live d3 chart → FHIR vital-signs | `app/api/sensor/readings/route.ts`, `lib/sensor.ts`, `components/SensorSpark.tsx`, `lib/fhir/mappers.ts#sensorObservationResource` | `tests/unit/sensor.test.ts` |
+| ^ demo source is `scripts/sensor-sim.mjs`; no physical sensor is bundled, and any gateway that POSTs to the endpoint works unchanged | | `docs/runbook.md` (Sensor demo) |
 
 ## Documentation
 

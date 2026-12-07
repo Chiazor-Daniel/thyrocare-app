@@ -53,7 +53,9 @@ no external database.
 - **Sensors** — a wearable gateway posts heart rate to
   `/api/sensor/readings`; the Vitals tab shows the latest value and a live d3
   sparkline, updated over SSE, and every reading is exported as a FHIR
-  `Observation` (LOINC 8867-4).
+  `Observation` (LOINC 8867-4). The bundled demo source is
+  `scripts/sensor-sim.mjs`; any gateway that can POST to the endpoint with the
+  ingest key works the same way. No physical device is bundled.
 - **Records** — dose log, lab results, trends (d3 chart plus table), care
   history filtered by event type and date range, FHIR bundle download, and a
   safety card.
