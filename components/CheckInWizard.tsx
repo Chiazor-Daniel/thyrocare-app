@@ -357,7 +357,7 @@ export default function CheckInWizard({ symptoms, medication }: { symptoms: Symp
           )}
 
           {error && (
-            <p className="toast" role="alert">
+            <p className="toast toast--error" role="alert">
               {error}
             </p>
           )}

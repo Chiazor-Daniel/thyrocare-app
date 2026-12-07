@@ -15,12 +15,12 @@ export default async function Mfa({ searchParams }: { searchParams: Promise<{ er
       <h1>Two-step check</h1>
       <p className="sub">Enter the six-digit code from your authenticator app.</p>
       {sp.error === "throttled" && (
-        <div className="toast" style={{ margin: "0 0 14px" }}>
+        <div className="toast toast--error" style={{ margin: "0 0 14px" }}>
           Too many codes. Wait a few minutes before trying again.
         </div>
       )}
       {sp.error === "code" && (
-        <div className="toast" style={{ margin: "0 0 14px" }}>
+        <div className="toast toast--error" style={{ margin: "0 0 14px" }}>
           That code did not match. Codes change every 30 seconds.
         </div>
       )}

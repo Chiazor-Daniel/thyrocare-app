@@ -91,7 +91,7 @@ export default async function Medications({ searchParams }: { searchParams: Prom
       </p>
       <div className="wrap">
         <Toast msg={sp.toast} />
-        {sp.error === "fields" && <div className="toast">Enter the medicine, a dose and at least one time.</div>}
+        {sp.error === "fields" && <div className="toast toast--error">Enter the medicine, a dose and at least one time.</div>}
 
         {med ? (
           <>

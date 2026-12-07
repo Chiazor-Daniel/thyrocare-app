@@ -25,7 +25,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
       <p className="page-sub">Your name, condition and time zone. Dose times and check-in dates follow the zone you choose.</p>
       <div className="wrap">
         <Toast msg={sp.toast} />
-        {sp.error === "fields" && <div className="toast">Enter your name and choose a condition and time zone.</div>}
+        {sp.error === "fields" && <div className="toast toast--error">Enter your name and choose a condition and time zone.</div>}
         <form action={updateProfile} className="card form-grid">
           <div className="field">
             <label htmlFor="displayName">Name</label>

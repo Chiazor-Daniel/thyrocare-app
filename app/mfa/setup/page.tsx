@@ -33,7 +33,7 @@ export default async function MfaSetup({ searchParams }: { searchParams: Promise
         {totpUri(secret, u.email)}
       </code>
       {sp.error === "code" && (
-        <div className="toast" style={{ margin: "0 0 14px" }}>
+        <div className="toast toast--error" style={{ margin: "0 0 14px" }}>
           That code did not match. Check the app clock and try the next code.
         </div>
       )}

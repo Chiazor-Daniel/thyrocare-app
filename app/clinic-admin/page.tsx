@@ -58,7 +58,7 @@ export default async function ClinicAdmin({ searchParams }: { searchParams: Prom
       </p>
       <div className="wrap">
         <Toast msg={sp.toast} />
-        {sp.error && ERROR_TEXT[sp.error] && <div className="toast">{ERROR_TEXT[sp.error]}</div>}
+        {sp.error && ERROR_TEXT[sp.error] && <div className="toast toast--error">{ERROR_TEXT[sp.error]}</div>}
         {sp.invited && <div className="toast">Invitation sent to {sp.invited}. They set a password from the emailed link.</div>}
 
         {!clinic ? (

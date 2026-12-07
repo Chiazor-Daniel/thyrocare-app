@@ -29,7 +29,7 @@ export default async function ResetPassword({ searchParams }: { searchParams: Pr
         <>
           <p className="sub">Your other sessions are signed out when the password changes.</p>
           {sp.error && ERRORS[sp.error] && (
-            <div className="toast" style={{ margin: "0 0 14px" }}>
+            <div className="toast toast--error" style={{ margin: "0 0 14px" }}>
               {ERRORS[sp.error]}
             </div>
           )}

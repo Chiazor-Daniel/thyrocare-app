@@ -18,8 +18,8 @@ export default async function Setup({ searchParams }: { searchParams: Promise<{ 
       <h1 className="page-title">Set up your record</h1>
       <p className="page-sub">Hi {u.display_name.split(" ")[0]}. Three quick choices before your first check-in.</p>
       <div className="wrap">
-        {sp.error === "consent" && <div className="toast">Consent is required to continue.</div>}
-        {sp.error === "fields" && <div className="toast">Choose a condition and time zone.</div>}
+        {sp.error === "consent" && <div className="toast toast--error">Consent is required to continue.</div>}
+        {sp.error === "fields" && <div className="toast toast--error">Choose a condition and time zone.</div>}
         <form action={completeSetup} className="card form-grid">
           <div className="field">
             <label>Your thyroid condition</label>

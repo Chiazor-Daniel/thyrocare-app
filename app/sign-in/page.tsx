@@ -42,7 +42,7 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<{
         </p>
       )}
       {sp.error && ERRORS[sp.error] && (
-        <div className="toast" style={{ margin: "0 0 14px" }}>
+        <div className="toast toast--error" style={{ margin: "0 0 14px" }}>
           {ERRORS[sp.error]}
         </div>
       )}
