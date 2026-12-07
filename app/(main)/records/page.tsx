@@ -115,6 +115,10 @@ export default async function Records({
     .slice(0, 100);
 
   const compiled = new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  const pendingReports = reports.filter((r) => r.extraction_status !== "confirmed");
+  // Urgent guidance sits open only when a recent check-in raised a red flag
+  // (entries arrive newest first).
+  const recentAlert = entries.slice(0, 10).some((e) => e.red_flag_level && e.red_flag_level !== "none");
 
   return (
     <main className="page">
@@ -135,6 +139,20 @@ export default async function Records({
             Download FHIR bundle →
           </a>
         </div>
+        {pendingReports.length > 0 && (
+          <section className="card attention-card" style={{ marginBottom: 14 }}>
+            <span className="card-title">Needs your attention</span>
+            {pendingReports.map((r) => (
+              <p className="small" key={r.id}>
+                <Link className="link" href={`/records/labs/${r.id}`}>
+                  Review lab values from {fmtDate(r.sample_date)} →
+                </Link>
+              </p>
+            ))}
+            <p className="tiny">ThyroCare read these from your upload; only you can confirm them.</p>
+          </section>
+        )}
+
         <article className="sheet">
           <header className="sheet-head">
             <div>
@@ -321,8 +339,7 @@ export default async function Records({
                         check each one against the original, then confirm. Until then your clinician sees them as unverified.
                       </p>
                     )}
-                    <LabTable rows={rows} />
-                    <div className="sheet-links">
+                    <div className="sheet-links" style={{ marginTop: 10 }}>
                       <Link className="link" href={`/records/labs/${r.id}`}>
                         {ok ? "View results" : "Review extracted values"} →
                       </Link>
@@ -332,6 +349,7 @@ export default async function Records({
                         </a>
                       )}
                     </div>
+                    <LabTable rows={rows} />
                   </section>
                 );
               })}
@@ -497,8 +515,8 @@ export default async function Records({
           )}
         </article>
 
-        <section className="card safety">
-          <span className="card-title">When to get help now</span>
+        <details className="card safety safety--quiet" open={recentAlert}>
+          <summary className="card-title">When to get help now</summary>
           <p className="small" style={{ marginTop: 6 }}>
             Chest pain, fainting or severe breathlessness: call your local emergency number now.
           </p>
@@ -508,7 +526,7 @@ export default async function Records({
           <p className="tiny" style={{ marginTop: 8 }}>
             ThyroCare records what you enter. It does not contact anyone for you.
           </p>
-        </section>
+        </details>
       </div>
     </main>
   );

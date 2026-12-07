@@ -113,6 +113,13 @@ export default async function Thyroid({ searchParams }: { searchParams: Promise<
 
           <StartCheckIn condition={condition} medication={med?.name ?? null} />
 
+          {pendingTsh && (
+            <Link className="attention" href="/records?tab=labs">
+              <span className="attention-label">Needs your attention</span>
+              <span className="attention-body">Review lab values from {fmtDate(pendingTsh.sample_date)}</span>
+            </Link>
+          )}
+
           <Link className="more" href="/prepare">
             Prepare for your visit
             <span className="arrow" aria-hidden="true">
