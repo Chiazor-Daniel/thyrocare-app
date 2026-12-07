@@ -58,6 +58,8 @@ describe("sensor ingest route", () => {
     const row = recentReadings(1)[0];
     expect(row.id).toBe(body.id);
     expect(row.metric).toBe(HEART_RATE);
+    // Server components can only hand plain objects to client components.
+    expect(Object.getPrototypeOf(row)).toBe(Object.prototype);
 
     const audit = db
       .prepare("SELECT action FROM audit_events WHERE resource_type = 'sensor_reading' AND resource_id = ?")

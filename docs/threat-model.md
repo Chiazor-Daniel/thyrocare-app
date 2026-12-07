@@ -92,7 +92,7 @@ can edit the SQLite file.
   production.
 - FHIR responses are `Cache-Control: no-store`.
 - Sensor ingest (`POST /api/sensor/readings`) requires a shared bearer key
-  compared in constant time, is rate-limited per source, validates the value
+  compared in constant time, is rate-limited (120/min), validates the value
   range, and writes an audit row before publishing an SSE event that carries
   no reading value (`app/api/sensor/readings/route.ts`, `lib/sensor.ts`).
 - Residual: the ingest key is shared by the whole gateway, so one leaked key
