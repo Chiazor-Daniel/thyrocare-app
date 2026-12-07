@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
-const TYPES = ["checkin", "dose", "lab", "access"] as const;
+const TYPES = ["checkin", "dose", "lab", "access", "sensor"] as const;
 
 /**
  * Opens the per-user SSE stream and refreshes the server-rendered page when
@@ -20,6 +20,8 @@ export default function LiveUpdates({ patientId }: { patientId?: number }) {
     let retry: ReturnType<typeof setTimeout> | undefined;
     let fallback: ReturnType<typeof setInterval> | undefined;
     let debounceTimer: ReturnType<typeof setTimeout> | undefined;
+    let probe: ReturnType<typeof setTimeout> | undefined;
+    let sawFrame = false;
     let attempt = 0;
     let stopped = false;
 
@@ -51,7 +53,7 @@ export default function LiveUpdates({ patientId }: { patientId?: number }) {
 
     const startFallback = () => {
       if (fallback) return;
-      fallback = setInterval(checkAccess, patientId === undefined ? 20_000 : 5_000);
+      fallback = setInterval(checkAccess, patientId === undefined ? 12_000 : 5_000);
       void checkAccess();
     };
 
@@ -61,7 +63,11 @@ export default function LiveUpdates({ patientId }: { patientId?: number }) {
       source.onopen = () => {
         attempt = 0;
         setState("live");
-        stopFallback();
+        // Headers can arrive while a buffering proxy holds every frame; poll if
+        // the stream's own `ready` event never lands.
+        probe = setTimeout(() => {
+          if (!sawFrame) startFallback();
+        }, 8_000);
       };
       source.onerror = () => {
         source?.close();
@@ -72,12 +78,14 @@ export default function LiveUpdates({ patientId }: { patientId?: number }) {
         const delay = Math.min(30_000, 3_000 * 2 ** attempt++);
         retry = setTimeout(connect, delay);
       };
-      for (const type of TYPES) {
-        source.addEventListener(type, (event) => {
-          void event;
-          refresh();
-        });
-      }
+      const onFrame = () => {
+        sawFrame = true;
+        if (probe) clearTimeout(probe);
+        stopFallback();
+        refresh();
+      };
+      source.addEventListener("ready", onFrame);
+      for (const type of TYPES) source.addEventListener(type, onFrame);
     };
 
     connect();
@@ -89,6 +97,7 @@ export default function LiveUpdates({ patientId }: { patientId?: number }) {
       stopped = true;
       source?.close();
       if (retry) clearTimeout(retry);
+      if (probe) clearTimeout(probe);
       clearTimeout(debounceTimer);
       stopFallback();
       document.removeEventListener("visibilitychange", onVisible);

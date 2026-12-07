@@ -1,17 +1,21 @@
 import Link from "next/link";
-import { uploadLab } from "@/app/actions";
+import { demoSensorReading, uploadLab } from "@/app/actions";
 import { requirePatient } from "@/lib/session";
 import { db } from "@/lib/db";
+import { env } from "@/lib/env";
 import { fmtDate, getMedication, labTrends, type Trend } from "@/lib/queries";
+import { HEART_RATE, recentReadings } from "@/lib/sensor";
 import { STATUS_LABEL } from "@/lib/rules";
 import { RED_FLAG_LABEL } from "@/lib/red-flags";
 import LabTable from "@/components/LabTable";
+import SensorSpark from "@/components/SensorSpark";
 import TrendChart from "@/components/TrendChart";
 import Toast from "@/components/Toast";
 import type { DoseEventRow, LabFileRow, LabReportRow, LabResultRow, ShareGrantRow, SymptomEntryRow, SymptomItemRow } from "@/lib/types";
 
 const TABS = [
   ["medication", "Medication"],
+  ["vitals", "Vitals"],
   ["labs", "Labs"],
   ["history", "Care history"],
 ] as const;
@@ -31,6 +35,10 @@ export default async function Records({
   const u = await requirePatient();
   const sp = await searchParams;
   const tab = TABS.some(([k]) => k === sp.tab) ? sp.tab! : "medication";
+
+  const readings = recentReadings(u.id, HEART_RATE, 60);
+  const latest = readings[0];
+  const spark = [...readings].reverse();
 
   const med = getMedication(u.id);
   const doses = db
@@ -203,6 +211,82 @@ export default async function Records({
                       Answer today&apos;s dose →
                     </Link>
                   </p>
+                )}
+              </section>
+            </>
+          )}
+
+          {tab === "vitals" && (
+            <>
+              <section className="sheet-sec">
+                <div className="sheet-headline">
+                  <h2 className="sheet-title" style={{ margin: 0 }}>
+                    Resting heart rate
+                  </h2>
+                  <span className="stamp stamp--ok">Sensor</span>
+                </div>
+                {latest ? (
+                  <>
+                    <h3 className="sheet-figure">
+                      {latest.value} <span className="tiny">bpm</span>
+                    </h3>
+                    <p className="sheet-note">
+                      Latest reading {new Date(latest.recorded_at).toLocaleString("en-GB", {
+                        day: "numeric",
+                        month: "short",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}
+                      {latest.source ? ` · ${latest.source}` : ""}
+                    </p>
+                    <SensorSpark readings={spark} />
+                    <table className="data" style={{ marginTop: 10 }}>
+                      <thead>
+                        <tr>
+                          <th>When</th>
+                          <th>Heart rate</th>
+                          <th>Source</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {readings.slice(0, 10).map((r) => (
+                          <tr key={r.id}>
+                            <td className="num" style={{ whiteSpace: "nowrap" }}>
+                              {new Date(r.recorded_at).toLocaleString("en-GB", {
+                                day: "numeric",
+                                month: "short",
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              })}
+                            </td>
+                            <td className="num">{r.value} bpm</td>
+                            <td>{r.source ?? "device"}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </>
+                ) : (
+                  <p className="sheet-empty">
+                    No sensor readings yet. A paired device posts them here automatically; the Vitals tab updates
+                    without a reload.
+                  </p>
+                )}
+              </section>
+
+              <section className="sheet-sec">
+                <h2 className="sheet-title">How readings arrive</h2>
+                <p className="sheet-note">
+                  A wearable gateway posts each reading to <code>/api/sensor/readings</code>. ThyroCare stores it,
+                  pushes a live update to this page, and exposes it as a FHIR R4 Observation (LOINC 8867-4, heart
+                  rate, UCUM <code>/min</code>). Readings are never edited; the table keeps the raw sequence.
+                </p>
+                {env.demoMode && (
+                  <form action={demoSensorReading} style={{ marginTop: 12 }}>
+                    <button className="btn btn--secondary btn--small" type="submit">
+                      Send a test reading
+                    </button>
+                  </form>
                 )}
               </section>
             </>

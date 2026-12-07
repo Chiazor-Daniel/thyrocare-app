@@ -21,6 +21,10 @@ components:
     metricsBearer:
       type: http
       scheme: bearer
+    sensorBearer:
+      type: http
+      scheme: bearer
+      description: Shared gateway key (`SENSOR_INGEST_KEY`).
   parameters:
     PatientId:
       name: patient
@@ -62,6 +66,16 @@ components:
               severity: { type: string, enum: [fatal, error, warning, information] }
               code: { type: string, examples: ["forbidden"] }
               diagnostics: { type: string }
+    SensorReading:
+      type: object
+      required: [id, patientId, metric, value, unit, recordedAt]
+      properties:
+        id: { type: integer }
+        patientId: { type: integer }
+        metric: { const: heart_rate }
+        value: { type: number }
+        unit: { const: bpm }
+        recordedAt: { type: string, format: date-time }
     FhirResource:
       type: object
       required: [resourceType]
@@ -191,6 +205,52 @@ paths:
           description: File unknown or no longer on disk
           content:
             text/plain: { schema: { $ref: "#/components/schemas/PlainError" } }
+  /api/sensor/readings:
+    post:
+      summary: Ingest one wearable reading
+      description: |
+        Gateway-only. Requires `Authorization: Bearer $SENSOR_INGEST_KEY`.
+        Stores the reading, emits an SSE `sensor` event to the patient and
+        their granted clinicians, and exposes it as a FHIR R4 Observation
+        (LOINC 8867-4, heart rate, UCUM `/min`). One shared key for the demo
+        gateway; per-device credentials are the production upgrade.
+      tags: [sensor]
+      security:
+        - sensorBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [patientId, value, unit, recordedAt]
+              properties:
+                patientId: { type: integer, minimum: 1 }
+                value: { type: number, minimum: 20, maximum: 250 }
+                unit: { const: bpm }
+                recordedAt: { type: string, format: date-time }
+                source: { type: string, maxLength: 80 }
+      responses:
+        "201":
+          description: Stored reading
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/SensorReading" } }
+        "400":
+          description: Malformed JSON or a value outside the accepted range
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/PlainError" } }
+        "401":
+          description: Missing or wrong bearer key
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/PlainError" } }
+        "404":
+          description: No such patient
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/PlainError" } }
+        "429":
+          description: Ingest rate limit exceeded
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/PlainError" } }
   /api/fhir/$metadata:
     get:
       summary: FHIR CapabilityStatement

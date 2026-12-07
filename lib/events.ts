@@ -2,7 +2,7 @@ import { db } from "./db";
 
 /** In-process live-update bus. Frames carry a type and timestamp — never PHI. */
 
-export type LiveEventType = "checkin" | "dose" | "lab" | "access";
+export type LiveEventType = "checkin" | "dose" | "lab" | "access" | "sensor";
 export type LiveEvent = { type: LiveEventType; at: string };
 type Listener = (event: LiveEvent) => void;
 

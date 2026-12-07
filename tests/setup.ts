@@ -10,5 +10,6 @@ process.env.DEMO_MODE = "1";
 process.env.MFA_ENFORCED = "0";
 process.env.SESSION_SECRET = "test-session-secret-at-least-32-characters-long";
 process.env.UPLOAD_KEY = Buffer.alloc(32, 7).toString("base64");
+process.env.SENSOR_INGEST_KEY = "test-sensor-ingest-key";
 
 process.on("exit", () => rmSync(dir, { recursive: true, force: true }));

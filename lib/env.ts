@@ -17,6 +17,7 @@ const schema = z.object({
   MFA_ENFORCED: flag.default("0"),
   COOKIE_SECURE: flag.optional(),
   METRICS_TOKEN: z.string().min(8).optional(),
+  SENSOR_INGEST_KEY: z.string().min(8).optional(),
   ALERT_WEBHOOK_URL: z.url().optional(),
   RESET_WEBHOOK_URL: z.url().optional(),
   APP_BASE_URL: z.url().default("http://localhost:3000"),
@@ -60,6 +61,7 @@ export const env = {
   // unless the operator sets COOKIE_SECURE=1.
   cookieSecure: raw.COOKIE_SECURE ? raw.COOKIE_SECURE === "1" : isProd && raw.APP_BASE_URL.startsWith("https://"),
   metricsToken: raw.METRICS_TOKEN,
+  sensorIngestKey: raw.SENSOR_INGEST_KEY,
   alertWebhookUrl: raw.ALERT_WEBHOOK_URL,
   resetWebhookUrl: raw.RESET_WEBHOOK_URL,
   appBaseUrl: raw.APP_BASE_URL,

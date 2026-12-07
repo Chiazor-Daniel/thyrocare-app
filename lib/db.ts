@@ -118,6 +118,12 @@ CREATE TABLE IF NOT EXISTS audit_events (
   action TEXT NOT NULL, resource_type TEXT, resource_id INTEGER,
   meta_json TEXT, created_at TEXT
 );
+CREATE TABLE IF NOT EXISTS sensor_readings (
+  id INTEGER PRIMARY KEY, patient_id INTEGER NOT NULL REFERENCES users(id),
+  metric TEXT NOT NULL, value REAL NOT NULL, unit TEXT NOT NULL,
+  recorded_at TEXT NOT NULL, source TEXT, created_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_sensor_patient ON sensor_readings(patient_id, metric, recorded_at);
 `);
 
 /** Idempotent column migration for databases created before a column existed. */

@@ -110,6 +110,15 @@ export const staffInviteSchema = z.object({
 export const staffStatusSchema = z.object({ userId: id, status: z.enum(["active", "suspended"]) });
 export const clinicSettingsSchema = z.object({ name: shortText(120).min(1, "Enter a clinic name"), timezone });
 
+/** Device ingest. One shared key today; see the route for the shortcut note. */
+export const sensorIngestSchema = z.object({
+  patientId: id,
+  value: z.coerce.number().finite().min(20, "Heart rate below 20 bpm is not plausible").max(250, "Heart rate above 250 bpm is not plausible"),
+  unit: z.literal("bpm"),
+  recordedAt: z.iso.datetime({ offset: true }),
+  source: shortText(80).optional(),
+});
+
 export function parse<T extends z.ZodType>(schema: T, value: unknown): z.infer<T> | null {
   const r = schema.safeParse(value);
   return r.success ? r.data : null;

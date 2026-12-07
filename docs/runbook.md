@@ -35,6 +35,7 @@ Optional:
 | `DEMO_MFA_SECRET` | unset | Base32 TOTP secret seeded onto the demo clinician |
 | `MFA_ENFORCED` | `0` | Steps up sign-in for users that have an MFA secret |
 | `COOKIE_SECURE` | auto | `1` only when served over HTTPS |
+| `SENSOR_INGEST_KEY` | unset | Bearer key for `POST /api/sensor/readings`; unset means the endpoint refuses every request |
 | `METRICS_TOKEN` | unset | Bearer token for `/api/metrics`; without it production returns 404 |
 | `ALERT_WEBHOOK_URL` | unset | JSON POST on failed/5xx actions |
 | `RESET_WEBHOOK_URL` | unset | Receives a JSON POST `{email, link, expires_at}` for password resets; unset means no mail is sent (dev shows the link instead) |
@@ -83,6 +84,7 @@ docker compose up --build -d
 - App on `:3000`, data on the `thyrocare-data` volume.
 - Health: `curl -fsS http://localhost:3000/api/health` → `{ ok: true }`.
 - Metrics: `curl -H "Authorization: Bearer $METRICS_TOKEN" http://localhost:3000/api/metrics`.
+- Sensor demo: `node --env-file=.env.local scripts/sensor-sim.mjs` posts one heart rate every 5 s; open `/records?tab=vitals` and watch it update without a reload. Rotating the key means editing `.env.local` and restarting the app.
 - Monitoring profile: `docker compose --profile monitoring up -d` adds
   Prometheus `:9090` and Grafana `:3002` (anonymous viewer).
 
@@ -177,4 +179,4 @@ sqlite3 /data/thyrocare.db "SELECT * FROM audit_events ORDER BY id DESC LIMIT 20
 | Demo cards missing | `DEMO_MODE=0` or the seed was removed |
 | Clinician sees no patients | Grant expired/revoked or lacks the `summary` scope |
 | Reset email never arrives | `RESET_WEBHOOK_URL` unset, or its receiver is down; the request still succeeds, and dev logs the link |
-| SSE not live behind a proxy | Proxy must not buffer; the route sends `X-Accel-Buffering: no` |
+| SSE not live behind a proxy | Proxy must not buffer; the route sends `X-Accel-Buffering: no`. If frames are still held (Cloudflare quick tunnels do this), `LiveUpdates` starts a 12 s polling fallback when the stream's `ready` frame does not arrive within 8 s |

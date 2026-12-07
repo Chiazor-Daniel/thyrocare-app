@@ -12,7 +12,7 @@ parameter, no SMART/OAuth and no HL7 validator certification.
 |---|---|---|
 | `GET /api/fhir/$metadata` | `CapabilityStatement` (public, cacheable 5 min) | none |
 | `GET /api/fhir/Patient/{id}` | One `Patient` | self or `summary` |
-| `GET /api/fhir/Observation?patient={id}` | Lab results as `Observation`s | self or `labs` |
+| `GET /api/fhir/Observation?patient={id}` | Lab results and wearable vital signs as `Observation`s | self or `labs` |
 | `GET /api/fhir/DiagnosticReport?patient={id}` | One report per sample, with `result` references | self or `labs` |
 | `GET /api/fhir/MedicationRequest?patient={id}` | Current medication order | self or `summary` |
 | `GET /api/fhir/MedicationAdministration?patient={id}` | Dose events | self or `summary` |
@@ -33,6 +33,7 @@ matching HTTP status (400 invalid, 401 not signed in, 403 forbidden).
 |---|---|---|
 | Display name, id | `Patient` | No address, contact or identifier beyond the app id |
 | TSH, FT4, T3 | `Observation` | LOINC `3016-3`, `3024-7`, `3051-0`; UCUM units `mIU/L`, `pmol/L`, `nmol/L` |
+| Wearable heart rate | `Observation` | LOINC `8867-4`, category `vital-signs`, UCUM `/min`, `device.display` from the ingest `source`; id `sensor-{n}` so it cannot collide with lab result ids |
 | Report version, lab, sample date | `DiagnosticReport` | `final` when the patient confirmed the report, `preliminary` otherwise; each result's `Observation` is `final` when that value was confirmed |
 | Medication name, dose | `MedicationRequest` | `intent: order`, authored by the patient-entered record; carries a note that it is unverified |
 | Dose log | `MedicationAdministration` | taken / delayed → `completed` (delayed carries `statusReason`), skipped / missed → `not-done` with a reason, anything else `unknown` |
@@ -40,6 +41,10 @@ matching HTTP status (400 invalid, 401 not signed in, 403 forbidden).
 Only `lab_results.is_current = 1` rows are exported. A correction creates a new
 version and a new current row; old versions stay in SQLite but are not part of
 the export surface.
+
+Heart-rate readings arrive through `POST /api/sensor/readings` (gateway bearer
+key), not through FHIR. The newest 100 readings per patient appear in the
+`Observation` search and in the collection `Bundle`; older rows stay in SQLite.
 
 ## What this is not
 

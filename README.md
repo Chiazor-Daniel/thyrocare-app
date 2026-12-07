@@ -50,6 +50,10 @@ no external database.
 - **Labs** — upload a photo or PDF (10 MB limit, magic-byte check), confirm the
   extracted values, correct them as a new version. Originals are encrypted at
   rest and never rewritten.
+- **Sensors** — a wearable gateway posts heart rate to
+  `/api/sensor/readings`; the Vitals tab shows the latest value and a live d3
+  sparkline, updated over SSE, and every reading is exported as a FHIR
+  `Observation` (LOINC 8867-4).
 - **Records** — dose log, lab results, trends (d3 chart plus table), care
   history filtered by event type and date range, FHIR bundle download, and a
   safety card.
@@ -60,8 +64,8 @@ no external database.
 - **Clinician view** — only patients with an active grant, review queue,
   symptom filters, new/worsening flags, adherence ring, private notes, and
   "mark reviewed".
-- **Real-time** — SSE pushes dose, check-in, lab and access events; the client
-  falls back to polling when the stream is unavailable.
+- **Real-time** — SSE pushes dose, check-in, lab, access and sensor events; the
+  client falls back to polling when the stream is unavailable.
 
 ## Scripts
 
@@ -84,7 +88,7 @@ npm run demo:totp  # current TOTP code for the demo clinician
 | Validation | zod at every action and API boundary (`lib/validation.ts`) |
 | Lab files | AES-256-GCM (`TCENC1`), streamed through an authorization check |
 | Sharing | Time-limited grants with `summary` / `labs` / `files` scopes |
-| API | Read-only FHIR R4 subset under `/api/fhir/*` |
+| API | Read-only FHIR R4 subset under `/api/fhir/*`; gateway ingest at `POST /api/sensor/readings` |
 | Real-time | `globalThis` event bus + SSE route, per-user scope |
 | Observability | pino JSON logs with redaction, Prometheus text metrics incl. §12 product gauges, `/status`, `/api/health` |
 | Resilience | Rate limits, retries with jitter, circuit breaker, non-blocking alert webhook |

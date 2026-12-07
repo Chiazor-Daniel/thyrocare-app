@@ -91,6 +91,13 @@ can edit the SQLite file.
   frame-ancestors `none`, referrer policy, permissions policy, HSTS in
   production.
 - FHIR responses are `Cache-Control: no-store`.
+- Sensor ingest (`POST /api/sensor/readings`) requires a shared bearer key
+  compared in constant time, is rate-limited per source, validates the value
+  range, and writes an audit row before publishing an SSE event that carries
+  no reading value (`app/api/sensor/readings/route.ts`, `lib/sensor.ts`).
+- Residual: the ingest key is shared by the whole gateway, so one leaked key
+  can write readings for any patient id. Rotate `SENSOR_INGEST_KEY` and restart
+  the app; per-device credentials and a device registry are the upgrade.
 - Residual: SQLite itself is unencrypted on disk. Anyone with filesystem
   access reads symptom text, medications and lab values. Mitigate with
   full-disk encryption or an encrypted volume for `DATA_DIR`.
@@ -140,3 +147,4 @@ the runbook for credential resets.
 | No audit log shipping | Medium — local tampering possible | Stream pino output to an append-only sink |
 | No automated backups | High — data loss on volume loss | Schedule the backup procedure in `docs/runbook.md` |
 | No MFA recovery codes | Low — lost device locks clinicians out | Admin reset via runbook; add recovery codes later |
+| Shared sensor ingest key | Medium — a leaked key writes plausible-looking vitals for any patient id | Rotate `SENSOR_INGEST_KEY`; per-device credentials and a device registry |

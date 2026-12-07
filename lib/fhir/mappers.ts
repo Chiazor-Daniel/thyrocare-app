@@ -1,4 +1,5 @@
 import type { AdministrationRow, ResultRow } from "@/lib/queries";
+import type { SensorReading } from "@/lib/sensor";
 import type { LabReportRow, MedicationRow, PatientProfileRow, UserRow } from "@/lib/types";
 
 /** LOINC codes for the thyroid panel. Unknown codes stay text-only rather than guessed. */
@@ -94,6 +95,40 @@ export function observationResource(r: ResultRow) {
             },
           ]
         : undefined,
+  };
+}
+
+/** Wearable vital sign. LOINC 8867-4 = Heart rate; UCUM /min. */
+export function sensorObservationResource(r: SensorReading) {
+  return {
+    resourceType: "Observation",
+    id: `sensor-${r.id}`,
+    status: "final",
+    category: [
+      {
+        coding: [
+          {
+            system: "http://terminology.hl7.org/CodeSystem/observation-category",
+            code: "vital-signs",
+            display: "Vital Signs",
+          },
+        ],
+      },
+    ],
+    code: {
+      coding: [{ system: "http://loinc.org", code: "8867-4", display: "Heart rate" }],
+      text: "Heart rate",
+    },
+    subject: { reference: `Patient/${r.patient_id}` },
+    effectiveDateTime: r.recorded_at,
+    issued: r.created_at ?? undefined,
+    valueQuantity: {
+      value: r.value,
+      unit: "beats/minute",
+      system: "http://unitsofmeasure.org",
+      code: "/min",
+    },
+    device: r.source ? { display: r.source } : undefined,
   };
 }
 

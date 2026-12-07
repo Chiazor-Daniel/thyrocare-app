@@ -11,7 +11,7 @@ Command: `npm run check` (typegen → `tsc --noEmit` → ESLint → `vitest run
 | Typegen | pass |
 | Typecheck | no errors |
 | Lint | no warnings |
-| Tests | **19 files, 111 tests, all passing** |
+| Tests | **20 files, 116 tests, all passing** |
 | Coverage thresholds (`lib/**`: 70% lines/functions/statements, 60% branches) | pass |
 | Production build | pass; `/settings` and all existing routes build |
 
@@ -19,10 +19,10 @@ Command: `npm run check` (typegen → `tsc --noEmit` → ESLint → `vitest run
 
 | Metric | Result |
 |---|---|
-| Statements | 90.28% (734/813) |
-| Branches | 74.74% (373/499) |
-| Functions | 89.88% (160/178) |
-| Lines | 93.62% (646/690) |
+| Statements | 90.4% (744/823) |
+| Branches | 74.55% (378/507) |
+| Functions | 90.16% (165/183) |
+| Lines | 93.7% (655/699) |
 
 Lowest-covered modules: `lib/env.ts` 53.8% statements (boot-time validation is
 partly environment-specific), `lib/alerts.ts` 81.8%, `lib/rules.ts` 78.6% –
@@ -30,9 +30,11 @@ the uncovered lines are guard paths and unreachable branches.
 
 ## Suites
 
-**Unit (17):** access, alerts, crypto, events, fhir, log, metrics, password,
-product-metrics, queries, red-flags, resilience, schedule, session, symptoms,
-totp, validation.
+**Unit (18):** access, alerts, crypto, events, fhir, log, metrics, password,
+product-metrics, queries, red-flags, resilience, schedule, sensor, session,
+symptoms, totp, validation. The sensor suite covers schema bounds, 401/404/400
+paths, the stored reading, the single `sensor` SSE event, the audit row, and the
+FHIR Observation mapping in a collection Bundle.
 
 **Integration (1):** `tests/integration/db.test.ts` — temp database, schema and
 seed, versioned lab corrections, audit writes, busy-retry behaviour.
@@ -67,6 +69,14 @@ working demo data was not modified:
    out, both redirect to `/sign-in`; a system admin opening `/clinic-admin` is
    redirected to `/system-admin`; both admin roles get 403 from
    `/api/fhir/Patient/1` and `/api/fhir/Bundle?patient=1`.
+10. Sensor ingest: `POST /api/sensor/readings` with the gateway key returned
+   201 for a 74 bpm reading; `/records?tab=vitals` showed "74 bpm", a one-point
+   d3 sparkline and the reading row. A second POST (81 bpm) updated the page
+   while it stayed open — instantly over SSE on localhost, and within one
+   polling tick through the Cloudflare quick tunnel, which buffers event-stream
+   frames. `GET /api/fhir/Bundle?patient=1` then contained six `sensor-*`
+   Observations with LOINC `8867-4`, `vital-signs`, `/min` and the device
+   display. Unauthenticated POST returned 401.
 
 ## Not covered
 

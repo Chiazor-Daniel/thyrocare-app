@@ -31,6 +31,7 @@ import { consume } from "@/lib/rate-limit";
 import { getMedication, localDateIn, patientTimezone } from "@/lib/queries";
 import { assessRedFlags, RED_FLAG_LABEL } from "@/lib/red-flags";
 import { doseInstantOn } from "@/lib/schedule";
+import { HEART_RATE, insertReading } from "@/lib/sensor";
 import {
   checkInSchema,
   clinicianNoteSchema,
@@ -126,6 +127,27 @@ export async function demoSignIn(formData: FormData) {
   const u = db.prepare("SELECT * FROM users WHERE id = ? AND is_demo = 1").get(input.user) as AuthUser | undefined;
   if (!u) redirect("/sign-in?error=invalid");
   await completeSignIn(u);
+}
+
+/** Demo-only: one plausible resting heart-rate reading, so the live chart can be shown. */
+export async function demoSensorReading() {
+  const u = await requirePatient();
+  if (!env.demoMode) redirect("/records?tab=vitals");
+  if (!consume(`sensor-demo:${u.id}`, 12, 60_000).ok) {
+    redirect("/records?tab=vitals&toast=" + encodeURIComponent("Slow down — try again in a minute"));
+  }
+  const reading = insertReading(u.id, {
+    metric: HEART_RATE,
+    value: 64 + Math.floor(Math.random() * 16),
+    unit: "bpm",
+    recordedAt: new Date().toISOString(),
+    source: "demo device",
+  });
+  audit(u.id, u.id, "sensor.demo", "sensor_reading", reading.id, { metric: HEART_RATE });
+  inc("tc_sensor_readings_total", "Sensor readings accepted by the ingest endpoint");
+  publish(u.id, "sensor");
+  revalidatePath("/records");
+  redirect("/records?tab=vitals&toast=" + encodeURIComponent("Test reading received"));
 }
 
 export async function register(formData: FormData) {

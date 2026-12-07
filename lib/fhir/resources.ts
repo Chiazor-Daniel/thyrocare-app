@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
 import { administrations, currentResults, type ResultRow } from "@/lib/queries";
+import { HEART_RATE, recentReadings } from "@/lib/sensor";
 import type { LabReportRow, MedicationRow, PatientProfileRow, UserRow } from "@/lib/types";
 import {
   bundleResource,
@@ -8,6 +9,7 @@ import {
   medicationRequestResource,
   observationResource,
   patientResource,
+  sensorObservationResource,
   type BundleEntry,
 } from "./mappers";
 
@@ -32,8 +34,12 @@ export function patientRecord(patientId: number): { user: UserRow; profile?: Pat
   return row ? { user: row, profile: profile(patientId) } : null;
 }
 
+/** Lab results plus wearable vital signs, newest sensors capped at 100. */
 export function observations(patientId: number): Resource[] {
-  return currentResults(patientId).map(observationResource);
+  return [
+    ...currentResults(patientId).map(observationResource),
+    ...recentReadings(patientId, HEART_RATE, 100).map(sensorObservationResource),
+  ];
 }
 
 export function reports(patientId: number): Resource[] {
