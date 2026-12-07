@@ -45,19 +45,19 @@ export default async function Thyroid({ searchParams }: { searchParams: Promise<
           <h1>Your thyroid</h1>
 
           <p className="caption">
-            <span className="when-rest">Tap to focus</span>
+            <span className="when-rest">Tap the illustration to focus</span>
             <span className="when-focus">Tap to return</span>
           </p>
 
           <div className="rows">
             <div className="today-label">Today</div>
-            <div className="row">
+            <Link className="row" href="/medications">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
                 <path d="M7.05 16.95a4 4 0 0 1 0-5.66l4.24-4.24a4 4 0 0 1 5.66 5.66l-4.24 4.24a4 4 0 0 1-5.66 0Z" />
                 <path d="M9.2 9.2l5.6 5.6" />
               </svg>
               <div className="t">
-                <div className="l">{med ? med.name : "Medication"}</div>
+                <div className="l">{med ? med.name : "Add your medication"}</div>
                 <div className="s">
                   <StatusPill status={status} />
                   {next && (
@@ -72,7 +72,7 @@ export default async function Thyroid({ searchParams }: { searchParams: Promise<
                 </div>
               </div>
               <div className="v">{time || "—"}</div>
-            </div>
+            </Link>
 
             {med && dose && (
               <form action={logDose} className="dose" aria-label="Record dose response">
@@ -104,12 +104,6 @@ export default async function Thyroid({ searchParams }: { searchParams: Promise<
               <div className="v">{tsh ? `${tsh.value_text} ${tsh.unit}` : pendingTsh ? `${pendingTsh.value_text} ${pendingTsh.unit}` : "—"}</div>
             </Link>
           </div>
-
-          <p className="tiny" style={{ marginTop: 10 }}>
-            <Link className="link" href="/medications" style={{ color: "var(--apricot)" }}>
-              {med ? "Medication and schedule" : "Add your medication"}
-            </Link>
-          </p>
 
           <StartCheckIn condition={condition} medication={med?.name ?? null} />
 

@@ -425,9 +425,14 @@ nav.seg .seg-link[aria-current="page"] {
 /* phones: the stage holds the whole bust, the controls sit below it on solid ground */
 @media (max-width: 899px) {
   .page:not(.page--screen) { padding-bottom: calc(88px + env(safe-area-inset-bottom)); }
-  .screen { padding-bottom: calc(66px + env(safe-area-inset-bottom)); }
+  /* the shell cannot exceed the visible viewport on the stage screen */
+  .shell:has(.page--screen) { height: 100dvh; }
+  /* the stage must shrink to the space above the tab bar, not to its content */
+  .shell-main:has(.page--screen) { min-height: 0; }
+  /* short phones scroll inside the stage so the last rows clear the tab bar */
+  .screen { height: auto; flex: 1; min-height: 0; padding-bottom: calc(8px + env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior: contain; }
   /* action first, illustration below; the gland stays whole and on the first screen */
-  .hero { height: clamp(220px, 34dvh, 440px); }
+  .hero { height: clamp(190px, 27dvh, 440px); }
 }
 
 @media (min-width: 600px) and (max-width: 899px) {
@@ -437,7 +442,7 @@ nav.seg .seg-link[aria-current="page"] {
   .screen .caption, .screen .rows, .screen .cta, .screen .attention, .screen .more { margin-left: 24px; margin-right: 24px; }
 }
 @media (min-width: 900px) {
-  .screen { max-width: none; display: flex; flex-direction: row; height: 100dvh; }
+  .screen { max-width: none; display: flex; flex-direction: row; height: 100dvh; flex: 0 0 auto; min-height: 0; padding-bottom: 0; overflow: visible; }
   .checkin-sheet {
     position: absolute; inset: 0 0 0 auto; width: clamp(380px, 36vw, 520px);
     padding: 28px 48px calc(16px + env(safe-area-inset-bottom));
