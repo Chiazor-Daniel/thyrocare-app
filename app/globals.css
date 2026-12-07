@@ -127,6 +127,10 @@ button { cursor: pointer; }
   font-size: 12px; font-weight: 600; white-space: nowrap;
   border: 1px solid transparent;
 }
+.pill svg { width: 12px; height: 12px; flex: none; }
+.dose--recorded { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
+.dose-state { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.dose-cancel { background: none; border: 0; color: var(--muted); font-size: 13px; padding: 6px 2px; min-height: 32px; cursor: pointer; }
 .pill--taken { color: var(--taken); border-color: rgba(159, 232, 200, 0.35); background: rgba(159, 232, 200, 0.08); }
 .pill--missed { color: var(--missed); border-color: rgba(255, 180, 180, 0.35); background: rgba(255, 180, 180, 0.08); }
 .pill--delayed { color: var(--delayed); border-color: rgba(255, 199, 155, 0.35); background: rgba(255, 199, 155, 0.08); }

@@ -10,6 +10,7 @@ import { ensureDoseToday, fmtDate, fmtTime, getDoseToday, getMedication, latestR
 import { displayStatus } from "@/lib/rules";
 import { nextDoseAt } from "@/lib/schedule";
 import StatusPill from "@/components/StatusPill";
+import DoseResponse from "@/components/DoseResponse";
 
 export default async function Thyroid({ searchParams }: { searchParams: Promise<{ toast?: string }> }) {
   const u = await requirePatient();
@@ -79,16 +80,12 @@ export default async function Thyroid({ searchParams }: { searchParams: Promise<
             </Link>
 
             {med && dose && (
-              <form action={logDose} className="dose" aria-label="Record dose response">
-                <input type="hidden" name="eventId" value={dose.id} />
-                <div className="seg">
-                  {["taken", "delayed", "skipped", "missed"].map((s) => (
-                    <button key={s} name="status" value={s} aria-pressed={dose.response_status === s} style={{ textTransform: "capitalize" }}>
-                      {s}
-                    </button>
-                  ))}
-                </div>
-              </form>
+              <DoseResponse
+                eventId={dose.id}
+                current={dose.response_status}
+                recordedAt={dose.responded_at ? new Date(dose.responded_at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : null}
+                action={logDose}
+              />
             )}
 
             <Link className="row row--labs" href="/records?tab=labs">

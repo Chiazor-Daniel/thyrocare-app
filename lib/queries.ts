@@ -94,7 +94,7 @@ export function getDoseToday(patientId: number) {
       `SELECT * FROM dose_events WHERE patient_id = ? AND scheduled_at >= ? AND scheduled_at < ? ORDER BY scheduled_at LIMIT 1`
     )
     .get(patientId, from.toISOString(), to.toISOString()) as
-    | { id: number; scheduled_at: string; response_status: string }
+    | { id: number; scheduled_at: string; response_status: string | null; responded_at: string | null }
     | undefined;
 }
 
