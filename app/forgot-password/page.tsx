@@ -38,7 +38,7 @@ export default async function ForgotPassword({
               <label htmlFor="email">Email</label>
               <input className="input" id="email" name="email" type="email" autoComplete="username" required />
             </div>
-            <button className="btn btn-primary" type="submit">
+            <button className="btn btn--primary" type="submit">
               Send reset link
             </button>
           </form>

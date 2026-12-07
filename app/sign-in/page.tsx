@@ -33,7 +33,7 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<{
       <h1>Sign in</h1>
       <p className="sub">Your thyroid history, check-ins and shared records.</p>
       {current && (
-        <p className="small" style={{ marginBottom: 14 }}>
+        <p className="small signin-current">
           Signed in as <b>{current.display_name}</b>.{" "}
           <Link className="link" href={await homeFor(current)} style={{ color: "var(--apricot)" }}>
             Continue
@@ -51,7 +51,7 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<{
           Password updated. Sign in with your new password.
         </div>
       )}
-      <form action={signIn} className="stack" style={{ marginBottom: 22 }}>
+      <form action={signIn} className="stack signin-form">
         <div className="field">
           <label htmlFor="email">Email</label>
           <input className="input" id="email" name="email" type="email" autoComplete="username" required />
@@ -60,11 +60,11 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<{
           <label htmlFor="password">Password</label>
           <input className="input" id="password" name="password" type="password" autoComplete="current-password" required />
         </div>
-        <button className="btn btn-primary" type="submit">
+        <button className="btn btn--primary" type="submit">
           Sign in
         </button>
       </form>
-      <p className="small" style={{ display: "flex", justifyContent: "space-between", gap: 12, marginBottom: 22 }}>
+      <p className="small signin-links">
         <Link className="link" href="/register" style={{ color: "var(--apricot)" }}>
           Create an account
         </Link>
@@ -77,7 +77,7 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<{
           <p className="field-label" style={{ marginBottom: 10 }}>
             Demo accounts — one click
           </p>
-          <div className="stack">
+          <div className="stack demo-list">
             {people.map((p) => (
               <form action={demoSignIn} key={p.id}>
                 <button className="id-card" name="user" value={p.id} type="submit">

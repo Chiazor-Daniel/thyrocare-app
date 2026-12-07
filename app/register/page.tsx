@@ -37,7 +37,7 @@ export default async function Register({ searchParams }: { searchParams: Promise
           <input className="input" id="password" name="password" type="password" autoComplete="new-password" minLength={10} required />
           <span className="form-help">At least 10 characters.</span>
         </div>
-        <button className="btn btn-primary" type="submit">
+        <button className="btn btn--primary" type="submit">
           Create account
         </button>
       </form>

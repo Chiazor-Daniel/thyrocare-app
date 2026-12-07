@@ -60,7 +60,7 @@ export default async function ResetPassword({ searchParams }: { searchParams: Pr
                 required
               />
             </div>
-            <button className="btn btn-primary" type="submit">
+            <button className="btn btn--primary" type="submit">
               Save password
             </button>
           </form>

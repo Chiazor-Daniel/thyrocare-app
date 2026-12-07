@@ -42,7 +42,7 @@ export default async function MfaSetup({ searchParams }: { searchParams: Promise
           <label htmlFor="code">Six-digit code</label>
           <input className="input" id="code" name="code" inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} required />
         </div>
-        <button className="btn btn-primary" type="submit">
+        <button className="btn btn--primary" type="submit">
           {row.mfa_enrolled_at ? "Verify" : "Turn on two-step"}
         </button>
       </form>

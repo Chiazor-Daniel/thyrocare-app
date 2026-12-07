@@ -29,7 +29,7 @@ export default async function Mfa({ searchParams }: { searchParams: Promise<{ er
           <label htmlFor="code">Authentication code</label>
           <input className="input" id="code" name="code" inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} required autoFocus />
         </div>
-        <button className="btn btn-primary" type="submit">
+        <button className="btn btn--primary" type="submit">
           Verify and continue
         </button>
       </form>
