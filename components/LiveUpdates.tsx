@@ -10,7 +10,7 @@ const TYPES = ["checkin", "dose", "lab", "access", "sensor"] as const;
  * something changes. If the stream cannot stay up, it falls back to polling so
  * the screen still converges. `patientId` adds the clinician access check.
  */
-export default function LiveUpdates({ patientId }: { patientId?: number }) {
+export default function LiveUpdates({ patientId, inline = false }: { patientId?: number; inline?: boolean }) {
   const router = useRouter();
   const [state, setState] = useState<"live" | "retrying">("retrying");
   const allowed = useRef<boolean | null>(null);
@@ -105,7 +105,7 @@ export default function LiveUpdates({ patientId }: { patientId?: number }) {
   }, [patientId, router]);
 
   return (
-    <span className={`live-pill live-pill--${state}`} role="status" aria-live="polite" title="Updates arrive automatically">
+    <span className={`live-pill live-pill--${state}${inline ? " live-pill--inline" : ""}`} role="status" aria-live="polite" title="Updates arrive automatically">
       <span className="live-dot" aria-hidden="true" />
       {state === "live" ? "Live" : "Reconnecting"}
     </span>

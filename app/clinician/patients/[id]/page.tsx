@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { amendMedication, markReviewed, saveClinicianNote, signOut } from "@/app/actions";
 import { requireClinician } from "@/lib/session";
 import { db, audit } from "@/lib/db";
-import { activeGrant, canReadPatient, grantScope } from "@/lib/access";
+import { activeGrant, canReadPatient, grantScope, scopeLabel } from "@/lib/access";
 import { patientOverview, latestResult, fmtDate, getMedication } from "@/lib/queries";
 import { adherenceSummary } from "@/lib/rules";
 import { RED_FLAG_LABEL } from "@/lib/red-flags";
@@ -123,7 +123,7 @@ export default async function PatientRecord({
       </header>
       <h1 className="page-title">{patient.display_name}</h1>
       <p className="page-sub">
-        Shared by the patient · until {fmtDate(grant.expires_at)} · {scopes.map((s) => (s === "summary" ? "Summary" : s === "labs" ? "Labs" : "Original files")).join(" · ")}
+        Shared by the patient · until {fmtDate(grant.expires_at)} · {scopes.map(scopeLabel).join(" · ")}
       </p>
       <div className="wrap wrap--record">
         <Toast msg={sp.toast} />
@@ -133,7 +133,7 @@ export default async function PatientRecord({
             <span className="card-title">Overview</span>
             <form action={markReviewed}>
               <input type="hidden" name="patientId" value={patientId} />
-              <button className="btn btn--small" type="submit">
+              <button className="btn btn--secondary btn--small" type="submit">
                 Mark reviewed
               </button>
             </form>

@@ -69,7 +69,7 @@ export default async function Journal() {
                       {its.map((i) => (
                         <li className="j-symptom" key={i.id}>
                           <div>
-                            <div className="j-name">{i.label}</div>
+                            <div className="j-name">{i.label ? i.label.charAt(0).toUpperCase() + i.label.slice(1) : ""}</div>
                             {(i.onset_text || i.duration_text) && (
                               <div className="j-detail">
                                 {[i.onset_text && `Onset ${i.onset_text}`, i.duration_text && `Lasting ${i.duration_text}`]

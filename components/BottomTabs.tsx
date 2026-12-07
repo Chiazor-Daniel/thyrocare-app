@@ -76,7 +76,7 @@ export default function BottomTabs({ name, role }: { name: string; role: string 
           <span className="avatar">{initials}</span>
           <div>
             <div className="n">{name}</div>
-            <div className="r">{role}</div>
+            <div className="r">{role.charAt(0).toUpperCase() + role.slice(1)}</div>
           </div>
         </div>
         <form action={signOut}>

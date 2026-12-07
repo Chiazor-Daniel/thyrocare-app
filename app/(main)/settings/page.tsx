@@ -13,13 +13,10 @@ export default async function Settings({ searchParams }: { searchParams: Promise
   return (
     <main className="page" style={{ maxWidth: 560, margin: "0 auto", width: "100%" }}>
       <header className="topbar">
-        <div>
-          <div className="brand">ThyroCare</div>
-          <div className="who">{u.email}</div>
-        </div>
-        <Link className="btn btn--ghost" href="/thyroid">
-          Back
+        <Link className="back" href="/thyroid">
+          ← Thyroid
         </Link>
+        <span className="tiny">Profile</span>
       </header>
       <h1 className="page-title">Profile</h1>
       <p className="page-sub">Your name, condition and time zone. Dose times and check-in dates follow the zone you choose.</p>
@@ -45,13 +42,6 @@ export default async function Settings({ searchParams }: { searchParams: Promise
             <label htmlFor="dateOfBirth">Date of birth</label>
             <input id="dateOfBirth" className="input" name="dateOfBirth" type="date" defaultValue={profile?.date_of_birth ?? ""} />
             <span className="form-help">Optional. Used only to make your record easier to identify.</span>
-          </div>
-          <div className="field">
-            <label htmlFor="language">Preferred language</label>
-            <select id="language" className="input" name="language" defaultValue={profile?.language ?? "en"}>
-              <option value="en">English</option>
-              <option value="de">Deutsch</option>
-            </select>
           </div>
           <div className="field">
             <label htmlFor="clinic">Treating clinic</label>

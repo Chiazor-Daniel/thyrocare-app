@@ -27,10 +27,6 @@ export default function ThyroidBust({ waiting = false, bloom = false }: { waitin
       stage.current?.closest(".screen")?.classList.toggle("focused", f);
       sessionStorage.setItem("thyroid.focus", f ? "1" : "0");
     };
-    const rateLabel = () => {
-      const el = document.getElementById("rate");
-      if (el) el.textContent = s.rate.toFixed(2).replace(/0$/, "") + "×";
-    };
     const apply = () => {
       i.playbackRate = s.rate;
       o.playbackRate = s.rate;
@@ -105,21 +101,12 @@ export default function ThyroidBust({ waiting = false, bloom = false }: { waitin
       }
       if (e.key === "Escape" && s.focused) toggle();
     };
-    const onGlobal = (e: KeyboardEvent) => {
-      if (e.key === "]") s.rate = Math.min(4, +(s.rate + 0.25).toFixed(2));
-      if (e.key === "[") s.rate = Math.max(1, +(s.rate - 0.25).toFixed(2));
-      rateLabel();
-      apply();
-    };
     const el = stage.current!;
     el.addEventListener("click", onClick);
     el.addEventListener("keydown", onKey);
-    addEventListener("keydown", onGlobal);
-    rateLabel();
     return () => {
       el.removeEventListener("click", onClick);
       el.removeEventListener("keydown", onKey);
-      removeEventListener("keydown", onGlobal);
     };
   }, []);
 

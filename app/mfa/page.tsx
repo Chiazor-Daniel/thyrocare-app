@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { verifyMfa } from "@/app/actions";
 import { pendingMfaUser } from "@/lib/session";
+import BrandMark from "@/components/BrandMark";
 
 export default async function Mfa({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const sp = await searchParams;
@@ -9,9 +10,7 @@ export default async function Mfa({ searchParams }: { searchParams: Promise<{ er
   if (!pending) redirect("/sign-in");
   return (
     <div className="signin">
-      <div className="signin-lockup">
-        <span className="brand">ThyroCare</span>
-      </div>
+      <BrandMark />
       <h1>Two-step check</h1>
       <p className="sub">Enter the six-digit code from your authenticator app.</p>
       {sp.error === "throttled" && (

@@ -4,6 +4,7 @@ import { confirmMfaSetup } from "@/app/actions";
 import { getUser } from "@/lib/session";
 import { totpUri } from "@/lib/totp";
 import { db } from "@/lib/db";
+import BrandMark from "@/components/BrandMark";
 
 export default async function MfaSetup({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const sp = await searchParams;
@@ -20,9 +21,7 @@ export default async function MfaSetup({ searchParams }: { searchParams: Promise
   }
   return (
     <div className="signin">
-      <div className="signin-lockup">
-        <span className="brand">ThyroCare</span>
-      </div>
+      <BrandMark />
       <h1>{row.mfa_enrolled_at ? "Authenticator is on" : "Add an authenticator"}</h1>
       <p className="sub">
         {row.mfa_enrolled_at

@@ -4,6 +4,7 @@ import { requireClinician } from "@/lib/session";
 import { db } from "@/lib/db";
 import { latestResult } from "@/lib/queries";
 import LiveUpdates from "@/components/LiveUpdates";
+import { scopeLabel, type Scope } from "@/lib/access";
 import type { ClinicianProfileRow } from "@/lib/types";
 
 type PatientGrantRow = {
@@ -32,7 +33,7 @@ export default async function ClinicianHome() {
 
   // A record needs the summary scope; labs-only grants would list a patient
   // whose page then refuses. Don't advertise what we can't open.
-  const scopesOf = (g: PatientGrantRow): string[] => {
+  const scopesOf = (g: PatientGrantRow): Scope[] => {
     try {
       return JSON.parse(g.scope_json).scope ?? [];
     } catch {
@@ -66,14 +67,16 @@ export default async function ClinicianHome() {
 
   return (
     <main className="page">
-      <LiveUpdates />
-      <header className="topbar">
+      <header className="topbar topbar--inline-live">
         <span className="brand">ThyroCare</span>
-        <form action={signOut}>
-          <button className="icon-btn" type="submit" aria-label="Sign out">
-            ↩
-          </button>
-        </form>
+        <div className="topbar-side">
+          <LiveUpdates inline />
+          <form action={signOut}>
+            <button className="icon-btn" type="submit" aria-label="Sign out">
+              ↩
+            </button>
+          </form>
+        </div>
       </header>
       <h1 className="page-title">Hello, {u.display_name.split(" ").slice(0, 2).join(" ")}</h1>
       <p className="page-sub">
@@ -109,8 +112,8 @@ export default async function ClinicianHome() {
                 <span className={`pill ${needsReview ? "pill--info" : "pill--taken"}`}>{needsReview ? "Needs review" : "Reviewed"}</span>
               </div>
               <div className="tiny" style={{ marginTop: 8 }}>
-                {scopes.map((s) => (s === "summary" ? "Summary" : s === "labs" ? "Labs" : "Original files")).join(" · ")} · until{" "}
-                {new Date(p.expires_at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}
+                {scopes.map(scopeLabel).join(" · ")} · until{" "}
+                {new Date(p.expires_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
                 {lastReviewed ? ` · reviewed ${new Date(lastReviewed).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}` : ""}
               </div>
             </Link>

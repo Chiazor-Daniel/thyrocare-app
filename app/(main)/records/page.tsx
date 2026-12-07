@@ -3,7 +3,7 @@ import { demoSensorReading, uploadLab } from "@/app/actions";
 import { requirePatient } from "@/lib/session";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
-import { fmtDate, getMedication, labTrends, type Trend } from "@/lib/queries";
+import { fmtDate, getMedication, labTrends, localDateIn, patientTimezone, type Trend } from "@/lib/queries";
 import { HEART_RATE, recentReadings } from "@/lib/sensor";
 import { STATUS_LABEL } from "@/lib/rules";
 import { RED_FLAG_LABEL } from "@/lib/red-flags";
@@ -44,6 +44,11 @@ export default async function Records({
   const doses = db
     .prepare("SELECT * FROM dose_events WHERE patient_id = ? ORDER BY scheduled_at DESC LIMIT 14")
     .all(u.id) as DoseEventRow[];
+  const tz = patientTimezone(u.id);
+  const todayKey = localDateIn(new Date(), tz);
+  const todayUnanswered = doses.some(
+    (d) => d.response_status === "unanswered" && localDateIn(new Date(d.scheduled_at), tz) === todayKey
+  );
   const historyDoses = db
     .prepare("SELECT * FROM dose_events WHERE patient_id = ? ORDER BY scheduled_at DESC LIMIT 200")
     .all(u.id) as DoseEventRow[];
@@ -90,7 +95,7 @@ export default async function Records({
     ...historyDoses.map((d) => ({
       at: d.scheduled_at,
       type: "dose",
-      text: `Dose: ${d.response_status === "unanswered" ? "No response recorded" : d.response_status}`,
+      text: `Dose: ${d.response_status === "unanswered" ? "No response recorded" : (STATUS_LABEL[d.response_status] ?? d.response_status)}`,
     })),
     ...reports.map((r) => ({ at: r.uploaded_at ?? r.sample_date, type: "lab", text: `Lab report uploaded: sample ${fmtDate(r.sample_date)}` })),
     ...grants.flatMap((g) => [
@@ -222,7 +227,7 @@ export default async function Records({
                     </tbody>
                   </table>
                 )}
-                {med && doses.some((d) => d.response_status === "unanswered") && (
+                {med && todayUnanswered && (
                   <p className="tiny" style={{ marginTop: 10 }}>
                     Missing answers stay &ldquo;No response&rdquo;.{" "}
                     <Link className="link link--inline" href="/thyroid">
@@ -428,7 +433,7 @@ export default async function Records({
                   <label htmlFor="lab-file" className="btn btn--secondary btn--block">
                     Choose photo or PDF
                   </label>
-                  <span className="form-help">Demo data only. The file is not changed.</span>
+                  <span className="form-help">PNG, JPEG or PDF. The original file is stored unchanged.</span>
                 </div>
                 <button className="btn btn--primary" type="submit" name="action" value="upload">
                   Upload &amp; extract

@@ -22,8 +22,8 @@ export default async function Setup({ searchParams }: { searchParams: Promise<{ 
         {sp.error === "fields" && <div className="toast toast--error">Choose a condition and time zone.</div>}
         <form action={completeSetup} className="card form-grid">
           <div className="field">
-            <label>Your thyroid condition</label>
-            <select className="input" name="condition" defaultValue={profile?.condition ?? ""} required>
+            <label htmlFor="condition">Your thyroid condition</label>
+            <select id="condition" className="input" name="condition" defaultValue={profile?.condition ?? ""} required>
               <option value="" disabled>
                 Select one
               </option>
@@ -38,16 +38,8 @@ export default async function Setup({ searchParams }: { searchParams: Promise<{ 
             <span className="form-help">Optional. Used only to make your record easier to identify.</span>
           </div>
           <div className="field">
-            <label htmlFor="language">Preferred language</label>
-            <select id="language" className="input" name="language" defaultValue={profile?.language ?? "en"}>
-              <option value="en">English</option>
-              <option value="de">Deutsch</option>
-            </select>
-            <span className="form-help">English for now; German is selectable and can be added later.</span>
-          </div>
-          <div className="field">
-            <label>Time zone</label>
-            <select className="input" name="timezone" defaultValue={profile?.timezone ?? "Africa/Lagos"}>
+            <label htmlFor="timezone">Time zone</label>
+            <select id="timezone" className="input" name="timezone" defaultValue={profile?.timezone ?? "Africa/Lagos"}>
               <option value="Africa/Lagos">Africa/Lagos (WAT)</option>
               <option value="Europe/London">Europe/London</option>
               <option value="America/New_York">America/New_York</option>

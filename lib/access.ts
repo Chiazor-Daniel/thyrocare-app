@@ -33,6 +33,12 @@ export function grantScope(g: Grant): Scope[] {
   }
 }
 
+const SCOPE_LABEL: Record<Scope, string> = { summary: "Summary", labs: "Labs", original_files: "Original files" };
+
+export function scopeLabel(s: Scope): string {
+  return SCOPE_LABEL[s];
+}
+
 /** Every clinician read passes this. Resource must be inside the granted scope. */
 export function canReadPatient(clinicianId: number, patientId: number, resource: Scope = "summary"): boolean {
   const g = activeGrant(clinicianId, patientId);

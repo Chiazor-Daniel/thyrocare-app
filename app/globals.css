@@ -69,6 +69,7 @@ button { cursor: pointer; }
 }
 .brand { font-weight: 600; font-size: 17px; letter-spacing: -0.01em; }
 .topbar .who { font-size: 12.5px; color: var(--muted); margin-top: 1px; }
+.topbar-side { display: flex; align-items: center; gap: 12px; }
 .icon-btn {
   width: 44px; height: 44px; border-radius: 50%;
   border: 1.5px solid var(--line-strong); background: none; color: var(--text);
@@ -409,7 +410,16 @@ nav.seg .seg-link[aria-current="page"] {
 .card.attention-card { border-color: rgba(255, 173, 113, 0.35); background: rgba(255, 173, 113, 0.06); }
 .card.safety summary { cursor: pointer; }
 .card.safety[open] summary { margin-bottom: 6px; }
-.card > summary.card-title { list-style-position: inside; }
+.card > summary.card-title {
+  cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+}
+.card > summary.card-title::-webkit-details-marker { display: none; }
+.card > summary.card-title::after {
+  content: ""; width: 7px; height: 7px; flex: none; margin-right: 2px;
+  border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg); opacity: 0.55; transition: transform 0.15s;
+}
+.card[open] > summary.card-title::after { transform: rotate(-135deg); }
 .cta {
   order: 4; margin: 10px 20px 0; height: 52px; border: 0; border-radius: 14px;
   background: linear-gradient(180deg, #ffc48f, var(--apricot) 58%); color: #3a1d0b;
@@ -999,6 +1009,7 @@ dialog.confirm p { font-size: 14px; line-height: 1.55; color: var(--muted); marg
   border: 1px solid var(--line); backdrop-filter: blur(6px);
   pointer-events: none;
 }
+.live-pill--inline { position: static; }
 .live-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
 .live-pill--live { color: var(--taken); border-color: color-mix(in srgb, var(--taken) 35%, transparent); }
 .live-pill--live .live-dot { background: var(--taken); box-shadow: 0 0 0 0 color-mix(in srgb, var(--taken) 45%, transparent); animation: live-pulse 2.8s ease-out infinite; }
@@ -1010,6 +1021,7 @@ dialog.confirm p { font-size: 14px; line-height: 1.55; color: var(--muted); marg
 /* Reserve the pill's corner on narrow screens so it never covers the account chip or info button. */
 @media (max-width: 899.98px) {
   .topbar, .screen header.thy-head { padding-right: calc(var(--gutter) + 96px); }
+  .topbar--inline-live { padding-right: var(--gutter); }
 }
 @media (prefers-reduced-motion: reduce) { .live-pill--live .live-dot { animation: none; } }
 @media print { .live-pill { display: none !important; } }
