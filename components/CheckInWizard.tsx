@@ -7,7 +7,6 @@ import { assessRedFlags, RED_FLAG_LABEL } from "@/lib/red-flags";
 
 type Symptom = { code: string; label: string; side: string };
 
-const ADVERB: Record<string, string> = { Mild: "mildly", Moderate: "moderately", Severe: "severely" };
 const ONSET = ["Today", "This week", "Over 2 weeks"];
 const DURATION = ["Less than a day", "A few days", "Over a week"];
 const TREND = ["Better", "About the same", "Worse"];
@@ -67,9 +66,9 @@ export default function CheckInWizard({ symptoms, medication }: { symptoms: Symp
     setAck(false);
     setDraft((d) => {
       const picked = { ...d.picked };
-      if (picked[code]) delete picked[code];
-      else picked[code] = "Moderate";
-      return { ...d, picked, none: false, ...(code === "other" ? { otherText: picked[code] ? d.otherText : "" } : {}) };
+      if (code in picked) delete picked[code];
+      else picked[code] = ""; // severity stays patient-unset until they tap one
+      return { ...d, picked, none: false, ...(code === "other" ? { otherText: code in picked ? d.otherText : "" } : {}) };
     });
   };
   const toggleNone = () => {
@@ -78,7 +77,7 @@ export default function CheckInWizard({ symptoms, medication }: { symptoms: Symp
   };
   const openOther = () => {
     setAck(false);
-    setDraft((d) => ({ ...d, picked: { ...d.picked, other: d.picked.other ?? "Moderate" }, none: false }));
+    setDraft((d) => ({ ...d, picked: { ...d.picked, other: d.picked.other ?? "" }, none: false }));
   };
 
   const labelFor = (code: string) =>
@@ -86,7 +85,8 @@ export default function CheckInWizard({ symptoms, medication }: { symptoms: Symp
   const selected = Object.keys(draft.picked);
   const items = selected.map((code) => ({ code, label: labelFor(code), severity: draft.picked[code] }));
   const otherIncomplete = Boolean(draft.picked.other) && !draft.otherText.trim();
-  const step1Ok = (selected.length > 0 && !otherIncomplete) || draft.none;
+  const severityMissing = selected.some((code) => !draft.picked[code]);
+  const step1Ok = (selected.length > 0 && !otherIncomplete && !severityMissing) || draft.none;
 
   const screening = assessRedFlags({
     codes: selected,
@@ -177,7 +177,7 @@ export default function CheckInWizard({ symptoms, medication }: { symptoms: Symp
                           aria-pressed={draft.picked[code] === sev}
                           onClick={() => set("picked", { ...draft.picked, [code]: sev })}
                         >
-                          {ADVERB[sev]}
+                          {sev}
                         </button>
                       ))}
                     </span>
@@ -185,19 +185,20 @@ export default function CheckInWizard({ symptoms, medication }: { symptoms: Symp
                 ))}
               </ul>
             )}
+            {severityMissing && <p className="ci-nothing">Choose a severity for each symptom before continuing.</p>}
           </section>
 
           <section className="ci-also">
             <span className="field-label">{selected.length ? "…and also" : "What’s changed lately?"}</span>
             <div className="ci-words">
               {symptoms
-                .filter((s) => !draft.picked[s.code])
+                .filter((s) => !(s.code in draft.picked))
                 .map((s) => (
                   <button key={s.code} type="button" className="ci-word" onClick={() => toggle(s.code)}>
                     {s.label}
                   </button>
                 ))}
-              {!draft.picked.other && (
+              {!("other" in draft.picked) && (
                 <button type="button" className="ci-word" onClick={openOther}>
                   Something else
                 </button>
