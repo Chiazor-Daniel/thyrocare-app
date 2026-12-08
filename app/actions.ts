@@ -114,7 +114,8 @@ export async function signIn(formData: FormData) {
     redirect("/sign-in?error=throttled");
   }
   const u = db.prepare("SELECT * FROM users WHERE lower(email) = ?").get(input.email) as AuthUser | undefined;
-  if (!u || !verifyPassword(input.password, u.password_hash)) {
+  // A demo-seeded account is not a credential outside demo mode, whatever hash it carries.
+  if (!u || (u.is_demo && !env.demoMode) || !verifyPassword(input.password, u.password_hash)) {
     audit(null, u?.id ?? null, "auth.signin_failed", "user", u?.id ?? null, { email: input.email });
     redirect("/sign-in?error=invalid");
   }

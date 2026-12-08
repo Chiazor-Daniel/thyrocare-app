@@ -153,6 +153,7 @@ allowAdminRoles();
 seedIfEmpty();
 ensureClinics();
 backfillDemoAuth();
+lockDisabledDemoAccounts();
 }
 
 /**
@@ -189,12 +190,16 @@ function ensureClinics() {
   db.prepare("INSERT OR IGNORE INTO clinics (id, name, timezone) VALUES (1, 'Lagos Endocrine Clinic', 'Africa/Lagos')").run();
   db.prepare("UPDATE clinician_profiles SET clinic_id = 1 WHERE clinic_id IS NULL").run();
   db.prepare("UPDATE clinician_profiles SET account_status = 'active' WHERE account_status IS NULL").run();
-  const addUser = db.prepare(`INSERT INTO users (email, role, display_name)
-    SELECT ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM users WHERE email = ?)`);
-  addUser.run("admin@demo.local", "clinic_admin", "Bisi Okonkwo", "admin@demo.local");
-  addUser.run("ops@demo.local", "system_admin", "Tunde Balogun", "ops@demo.local");
-  db.prepare(`INSERT OR IGNORE INTO clinician_profiles (user_id, clinic, title, clinic_id, account_status)
-    SELECT id, 'Lagos Endocrine Clinic', 'Clinic administrator', 1, 'active' FROM users WHERE email = 'admin@demo.local'`).run();
+  // Demo admins exist only in demo mode; with DEMO_MODE=0 a deployment must
+  // bootstrap its own administrators rather than inherit a known password.
+  if (env.demoMode) {
+    const addUser = db.prepare(`INSERT INTO users (email, role, display_name)
+      SELECT ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM users WHERE email = ?)`);
+    addUser.run("admin@demo.local", "clinic_admin", "Bisi Okonkwo", "admin@demo.local");
+    addUser.run("ops@demo.local", "system_admin", "Tunde Balogun", "ops@demo.local");
+    db.prepare(`INSERT OR IGNORE INTO clinician_profiles (user_id, clinic, title, clinic_id, account_status)
+      SELECT id, 'Lagos Endocrine Clinic', 'Clinic administrator', 1, 'active' FROM users WHERE email = 'admin@demo.local'`).run();
+  }
 }
 
 const iso = (d: Date) => d.toISOString();
@@ -304,13 +309,27 @@ export function copyLabFile(reportId: number, version: number, sourcePath: strin
   return dest;
 }
 
+/** DEMO_MODE=0 revokes credentials a demo boot created, including on already-seeded databases. */
+function lockDisabledDemoAccounts() {
+  if (env.demoMode) return;
+  db.prepare(
+    `UPDATE users SET password_hash = NULL, session_version = session_version + 1
+     WHERE email LIKE '%@demo.local' AND password_hash IS NOT NULL`
+  ).run();
+}
+
 function seedIfEmpty() {
   const seeded = db.prepare("SELECT count(*) c FROM users").get() as { c: number };
   if (seeded.c === 0) seed();
 }
 
-/** Demo accounts get the configured demo password once; existing hashes are never overwritten. */
+/**
+ * Demo accounts get the configured demo password once; existing hashes are never overwritten.
+ * With DEMO_MODE off no hash is written and `lockDisabledDemoAccounts` removes any that a
+ * previous demo boot left behind.
+ */
 function backfillDemoAuth() {
+  if (!env.demoMode) return;
   const rows = db
     .prepare("SELECT id, email, role, password_hash, mfa_secret FROM users WHERE email LIKE '%@demo.local'")
     .all() as { id: number; email: string; role: string; password_hash: string | null; mfa_secret: string | null }[];

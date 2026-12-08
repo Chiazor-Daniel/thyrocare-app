@@ -76,4 +76,7 @@ export function assertProductionEnv() {
   if (!raw.SESSION_SECRET) missing.push("SESSION_SECRET");
   if (!raw.UPLOAD_KEY) missing.push("UPLOAD_KEY");
   if (missing.length) throw new Error(`Production requires ${missing.join(", ")}`);
+  // Not fatal: the INCO reviewer build is a production server with demo mode on.
+  // DEMO_MODE=0 is what removes the demo administrator credentials (lib/db.ts).
+  if (env.demoMode) console.warn("[thyrocare] DEMO_MODE=1 in production: demo accounts sign in with the demo password");
 }
