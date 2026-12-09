@@ -10,7 +10,7 @@ type GrantRow = ShareGrantRow & { clinician: string };
 const scopeText = (g: GrantRow) => {
   try {
     const s = JSON.parse(g.scope_json).scope as string[];
-    return s.map((x) => (x === "summary" ? "summary" : x === "labs" ? "lab results" : "original lab files")).join(" · ");
+    return s.map((x) => (x === "summary" ? "summary" : x === "labs" ? "lab results" : x === "amend" ? "medication changes" : "original lab files")).join(" · ");
   } catch {
     return "summary";
   }

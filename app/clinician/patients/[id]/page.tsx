@@ -62,11 +62,12 @@ export default async function PatientRecord({
   const overview = patientOverview(patientId);
   const med = getMedication(patientId);
   const medTimes: string[] = med ? (JSON.parse(med.times_json) as string[]) : ["07:00"];
-  const tsh = latestResult(patientId, "TSH");
   const now = new Date();
   const adherence = adherenceSummary(patientId, new Date(now.getTime() - 90 * 864e5).toISOString(), now.toISOString());
   const canSeeLabs = canReadPatient(u.id, patientId, "labs");
   const canSeeFiles = canReadPatient(u.id, patientId, "original_files");
+  const canAmend = canReadPatient(u.id, patientId, "amend");
+  const tsh = canSeeLabs ? latestResult(patientId, "TSH") : undefined;
   const reports = canSeeLabs
     ? (db.prepare("SELECT * FROM lab_reports WHERE patient_id = ? ORDER BY sample_date DESC").all(patientId) as LabReportRow[])
     : [];
@@ -158,9 +159,15 @@ export default async function PatientRecord({
           <div className="row">
             <div className="t">
               <div className="l">Latest TSH</div>
-              <div className="s">{tsh ? `Sample ${fmtDate(tsh.sample_date)} · ref ${tsh.ref_text}` : "No confirmed result"}</div>
+              <div className="s">
+                {!canSeeLabs
+                  ? "Lab results were not included in this grant"
+                  : tsh
+                    ? `Sample ${fmtDate(tsh.sample_date)} · ref ${tsh.ref_text}`
+                    : "No confirmed result"}
+              </div>
             </div>
-            <span>{tsh ? `${tsh.value_text} ${tsh.unit}` : "—"}</span>
+            <span>{canSeeLabs && tsh ? `${tsh.value_text} ${tsh.unit}` : "—"}</span>
           </div>
           <div className="row">
             <div className="t">
@@ -179,10 +186,14 @@ export default async function PatientRecord({
 
         <section className="card">
           <span className="card-title">Medication schedule</span>
-          <p className="tiny">
-            Amending starts a new schedule version today. Doses the patient already answered stay as recorded, and the change is written to the
-            audit trail.
-          </p>
+          {!canAmend && <p className="small muted">Medication changes were not included in this grant, so this schedule is read-only.</p>}
+          {canAmend && (
+            <p className="tiny">
+              Amending starts a new schedule version today. Doses the patient already answered stay as recorded, and the change is written to the
+              audit trail.
+            </p>
+          )}
+          {canAmend && (
           <form action={amendMedication} className="form-grid" style={{ marginTop: 10 }}>
             <input type="hidden" name="patientId" value={patientId} />
             <div className="field">
@@ -227,6 +238,7 @@ export default async function PatientRecord({
               Save schedule
             </button>
           </form>
+          )}
         </section>
 
         <section className="card">

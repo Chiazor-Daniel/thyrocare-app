@@ -21,9 +21,15 @@ export default async function Share({ searchParams }: { searchParams: Promise<{ 
   const now = new Date().toISOString();
   const status = (g: GrantRow) => (g.revoked_at ? "revoked" : g.expires_at > now ? "active" : "expired");
   const scopeText = (g: GrantRow) => {
+    const names: Record<string, string> = {
+      summary: "Summary",
+      labs: "Lab results",
+      original_files: "Original lab files",
+      amend: "Medication changes",
+    };
     try {
       const s = JSON.parse(g.scope_json).scope as string[];
-      return s.map((x) => (x === "summary" ? "Summary" : x === "labs" ? "Lab results" : "Original lab files")).join(" · ");
+      return s.map((x) => names[x] ?? x).join(" · ");
     } catch {
       return "—";
     }
@@ -65,6 +71,10 @@ export default async function Share({ searchParams }: { searchParams: Promise<{ 
             <label className="check">
               <input type="checkbox" name="scope_original_files" />
               <span>Original lab files</span>
+            </label>
+            <label className="check">
+              <input type="checkbox" name="scope_amend" />
+              <span>Medication changes (they can update your dose schedule)</span>
             </label>
           </div>
           <div className="field">

@@ -90,6 +90,7 @@ export const grantSchema = z.object({
   days: z.coerce.number().int().min(1).max(90).default(7),
   labs: z.boolean().default(false),
   originalFiles: z.boolean().default(false),
+  amend: z.boolean().default(false),
 });
 export const revokeSchema = z.object({ grantId: id });
 export const reportSchema = z.object({ reportId: id });

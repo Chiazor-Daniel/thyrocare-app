@@ -92,8 +92,9 @@ export default async function ClinicianHome() {
           </section>
         )}
         {visible.map((p) => {
-          const tsh = latestResult(p.patient_id, "TSH");
           const scopes = scopesOf(p);
+          // Lab values are only visible when the grant includes them.
+          const tsh = scopes.includes("labs") ? latestResult(p.patient_id, "TSH") : undefined;
           const lastReviewed = reviewed.get(p.patient_id);
           const latestActivity = activity.get(p.patient_id);
           const needsReview = !lastReviewed || (latestActivity ? latestActivity > lastReviewed : false);

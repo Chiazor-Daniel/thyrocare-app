@@ -413,7 +413,7 @@ export async function saveMedication(formData: FormData) {
 export async function amendMedication(formData: FormData) {
   const u = await requireClinician();
   const patientId = Number(formData.get("patientId"));
-  if (!Number.isInteger(patientId) || !canReadPatient(u.id, patientId, "summary")) return;
+  if (!Number.isInteger(patientId) || !canReadPatient(u.id, patientId, "amend")) return;
   const input = readMedication(formData);
   if (!input) redirect(`/clinician/patients/${patientId}?toast=` + encodeURIComponent("Check the medication details"));
   applyMedication(patientId, u.id, input, "medication.clinician_amended");
@@ -595,12 +595,19 @@ export async function grantShare(formData: FormData) {
     days: formData.get("days"),
     labs: formData.get("scope_labs") === "on",
     originalFiles: formData.get("scope_original_files") === "on",
+    amend: formData.get("scope_amend") === "on",
   });
   if (!input) return;
   const clinicianId = input.clinician;
   const days = input.days;
-  // Summary is always included; labs and original files are opt-in.
-  const scope = ["summary", ...(input.labs ? ["labs"] : []), ...(input.originalFiles ? ["original_files"] : [])];
+  // Summary is always included; everything else, including the right to change
+  // the medication schedule, is opt-in.
+  const scope = [
+    "summary",
+    ...(input.labs ? ["labs"] : []),
+    ...(input.originalFiles ? ["original_files"] : []),
+    ...(input.amend ? ["amend"] : []),
+  ];
   const clinician = db.prepare("SELECT * FROM users WHERE id = ? AND role = 'clinician'").get(clinicianId) as UserRow | undefined;
   if (!clinician) return;
   const now = new Date();

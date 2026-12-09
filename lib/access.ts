@@ -1,6 +1,6 @@
 import { db } from "./db";
 
-export type Scope = "summary" | "labs" | "original_files";
+export type Scope = "summary" | "labs" | "original_files" | "amend";
 
 export type Grant = {
   id: number;
@@ -33,7 +33,12 @@ export function grantScope(g: Grant): Scope[] {
   }
 }
 
-const SCOPE_LABEL: Record<Scope, string> = { summary: "Summary", labs: "Labs", original_files: "Original files" };
+const SCOPE_LABEL: Record<Scope, string> = {
+  summary: "Summary",
+  labs: "Labs",
+  original_files: "Original files",
+  amend: "Medication changes",
+};
 
 export function scopeLabel(s: Scope): string {
   return SCOPE_LABEL[s];
