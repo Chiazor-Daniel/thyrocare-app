@@ -141,7 +141,7 @@ export default async function Records({
             Prepare for a visit →
           </Link>{" "}
           <a className="link" href={`/api/fhir/Bundle?patient=${u.id}`} download={`thyrocare-${u.id}.fhir.json`}>
-            Download FHIR bundle →
+            Export my data (FHIR) →
           </a>
         </div>
         {pendingReports.length > 0 && (

@@ -22,7 +22,7 @@ export default async function Journal() {
     <main className="page">
       <header className="topbar">
         <div className="brand">ThyroCare</div>
-        <Link className="link" href="/check-in">
+        <Link className="btn btn--secondary btn--small" href="/check-in">
           New check-in
         </Link>
       </header>

@@ -8,9 +8,11 @@ import { requirePatient } from "@/lib/session";
 import { db } from "@/lib/db";
 import { ensureDoseToday, fmtDate, fmtTime, getDoseToday, getMedication, latestResult, localDateIn, patientTimezone } from "@/lib/queries";
 import { displayStatus } from "@/lib/rules";
+import { daysUntil, nextAppointmentForPatient, unreadMessages } from "@/lib/care";
 import { nextDoseAt } from "@/lib/schedule";
 import StatusPill from "@/components/StatusPill";
 import DoseResponse from "@/components/DoseResponse";
+import { firstRunSteps } from "@/lib/firstRun";
 
 export default async function Thyroid({ searchParams }: { searchParams: Promise<{ toast?: string }> }) {
   const u = await requirePatient();
@@ -28,6 +30,17 @@ export default async function Thyroid({ searchParams }: { searchParams: Promise<
   const tz = patientTimezone(u.id);
   const next = med ? nextDoseAt(JSON.parse(med.times_json) as string[], tz) : null;
   const nextTomorrow = next ? localDateIn(next.at, tz) !== localDateIn(new Date(), tz) : false;
+  const unread = unreadMessages(u.id);
+  const firstRun = firstRunSteps(u.id);
+  // Who can actually open this record right now, and the visit the summary is for.
+  const team = db
+    .prepare(
+      `SELECT g.expires_at, u.display_name FROM share_grants g JOIN users u ON u.id = g.clinician_id
+       WHERE g.patient_id = ? AND g.revoked_at IS NULL ORDER BY g.id DESC LIMIT 1`
+    )
+    .get(u.id) as { expires_at: string; display_name: string } | undefined;
+  const teamDays = team ? daysUntil(team.expires_at) : null;
+  const nextVisit = nextAppointmentForPatient(u.id);
 
   return (
     <main className="page page--screen">
@@ -48,6 +61,12 @@ export default async function Thyroid({ searchParams }: { searchParams: Promise<
 
           <h1>Your thyroid</h1>
 
+          {firstRun.some((s) => !s.done) && (
+            <Link className="start-chip" href="/start">
+              Getting started · {firstRun.filter((s) => s.done).length} of {firstRun.length} <span aria-hidden="true">→</span>
+            </Link>
+          )}
+
           <p className="caption">
             <span className="when-rest">Tap the illustration to focus</span>
             <span className="when-focus">Tap to return</span>
@@ -65,7 +84,7 @@ export default async function Thyroid({ searchParams }: { searchParams: Promise<
                 <div className="t">
                   <div className="l">{med ? med.name : "Add your medication"}</div>
                   <div className="s">
-                    <StatusPill status={pillStatus} />
+                    {med ? <StatusPill status={pillStatus} /> : <span className="muted">Tap to set up your dose</span>}
                     {next && (
                       <NextDose
                         target={next.at.toISOString()}
@@ -110,6 +129,13 @@ export default async function Thyroid({ searchParams }: { searchParams: Promise<
 
           <StartCheckIn condition={condition} medication={med?.name ?? null} />
 
+          <div className="thy-links">
+            <Link href="/prepare/share">
+              Care team{unread > 0 ? ` · ${unread} new` : ""}
+            </Link>
+            <Link href="/prepare">Prepare visit</Link>
+          </div>
+
           {pendingTsh && (
             <Link className="attention" href="/records?tab=labs">
               <span className="attention-label">Needs your attention</span>
@@ -117,12 +143,43 @@ export default async function Thyroid({ searchParams }: { searchParams: Promise<
             </Link>
           )}
 
-          <Link className="more" href="/prepare">
-            Prepare for your visit
-            <span className="arrow" aria-hidden="true">
-              →
-            </span>
-          </Link>
+          {unread > 0 && (
+            <Link className="attention" href="/prepare/share">
+              <span className="attention-label">{unread === 1 ? "New message" : `${unread} new messages`}</span>
+              <span className="attention-body">From your clinician</span>
+            </Link>
+          )}
+
+          <section className="care-block" aria-label="Your care">
+            <div className="care-head">Your care</div>
+            <Link className="care-row" href="/prepare/share">
+              <span className="care-t">
+                <span className="care-k">Care team</span>
+                <span className="care-v">
+                  {team
+                    ? `${team.display_name} · ${(teamDays ?? 0) <= 0 ? "access ended" : `${teamDays} day${teamDays === 1 ? "" : "s"} left`}`
+                    : "No one has access"}
+                </span>
+              </span>
+              {unread > 0 && <span className="care-badge">{unread} new</span>}
+              <span className="care-arrow" aria-hidden="true">
+                →
+              </span>
+            </Link>
+            <Link className="care-row" href="/prepare">
+              <span className="care-t">
+                <span className="care-k">Prepare visit</span>
+                <span className="care-v">
+                  {nextVisit
+                    ? `${fmtDate(nextVisit.scheduled_for.slice(0, 10))} · ${nextVisit.clinician ?? "your clinician"}`
+                    : "One-page summary for the appointment"}
+                </span>
+              </span>
+              <span className="care-arrow" aria-hidden="true">
+                →
+              </span>
+            </Link>
+          </section>
           </div>
         </section>
       </div>

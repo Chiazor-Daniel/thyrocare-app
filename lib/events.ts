@@ -1,9 +1,14 @@
 import { db } from "./db";
 
-/** In-process live-update bus. Frames carry a type and timestamp — never PHI. */
+/**
+ * Durable live-update bus. A frame is written to `live_events` first, then
+ * delivered to any in-process listeners for low latency. The SSE route also
+ * polls the table with a cursor, so a second process or a restart still
+ * converges. Frames carry a type and timestamp, never PHI.
+ */
 
-export type LiveEventType = "checkin" | "dose" | "lab" | "access" | "sensor";
-export type LiveEvent = { type: LiveEventType; at: string };
+export type LiveEventType = "checkin" | "dose" | "lab" | "access" | "sensor" | "message" | "appointment";
+export type LiveEvent = { type: LiveEventType; at: string; id?: number };
 type Listener = (event: LiveEvent) => void;
 
 const key = "__tcEvents" as const;
@@ -20,19 +25,34 @@ export function subscribe(userId: number, fn: Listener): () => void {
   };
 }
 
-/** Patient self, plus any clinician holding an unexpired, unrevoked grant. */
+/** Patient self, plus any clinician holding an unexpired, unrevoked, verified grant. */
 export function audienceFor(patientId: number): number[] {
   const rows = db
-    .prepare("SELECT clinician_id FROM share_grants WHERE patient_id = ? AND revoked_at IS NULL AND expires_at > ?")
+    .prepare(
+      `SELECT g.clinician_id FROM share_grants g
+       JOIN clinician_profiles cp ON cp.user_id = g.clinician_id
+       WHERE g.patient_id = ? AND g.revoked_at IS NULL AND g.expires_at > ?
+         AND cp.verification_status = 'verified'`
+    )
     .all(patientId, new Date().toISOString()) as { clinician_id: number }[];
   return [patientId, ...rows.map((r) => r.clinician_id)];
 }
 
-/** `extra` carries listeners who lost access in this very change (revokes). */
-export function publish(patientId: number, type: LiveEventType, extra: number[] = []) {
-  const event: LiveEvent = { type, at: new Date().toISOString() };
-  for (const id of new Set([...audienceFor(patientId), ...extra])) {
-    for (const fn of listeners.get(id) ?? []) {
+export function publish(patientId: number, type: LiveEventType, extra: number[] = []): LiveEvent {
+  const at = new Date().toISOString();
+  let id: number | undefined;
+  try {
+    const r = db
+      .prepare("INSERT INTO live_events (patient_id, type, at, created_at) VALUES (?,?,?,?)")
+      .run(patientId, type, at, at);
+    id = Number(r.lastInsertRowid);
+    if (id % 200 === 0) db.prepare("DELETE FROM live_events WHERE created_at < ?").run(new Date(Date.now() - 3600_000).toISOString());
+  } catch {
+    // The bus is best-effort; a failed write must not fail the action.
+  }
+  const event: LiveEvent = { type, at, id };
+  for (const listenerId of new Set([...audienceFor(patientId), ...extra])) {
+    for (const fn of listeners.get(listenerId) ?? []) {
       try {
         fn(event);
       } catch {
@@ -40,6 +60,38 @@ export function publish(patientId: number, type: LiveEventType, extra: number[] 
       }
     }
   }
+  return event;
+}
+
+/**
+ * Events visible to a user after a cursor. Used by the SSE route so a second
+ * process (or a reconnect) sees the same frames as the in-process listeners.
+ */
+export function eventsSince(userId: number, afterId: number, limit = 50): { events: LiveEvent[]; lastId: number } {
+  const now = new Date().toISOString();
+  const rows = db
+    .prepare(
+      `SELECT e.id, e.type, e.at FROM live_events e
+       WHERE e.id > ? AND (
+         e.patient_id = ? OR EXISTS (
+           SELECT 1 FROM share_grants g
+           JOIN clinician_profiles cp ON cp.user_id = g.clinician_id
+           WHERE g.patient_id = e.patient_id AND g.clinician_id = ?
+             AND g.revoked_at IS NULL AND g.expires_at > ?
+             AND cp.verification_status = 'verified'
+         )
+       )
+       ORDER BY e.id LIMIT ?`
+    )
+    .all(afterId, userId, userId, now, limit) as { id: number; type: LiveEventType; at: string }[];
+  return {
+    events: rows.map((r) => ({ id: r.id, type: r.type, at: r.at })),
+    lastId: rows.length ? rows[rows.length - 1].id : afterId,
+  };
+}
+
+export function latestEventId(): number {
+  return (db.prepare("SELECT COALESCE(MAX(id), 0) AS id FROM live_events").get() as { id: number }).id;
 }
 
 /** Test seam. */

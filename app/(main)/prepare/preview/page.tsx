@@ -2,7 +2,8 @@ import Link from "next/link";
 import crypto from "node:crypto";
 import { requirePatient } from "@/lib/session";
 import { db } from "@/lib/db";
-import { fmtDate, fmtTime, getMedication } from "@/lib/queries";
+import { fmtDate, fmtTime, getMedication, patientTimezone } from "@/lib/queries";
+import { appointmentForPatient } from "@/lib/care";
 import { adherenceSummary, STATUS_LABEL } from "@/lib/rules";
 import LabTable from "@/components/LabTable";
 import PrintButton from "@/components/PrintButton";
@@ -11,13 +12,15 @@ import type { DoseEventRow, LabReportRow, LabResultRow, SymptomEntryRow, Symptom
 export default async function Preview({
   searchParams,
 }: {
-  searchParams: Promise<{ days?: string; types?: string | string[] }>;
+  searchParams: Promise<{ days?: string; types?: string | string[]; appt?: string }>;
 }) {
   const u = await requirePatient();
   const sp = await searchParams;
   const days = [30, 90, 365].includes(Number(sp.days)) ? Number(sp.days) : 90;
   const typesRaw = sp.types === undefined ? ["symptoms", "doses", "labs"] : Array.isArray(sp.types) ? sp.types : [sp.types];
   const types = typesRaw.filter((t) => ["symptoms", "doses", "labs"].includes(t));
+  const tz = patientTimezone(u.id);
+  const appointment = sp.appt ? appointmentForPatient(u.id, Number(sp.appt)) : undefined;
 
   const to = new Date();
   const from = new Date(to.getTime() - days * 864e5);
@@ -59,7 +62,14 @@ export default async function Preview({
         .all(...reports.map((r) => r.id)) as LabResultRow[])
     : [];
 
-  const generated = new Date().toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  const generated = new Date().toLocaleString("en-GB", {
+    timeZone: tz,
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
   // Deterministic over record identities and values only, so the same selection
   // of records always prints the same digest.
   const digest = crypto
@@ -67,6 +77,8 @@ export default async function Preview({
     .update(
       JSON.stringify({
         patient: u.id,
+        appointment: appointment?.id ?? null,
+        appointmentAt: appointment?.scheduled_for ?? null,
         days,
         types: [...types].sort(),
         entries: entries.map((e) => [e.id, e.captured_at]),
@@ -90,6 +102,22 @@ export default async function Preview({
         {u.display_name} · {profile?.condition === "hyper" ? "Hyperthyroid" : profile?.condition === "hypo" ? "Hypothyroid" : "Condition not recorded"}
         {med ? ` · ${med.name} ${med.dose_value} ${med.dose_unit}` : ""} · last {days} days · generated {generated}
       </p>
+      {appointment && (
+        <p className="page-sub">
+          For the visit on{" "}
+          <b>
+            {new Date(appointment.scheduled_for).toLocaleString("en-GB", {
+              timeZone: tz,
+              weekday: "long",
+              day: "numeric",
+              month: "long",
+              hour: "2-digit",
+              minute: "2-digit",
+            })}
+          </b>
+          {appointment.clinician ? ` with ${appointment.clinician}` : ""}.
+        </p>
+      )}
 
       <div className="wrap wrap--read">
         <div className="stack no-print">

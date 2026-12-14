@@ -16,7 +16,7 @@ export default async function Setup({ searchParams }: { searchParams: Promise<{ 
         <div className="brand">ThyroCare</div>
       </header>
       <h1 className="page-title">Set up your record</h1>
-      <p className="page-sub">Hi {u.display_name.split(" ")[0]}. Three quick choices before your first check-in.</p>
+      <p className="page-sub">Hi {u.display_name.split(" ")[0]}. Two choices and your consent, then you can start.</p>
       <div className="wrap">
         {sp.error === "consent" && <div className="toast toast--error">Consent is required to continue.</div>}
         {sp.error === "fields" && <div className="toast toast--error">Choose a condition and time zone.</div>}
@@ -33,11 +33,6 @@ export default async function Setup({ searchParams }: { searchParams: Promise<{ 
             <span className="form-help">This is entered by you, not confirmed by a clinician.</span>
           </div>
           <div className="field">
-            <label htmlFor="dateOfBirth">Date of birth</label>
-            <input id="dateOfBirth" className="input" name="dateOfBirth" type="date" defaultValue={profile?.date_of_birth ?? ""} />
-            <span className="form-help">Optional. Used only to make your record easier to identify.</span>
-          </div>
-          <div className="field">
             <label htmlFor="timezone">Time zone</label>
             <select id="timezone" className="input" name="timezone" defaultValue={profile?.timezone ?? "Africa/Lagos"}>
               <option value="Africa/Lagos">Africa/Lagos (WAT)</option>
@@ -45,6 +40,14 @@ export default async function Setup({ searchParams }: { searchParams: Promise<{ 
               <option value="America/New_York">America/New_York</option>
             </select>
             <span className="form-help">Dose times and check-in dates use this zone.</span>
+          </div>
+          <details className="fold-optional">
+            <summary className="link">More details (optional)</summary>
+            <div className="form-grid" style={{ marginTop: 10 }}>
+          <div className="field">
+            <label htmlFor="dateOfBirth">Date of birth</label>
+            <input id="dateOfBirth" className="input" name="dateOfBirth" type="date" defaultValue={profile?.date_of_birth ?? ""} />
+            <span className="form-help">Optional. Used only to make your record easier to identify.</span>
           </div>
           <div className="field">
             <label htmlFor="clinic">Treating clinic</label>
@@ -59,6 +62,8 @@ export default async function Setup({ searchParams }: { searchParams: Promise<{ 
             </select>
             <span className="form-help">Reminders appear in the app. Nothing is sent by push or email in this demo.</span>
           </div>
+            </div>
+          </details>
           <label className="check">
             <input type="checkbox" name="consent" value="on" />
             <span>

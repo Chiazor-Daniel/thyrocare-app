@@ -1,11 +1,22 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { amendMedication, markReviewed, saveClinicianNote, signOut } from "@/app/actions";
+import {
+  amendMedication,
+  completeAppointmentAction,
+  markClinicianMessagesRead,
+  markReviewed,
+  requestRenewal,
+  saveClinicianNote,
+  sendPatientMessage,
+  signOut,
+} from "@/app/actions";
 import { requireClinician } from "@/lib/session";
 import { db, audit } from "@/lib/db";
 import { activeGrant, canReadPatient, grantScope, scopeLabel } from "@/lib/access";
-import { patientOverview, latestResult, fmtDate, getMedication } from "@/lib/queries";
+import { patientOverview, latestResult, fmtDate, getMedication, localDateIn, patientTimezone } from "@/lib/queries";
 import { adherenceSummary } from "@/lib/rules";
+import { appointmentsForPatient, daysLeftLabel, daysUntil, messagesForClinician, recordGrantView, unreadForClinician, grantRemainingPct } from "@/lib/care";
+import { deliverPending } from "@/lib/notify";
 import { RED_FLAG_LABEL } from "@/lib/red-flags";
 import LabTable from "@/components/LabTable";
 import AdherenceRing from "@/components/AdherenceRing";
@@ -58,6 +69,10 @@ export default async function PatientRecord({
   if (!patient) notFound();
   const grant = activeGrant(u.id, patientId)!;
   audit(u.id, patientId, "clinician.record_viewed", "patient_record", patientId);
+  // A day-level receipt the patient can see: "your clinician opened this".
+  recordGrantView(grant, u.id, localDateIn(new Date(), patientTimezone(patientId)));
+  // Delivery is best-effort; a slow webhook must not hold up the record.
+  void deliverPending(patientId, 2);
   const scopes = grantScope(grant);
   const overview = patientOverview(patientId);
   const med = getMedication(patientId);
@@ -87,6 +102,10 @@ export default async function PatientRecord({
   const reviewed = db
     .prepare("SELECT created_at FROM audit_events WHERE actor_id = ? AND patient_id = ? AND action = 'clinician.reviewed' ORDER BY id DESC LIMIT 1")
     .get(u.id, patientId) as { created_at: string } | undefined;
+  const thread = messagesForClinician(patientId, u.id, 30);
+  const unreadReplies = unreadForClinician(patientId, u.id);
+  const visits = appointmentsForPatient(patientId, 12);
+  const daysLeft = daysUntil(grant.expires_at);
 
   const severity = ["Mild", "Moderate", "Severe"].includes(sp.sev ?? "") ? sp.sev! : "";
   const label = sp.sym ?? "";
@@ -111,24 +130,49 @@ export default async function PatientRecord({
 
   return (
     <main className="page">
-      <LiveUpdates patientId={patientId} />
-      <header className="topbar">
+      <header className="topbar topbar--inline-live">
         <Link className="back" href="/clinician">
           ← Patients
         </Link>
-        <form action={signOut}>
-          <button className="icon-btn" type="submit" aria-label="Sign out">
-            ↩
-          </button>
-        </form>
+        <div className="topbar-side">
+          <LiveUpdates patientId={patientId} inline />
+          <form action={signOut}>
+            <button className="btn btn--secondary btn--small" type="submit">
+              Sign out
+            </button>
+          </form>
+        </div>
       </header>
       <h1 className="page-title">{patient.display_name}</h1>
       <p className="page-sub">
         Shared by the patient · until {fmtDate(grant.expires_at)} · {scopes.map(scopeLabel).join(" · ")}
       </p>
+      <div className="meter meter--page" aria-hidden="true">
+        <i style={{ width: `${grantRemainingPct(grant.created_at, grant.expires_at)}%` }} />
+      </div>
       <div className="wrap wrap--record">
         <Toast msg={sp.toast} />
 
+        {daysLeft <= 7 && (
+          <section className="card attention-card">
+            <div className="spread">
+              <div>
+                <span className="card-title">Access ends soon</span>
+                <p className="small">
+                  {daysLeftLabel(grant.expires_at)}. Ask the patient to renew if this care relationship is continuing.
+                </p>
+              </div>
+              <form action={requestRenewal}>
+                <input type="hidden" name="grantId" value={grant.id} />
+                <button className="btn btn--secondary btn--small" type="submit">
+                  Request renewal
+                </button>
+              </form>
+            </div>
+          </section>
+        )}
+
+        <div className="stack rec-col">
         <section className="card">
           <div className="spread">
             <span className="card-title">Overview</span>
@@ -185,63 +229,6 @@ export default async function PatientRecord({
         </section>
 
         <section className="card">
-          <span className="card-title">Medication schedule</span>
-          {!canAmend && <p className="small muted">Medication changes were not included in this grant, so this schedule is read-only.</p>}
-          {canAmend && (
-            <p className="tiny">
-              Amending starts a new schedule version today. Doses the patient already answered stay as recorded, and the change is written to the
-              audit trail.
-            </p>
-          )}
-          {canAmend && (
-          <form action={amendMedication} className="form-grid" style={{ marginTop: 10 }}>
-            <input type="hidden" name="patientId" value={patientId} />
-            <div className="field">
-              <label htmlFor="med-name">Medicine</label>
-              <input id="med-name" className="input" name="name" defaultValue={med?.name ?? ""} maxLength={120} required />
-            </div>
-            <div className="field">
-              <label htmlFor="med-dose">Dose</label>
-              <div style={{ display: "flex", gap: 10 }}>
-                <input
-                  id="med-dose"
-                  className="input"
-                  name="doseValue"
-                  type="number"
-                  min="0.001"
-                  step="any"
-                  defaultValue={med?.dose_value ?? ""}
-                  required
-                  style={{ flex: 1 }}
-                />
-                <select className="input" name="doseUnit" defaultValue={med?.dose_unit ?? "mcg"} aria-label="Dose unit" style={{ width: 90 }}>
-                  {["mcg", "mg", "g", "ml", "IU"].map((unit) => (
-                    <option key={unit} value={unit}>
-                      {unit}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-            <div className="field">
-              <label htmlFor="med-time">Dose times</label>
-              <div style={{ display: "flex", gap: 10 }}>
-                <input id="med-time" className="input" name="times" type="time" defaultValue={medTimes[0] ?? "07:00"} required style={{ flex: 1 }} />
-                <input className="input" name="times" type="time" defaultValue={medTimes[1] ?? ""} aria-label="Second dose time (optional)" style={{ flex: 1 }} />
-              </div>
-            </div>
-            <div className="field">
-              <label htmlFor="med-instructions">Instructions</label>
-              <input id="med-instructions" className="input" name="instructions" defaultValue={med?.instructions ?? ""} maxLength={300} />
-            </div>
-            <button className="btn btn--primary btn--small" type="submit">
-              Save schedule
-            </button>
-          </form>
-          )}
-        </section>
-
-        <section className="card">
           <div className="spread">
             <span className="card-title">Check-ins</span>
             {filtering && (
@@ -251,7 +238,7 @@ export default async function PatientRecord({
             )}
           </div>
           <form method="get" className="form-grid" style={{ marginTop: 8 }}>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))", gap: 10 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
               <label className="field">
                 <span className="field-label">Symptom</span>
                 <select className="input" name="sym" defaultValue={label}>
@@ -336,6 +323,11 @@ export default async function PatientRecord({
             );
           })}
           {!canSeeFiles && canSeeLabs && <p className="tiny" style={{ marginTop: 10 }}>Original files were not included in this grant.</p>}
+          {canSeeFiles && files.length === 0 && (
+            <p className="tiny" style={{ marginTop: 10 }}>
+              No original lab files were uploaded for this record.
+            </p>
+          )}
           {canSeeFiles &&
             files.map((f) => (
               <div className="row" key={f.id}>
@@ -348,6 +340,137 @@ export default async function PatientRecord({
                 </a>
               </div>
             ))}
+        </section>
+
+        </div>
+        <div className="stack rec-col">
+        <section className="card">
+          <span className="card-title">Medication schedule</span>
+          {!canAmend && <p className="small muted">Medication changes were not included in this grant, so this schedule is read-only.</p>}
+          {canAmend && (
+            <p className="tiny">
+              Amending starts a new schedule version today. Doses the patient already answered stay as recorded, and the change is written to the
+              audit trail.
+            </p>
+          )}
+          {canAmend && (
+          <form action={amendMedication} className="form-grid" style={{ marginTop: 10 }}>
+            <input type="hidden" name="patientId" value={patientId} />
+            <div className="field">
+              <label htmlFor="med-name">Medicine</label>
+              <input id="med-name" className="input" name="name" defaultValue={med?.name ?? ""} maxLength={120} required />
+            </div>
+            <div className="field">
+              <label htmlFor="med-dose">Dose</label>
+              <div style={{ display: "flex", gap: 10 }}>
+                <input
+                  id="med-dose"
+                  className="input"
+                  name="doseValue"
+                  type="number"
+                  min="0.001"
+                  step="any"
+                  defaultValue={med?.dose_value ?? ""}
+                  required
+                  style={{ flex: 1 }}
+                />
+                <select className="input" name="doseUnit" defaultValue={med?.dose_unit ?? "mcg"} aria-label="Dose unit" style={{ width: 90 }}>
+                  {["mcg", "mg", "g", "ml", "IU"].map((unit) => (
+                    <option key={unit} value={unit}>
+                      {unit}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <div className="field">
+              <label htmlFor="med-time">Dose times</label>
+              <div style={{ display: "flex", gap: 10 }}>
+                <input id="med-time" className="input" name="times" type="time" defaultValue={medTimes[0] ?? "07:00"} required style={{ flex: 1 }} />
+                <input className="input" name="times" type="time" defaultValue={medTimes[1] ?? ""} aria-label="Second dose time (optional)" style={{ flex: 1 }} />
+              </div>
+            </div>
+            <div className="field">
+              <label htmlFor="med-instructions">Instructions</label>
+              <input id="med-instructions" className="input" name="instructions" defaultValue={med?.instructions ?? ""} maxLength={300} />
+            </div>
+            <button className="btn btn--primary btn--small" type="submit">
+              Save schedule
+            </button>
+          </form>
+          )}
+        </section>
+
+        <section className="card">
+          <div className="spread">
+            <span className="card-title">Messages with the patient</span>
+            {unreadReplies > 0 && (
+              <form action={markClinicianMessagesRead}>
+                <input type="hidden" name="patientId" value={patientId} />
+                <button className="btn btn--secondary btn--small" type="submit">
+                  Mark {unreadReplies} read
+                </button>
+              </form>
+            )}
+          </div>
+          <p className="tiny">The patient reads this on Shared access; replies arrive here. The notice never includes the message text.</p>
+          <form action={sendPatientMessage} className="stack" style={{ marginTop: 10 }}>
+            <input type="hidden" name="patientId" value={patientId} />
+            <textarea className="input" name="body" rows={3} maxLength={2000} required placeholder="A short note the patient can read…" />
+            <button className="btn btn--primary btn--small" type="submit">
+              Send message
+            </button>
+          </form>
+          {thread.map((m) => (
+            <div key={m.id} className="row" style={{ alignItems: "flex-start" }}>
+              <div className="t">
+                <div className="l">
+                  {m.sender_role === "patient" ? "Patient" : "You"}
+                  {m.sender_role === "patient" && !m.read_at && <span className="pill pill--info" style={{ marginLeft: 8 }}>New</span>}
+                </div>
+                <div className="s" style={{ whiteSpace: "pre-wrap" }}>
+                  {m.body}
+                </div>
+                <div className="tiny">
+                  {fmtDate(m.created_at)} · {m.read_at ? "read" : "not read yet"}
+                </div>
+              </div>
+            </div>
+          ))}
+        </section>
+
+        <section className="card">
+          <span className="card-title">Visits</span>
+          {visits.length === 0 && <div className="empty">The patient has not scheduled a visit.</div>}
+          {visits.map((a) => (
+            <div className="row" key={a.id} style={{ alignItems: "flex-start" }}>
+              <div className="t">
+                <div className="l">
+                  {new Date(a.scheduled_for).toLocaleString("en-GB", {
+                    timeZone: patientTimezone(patientId),
+                    day: "numeric",
+                    month: "short",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })}
+                </div>
+                <div className="s">
+                  {a.status === "completed" ? "Completed" : "Scheduled"}
+                  {a.patient_note ? ` · patient: ${a.patient_note}` : ""}
+                </div>
+                {a.post_visit_note && <div className="s">Note: {a.post_visit_note}</div>}
+              </div>
+              {a.status === "scheduled" && (a.clinician_id === u.id || a.clinician_id === null) && (
+                <form action={completeAppointmentAction} className="stack" style={{ alignItems: "flex-end", minWidth: 220 }}>
+                  <input type="hidden" name="appointmentId" value={a.id} />
+                  <textarea className="input" name="note" rows={2} maxLength={2000} required placeholder="Post-visit note for the patient" />
+                  <button className="btn btn--secondary btn--small" type="submit">
+                    Save visit note
+                  </button>
+                </form>
+              )}
+            </div>
+          ))}
         </section>
 
         <section className="card">
@@ -368,6 +491,7 @@ export default async function PatientRecord({
           ))}
         </section>
 
+        </div>
         <p className="tiny">
           Read-only view of patient-entered data. ThyroCare does not verify the values. Access ends at expiry or on revocation.
         </p>

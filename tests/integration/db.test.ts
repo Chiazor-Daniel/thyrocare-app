@@ -19,7 +19,7 @@ describe("database bootstrap", () => {
     ]);
     expect(db.prepare("SELECT count(*) AS c FROM clinics").get()).toEqual({ c: 1 });
     expect(db.prepare("SELECT count(*) AS c FROM medications").get()).toEqual({ c: 2 });
-    expect(db.prepare("SELECT count(*) AS c FROM lab_results").get()).toEqual({ c: 5 });
+    expect(db.prepare("SELECT count(*) AS c FROM lab_results").get()).toEqual({ c: 8 });
   });
 
   it("keeps the patient's timezone", () => {

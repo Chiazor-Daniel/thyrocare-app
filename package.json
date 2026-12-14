@@ -16,7 +16,8 @@
     "test:watch": "vitest",
     "test:ci": "vitest run --coverage",
     "check": "npm run typegen && npm run typecheck && npm run lint && npm run test:ci",
-    "demo:totp": "node scripts/totp.mjs"
+    "demo:totp": "node scripts/totp.mjs",
+    "demo:reset": "node scripts/demo-reset.mjs"
   },
   "dependencies": {
     "d3": "^7.9.2",

@@ -38,7 +38,15 @@ Optional:
 | `SENSOR_INGEST_KEY` | unset | Bearer key for `POST /api/sensor/readings`; unset means the endpoint refuses every request |
 | `METRICS_TOKEN` | unset | Bearer token for `/api/metrics`; without it production returns 404 |
 | `ALERT_WEBHOOK_URL` | unset | JSON POST on failed/5xx actions |
-| `RESET_WEBHOOK_URL` | unset | Receives a JSON POST `{email, link, expires_at}` for password resets; unset means no mail is sent (dev shows the link instead) |
+| `RESET_WEBHOOK_URL` | unset | Receives a JSON POST `{email, link, expires_at}` for password resets; when unset, Resend is used if configured, otherwise local dev shows the link |
+| `RESEND_API_KEY` + `NOTIFY_FROM` | unset | Resend email delivery for care notices and visit reminders |
+| `RESEND_API_URL` | `https://api.resend.com/emails` | Override only for a compatible gateway or tests |
+| `NOTIFY_WEBHOOK_URL` | unset | Generic JSON delivery when Resend is not configured |
+| `SCHEDULER_ENABLED` | `0` | Starts the in-process scheduler (`1` to enable) |
+| `SCHEDULER_INTERVAL_MS` | `900000` | Scheduler interval, floor 60 s |
+| `CRON_SECRET` | unset | Bearer token for `GET/POST /api/cron/tick`; unset disables the endpoint |
+| `CLINICIAN_VERIFY_URL` | unset | External registry adapter; receives `{name, licenseId}`, returns `{verified, reference?}` |
+| `CLINICIAN_VERIFY_TOKEN` | unset | Bearer token for the registry adapter |
 | `LOG_LEVEL` | `info` | pino level |
 
 `.env.example` lists the same names. Copy to `.env.local` for local runs.
@@ -60,6 +68,35 @@ Checks:
 npm run check          # typegen, tsc, eslint, vitest + coverage
 npm run build
 ```
+
+## Scheduler, mail and verification
+
+The care loop is idempotent, so it can be driven from more than one place:
+
+```sh
+# In-process interval (single host):
+SCHEDULER_ENABLED=1 SCHEDULER_INTERVAL_MS=900000 node .next/standalone/server.js
+
+# External cron (works when timers are not reliable), every 15 minutes:
+curl -fsS -X POST -H "Authorization: Bearer $CRON_SECRET" https://app.example/api/cron/tick
+```
+
+A tick raises the 3-day/1-day expiry notices and the 24-hour visit reminders,
+then flushes pending notifications. Every notice has a dedupe key, so running it
+twice adds nothing.
+
+For email, either configure Resend (`RESEND_API_KEY`, `NOTIFY_FROM`) or point
+`NOTIFY_WEBHOOK_URL` at a mail bridge. With neither configured, notices are
+stored in-app and marked `skipped`; the UI says "in-app only".
+
+Clinician verification uses the clinic administrator's registration-number
+attestation by default. To use a registry, set `CLINICIAN_VERIFY_URL` (and
+`CLINICIAN_VERIFY_TOKEN` if needed). The adapter POSTs `{name, licenseId}` and
+accepts only `{verified: true}`; a refusal blocks the grant.
+
+Rate limits and live events are stored in SQLite, so they survive a restart and
+two processes on the same database see the same state. Hosts that do not share
+the database need Redis for cross-host limits/events.
 
 ## Production, bare metal
 

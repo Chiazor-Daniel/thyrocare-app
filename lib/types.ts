@@ -31,6 +31,9 @@ export type ClinicianProfileRow = {
   title: string | null;
   clinic_id: number | null;
   account_status: string | null;
+  verification_status: string | null;
+  license_id: string | null;
+  verified_at: string | null;
 };
 
 export type MedicationRow = {
@@ -127,6 +130,9 @@ export type ShareGrantRow = {
   created_at: string;
   expires_at: string;
   revoked_at: string | null;
+  end_reason?: string | null;
+  renewed_at?: string | null;
+  role?: string | null;
 };
 
 export type ClinicianNoteRow = {
@@ -137,4 +143,67 @@ export type ClinicianNoteRow = {
   note: string | null;
   review_state: string | null;
   created_at: string | null;
+};
+
+export type ShareInviteRow = {
+  id: number;
+  code_hash: string;
+  created_by: number;
+  created_by_role: "patient" | "clinician";
+  patient_id: number | null;
+  clinician_id: number | null;
+  scope_json: string;
+  days: number;
+  created_at: string;
+  expires_at: string;
+  consumed_at: string | null;
+  consumed_by: number | null;
+};
+
+export type NotificationRow = {
+  id: number;
+  user_id: number;
+  kind: string;
+  title: string;
+  body: string;
+  link: string | null;
+  dedupe_key: string | null;
+  created_at: string;
+  read_at: string | null;
+  delivered_at: string | null;
+  delivery_status: string;
+  delivery_error: string | null;
+};
+
+export type PatientMessageRow = {
+  id: number;
+  patient_id: number;
+  clinician_id: number;
+  grant_id: number | null;
+  body: string;
+  created_at: string;
+  read_at: string | null;
+  sender_role: string;
+};
+
+export type GrantViewRow = {
+  id: number;
+  grant_id: number;
+  clinician_id: number;
+  patient_id: number;
+  viewed_day: string;
+  viewed_at: string;
+  views: number;
+};
+
+export type AppointmentRow = {
+  id: number;
+  patient_id: number;
+  clinician_id: number | null;
+  scheduled_for: string;
+  status: "scheduled" | "completed" | "cancelled";
+  patient_note: string | null;
+  post_visit_note: string | null;
+  created_at: string;
+  updated_at: string | null;
 };

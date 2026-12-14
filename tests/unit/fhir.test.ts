@@ -76,8 +76,8 @@ describe("FHIR authorization and audit", () => {
     expect(granted.status).toBe(200);
     const bundle = await json(granted);
     expect(bundle.type).toBe("searchset");
-    // The seeded grant covers patient 2, who has no lab results yet: access is allowed, the set is empty.
-    expect(bundle.total).toBe(0);
+    // The seeded grant covers patient 2's demo panel: access is allowed and the set is theirs.
+    expect(bundle.total).toBe(3);
 
     expect(fhirGet(get("/api/fhir/Observation?patient=1", 3), "Observation").status).toBe(403);
     expect(fhirGet(get("/api/fhir/MedicationRequest?patient=2", 3), "MedicationRequest").status).toBe(200);

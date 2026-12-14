@@ -9,7 +9,7 @@ export default function AdherenceRing({ rate }: { rate: number | null }) {
 
   return (
     <span
-      className="ring"
+      className="adh-ring"
       role="img"
       aria-label={rate === null ? "No dose answers yet" : `${pct}% of answered doses taken`}
     >

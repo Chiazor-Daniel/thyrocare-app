@@ -31,6 +31,14 @@ export default function DoseResponse({ eventId, current, recordedAt, action }: P
       setEditing(false);
       return;
     }
+    // The first answer has nothing to overwrite, so it records straight away.
+    if (!answered) {
+      const fd = new FormData();
+      fd.set("eventId", String(eventId));
+      fd.set("status", s);
+      void submit(fd);
+      return;
+    }
     setPending(s);
     dialogRef.current?.showModal();
   };

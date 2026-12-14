@@ -46,7 +46,7 @@ describe("sensor ingest route", () => {
   });
 
   it("stores the reading, audits it and announces it without PHI", async () => {
-    const events: { type: string; at: string }[] = [];
+    const events: { type: string; at: string; id?: number }[] = [];
     const unsubscribe = subscribe(1, (e) => events.push(e));
     const res = await post(reading({ value: 77 }), KEY);
     unsubscribe();
@@ -68,7 +68,7 @@ describe("sensor ingest route", () => {
 
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({ type: "sensor" });
-    expect(Object.keys(events[0])).toEqual(["type", "at"]);
+    expect(events[0].id).toEqual(expect.any(Number));
   });
 
   it("rejects an unknown patient and a malformed body", async () => {

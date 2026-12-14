@@ -93,6 +93,32 @@ export const grantSchema = z.object({
   amend: z.boolean().default(false),
 });
 export const revokeSchema = z.object({ grantId: id });
+export const inviteSchema = z.object({
+  days: z.coerce.number().int().min(1).max(90).default(7),
+  labs: z.boolean().default(false),
+  originalFiles: z.boolean().default(false),
+  amend: z.boolean().default(false),
+});
+export const inviteClaimSchema = z.object({ code: z.string().trim().min(4).max(40) });
+export const inviteIdSchema = z.object({ inviteId: id });
+export const renewSchema = z.object({ grantId: id, days: z.coerce.number().int().min(1).max(90).default(7) });
+export const messageSchema = z.object({ patientId: id, body: shortText(2000).min(1, "Write a message") });
+export const patientReplySchema = z.object({ clinicianId: id, body: shortText(2000).min(1, "Write a reply") });
+export const clinicianReadSchema = z.object({ patientId: id });
+export const grantRoleSchema = z.object({
+  grantId: id,
+  role: z.enum(["primary", "specialist", "other", "clinician"]),
+});
+export const appointmentSchema = z.object({
+  clinician: z
+    .union([z.literal(""), z.coerce.number().int().positive()])
+    .transform((v) => (v === "" ? null : v)),
+  date: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, "Pick a date"),
+  time: z.string().trim().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Pick a time"),
+  note: shortText(500).default(""),
+});
+export const appointmentCompleteSchema = z.object({ appointmentId: id, note: shortText(2000).min(1, "Add a note") });
+export const verifyClinicianSchema = z.object({ userId: id, licenseId: shortText(40).min(2, "Enter the registration number") });
 export const reportSchema = z.object({ reportId: id });
 export const labCorrectionSchema = z.object({
   reportId: id,

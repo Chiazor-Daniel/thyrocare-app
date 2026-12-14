@@ -123,6 +123,9 @@ restart. A determined client can still consume CPU with large uploads.
   `requireSystemAdmin` guard every page and action.
 - Grant scope is checked on every page, every file download and every FHIR
   read; a revoked or expired grant closes access immediately.
+- A grant only counts for a clinician whose `verification_status` is `verified`;
+  verification is a clinic attestation or a configured registry adapter, and the
+  source is stored on the profile.
 - Demo sign-in is gated by `DEMO_MODE=1` **and** `users.is_demo=1`
   (`app/actions.ts#demoSignIn`).
 
@@ -141,10 +144,18 @@ the runbook for credential resets.
 | Risk | Impact | Mitigation / next step |
 |---|---|---|
 | SQLite and `DATA_DIR` unencrypted | Medium — full record readable with disk access | Disk/volume encryption; restrict permissions to the service account |
-| Single-instance SSE and metrics (`globalThis`) | Low — no live updates across replicas | Sticky sessions or an external bus (Redis) before scaling out |
+| Per-process metrics and listener | Low — gauges are per process; SSE still converges via `live_events` | Aggregate metrics externally; share the database or add Redis across hosts |
 | CSP report-only | Low–Medium — weaker XSS defence | Nonce-based CSP; remove `unsafe-inline`/`unsafe-eval` |
 | Demo mode left on in production | High — anyone who can reach the app signs in as demo users | Set `DEMO_MODE=0`; demo accounts keep hashed passwords but no cards |
 | No audit log shipping | Medium — local tampering possible | Stream pino output to an append-only sink |
 | No automated backups | High — data loss on volume loss | Schedule the backup procedure in `docs/runbook.md` |
 | No MFA recovery codes | Low — lost device locks clinicians out | Admin reset via runbook; add recovery codes later |
 | Shared sensor ingest key | Medium — a leaked key writes plausible-looking vitals for any patient id | Rotate `SENSOR_INGEST_KEY`; per-device credentials and a device registry |
+| Registry adapter is unavailable | Medium — verification cannot complete | Fail closed: a configured registry that errors refuses verification; unset means the clinic attestation |
+| Mail provider or webhook compromised | Medium — notices expose names and links | Provider is a trusted operational channel; notice bodies carry no clinical values; rotate keys; prefer a dedicated sender |
+| Rate-limit table growth | Low — unbounded rows | `reset_at` index and periodic deletion of entries older than 24 h |
+| Invitation code guessing | Medium — a guess creates a grant | 8-char code from a 32-symbol alphabet, hashed at rest, 48 h expiry, single use, 10 claims per 15 min per user; verify the resulting grant in the patient's list |
+| Unverified clinician with a grant | High — read or amend by an account a clinic has not checked | `activeGrant` requires `verification_status = 'verified'`; unverified accounts never appear in the patient dropdown; clinician-created codes cannot include `amend` |
+| Notification content leakage | Medium — a webhook or inbox exposes health detail | Bodies carry no clinical values, only "a record was shared" / "access expires" / "a message exists"; the link holds the detail |
+| Notifications not delivered | Medium — a notice is missed | Every notice is a durable row; `delivery_status` is shown in-app; without `NOTIFY_WEBHOOK_URL` the UI says "in-app only" |
+| Clinician reads a record the patient did not intend | Medium — a view the patient cannot see | `grant_views` gives the patient a dated "who has looked" ledger and a notification on the first open each day |

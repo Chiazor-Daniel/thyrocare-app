@@ -114,6 +114,7 @@ Each row is checkable: open the file, run the test file, or run the command.
 | `docs/fhir.md` | Endpoints, auth, mapping, limits |
 | `docs/runbook.md` | Env, Docker, backup, rotation, troubleshooting |
 | `docs/test-report.md` | Latest test and coverage results, manual checks |
+| `docs/care-loop.md` | The clinician–patient connection: codes, identity, notices, lifecycle, visits |
 | `docs/rubric.md` | This file |
 
 ## UX and accessibility

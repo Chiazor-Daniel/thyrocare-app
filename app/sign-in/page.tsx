@@ -12,7 +12,7 @@ const ERRORS: Record<string, string> = {
   suspended: "This account is suspended. Contact your clinic administrator.",
 };
 
-export default async function SignIn({ searchParams }: { searchParams: Promise<{ error?: string; reset?: string }> }) {
+export default async function SignIn({ searchParams }: { searchParams: Promise<{ error?: string; reset?: string; demo?: string }> }) {
   const sp = await searchParams;
   const current = await getUser();
   const people = env.demoMode
@@ -35,7 +35,7 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<{
       {current && (
         <p className="small signin-current">
           Signed in as <b>{current.display_name}</b>.{" "}
-          <Link className="link" href={await homeFor(current)} style={{ color: "var(--apricot)" }}>
+          <Link className="link link--inline" href={await homeFor(current)}>
             Continue
           </Link>{" "}
           or sign in as someone else below.
@@ -44,6 +44,12 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<{
       {sp.error && ERRORS[sp.error] && (
         <div className="toast toast--error" style={{ margin: "0 0 14px" }}>
           {ERRORS[sp.error]}
+          {sp.error === "invalid" && env.demoMode && (
+            <>
+              {" "}
+              Every demo account uses the password <b>{env.demoPassword}</b>, or use a one-click card below.
+            </>
+          )}
         </div>
       )}
       {sp.reset === "1" && (
@@ -73,11 +79,14 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<{
         </Link>
       </p>
       {people.length > 0 && (
-        <details className="demo-showcase">
+        <details className="demo-showcase" open={sp.demo === "1"}>
           <summary>
-            <span>Demo showcase</span>
-            <span className="small">Sign in as a patient, clinician or admin</span>
+            <span>Explore the demo</span>
+            <span className="small">One click as a patient, clinician or hospital admin</span>
           </summary>
+          <p className="demo-note">
+            Every demo account uses the password <b>{env.demoPassword}</b>. The cards below sign you in without typing it.
+          </p>
           <div className="stack demo-list">
             {people.map((p) => (
               <form action={demoSignIn} key={p.id}>

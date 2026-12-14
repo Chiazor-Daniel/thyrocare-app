@@ -59,6 +59,12 @@ erDiagram
   lab_reports ||--o{ lab_files : has
   lab_reports ||--o{ lab_results : has
   users ||--o{ audit_events : acts_in
+  users ||--o{ share_invites : creates
+  users ||--o{ notifications : receives
+  users ||--o{ patient_messages : "reads/writes"
+  share_grants ||--o{ grant_views : opened_as
+  users ||--o{ appointments : "schedules/attends"
+  users ||--o{ live_events : "tail (patient)"
 
   users {
     int id PK
@@ -161,6 +167,9 @@ erDiagram
     text scope_json
     text expires_at
     text revoked_at
+    text end_reason
+    text renewed_at
+    text role "primary | specialist | other | clinician"
   }
   clinician_notes {
     int id PK
@@ -179,6 +188,59 @@ erDiagram
     int resource_id
     text created_at
   }
+  share_invites {
+    int id PK
+    text code_hash
+    text created_by_role "patient | clinician"
+    int patient_id FK
+    int clinician_id FK
+    text scope_json
+    int days
+    text expires_at
+    text consumed_at
+  }
+  notifications {
+    int id PK
+    int user_id FK
+    text kind
+    text title
+    text body
+    text dedupe_key
+    text delivery_status "pending | sent | skipped | failed"
+  }
+  patient_messages {
+    int id PK
+    int patient_id FK
+    int clinician_id FK
+    text body
+    text read_at
+    text sender_role "clinician | patient"
+  }
+  grant_views {
+    int id PK
+    int grant_id FK
+    text viewed_day
+    int views
+  }
+  appointments {
+    int id PK
+    int patient_id FK
+    int clinician_id FK
+    text scheduled_for
+    text status "scheduled | completed | cancelled"
+    text post_visit_note
+  }
+  live_events {
+    int id PK
+    int patient_id FK
+    text type
+    text created_at
+  }
+  rate_limits {
+    text key PK
+    int count
+    int reset_at
+  }
 ```
 
 Notes:
@@ -186,14 +248,27 @@ Notes:
 - `lab_results.is_current = 1` is the only value the app and FHIR read; a
   correction inserts a new version and flips the old one.
 - `share_grants` is the whole authorization model between users: an active,
-  unexpired, unrevoked row with the needed scope.
+  unexpired, unrevoked row with the needed scope. `lib/access.ts` also requires
+  the clinician to be verified and not suspended before the grant counts.
+- `share_invites` holds only code hashes; the plaintext is shown once at creation
+  and is never recoverable. Claiming a code and writing the grant run in one
+  `tx()`.
+- `notifications` is the durable inbox; `delivery_status` records the Resend or
+  webhook attempt. `patient_messages` (with `sender_role`) and `grant_views` are
+  what make the loop visible to both sides.
+- `share_grants.role` is the patient's care-team label for that clinician.
+- `live_events` is the durable event tail; the SSE route polls it with a cursor so
+  a second process or a reconnect converges. `rate_limits` makes fixed-window
+  limits survive a restart.
 - `audit_events` is append-only by convention; it is written by actions, route
   handlers and the FHIR layer.
 
 ## Real-time and fallbacks
 
-- The event bus and metrics registry live on `globalThis` because pages,
-  actions and route handlers are separate module graphs in Next.js.
+- The in-process listener and metrics registry live on `globalThis` because
+  pages, actions and route handlers are separate module graphs in Next.js.
+- Every `publish` also appends to `live_events`; the SSE route tails the table
+  with a cursor, so a restart or a second process on the same database converges.
 - SSE is per-user scoped; frames carry event types and ids, not PHI.
 - If the stream fails, `LiveUpdates` polls; if the chart fails, the table
   remains; if the DB fails, the error boundary renders and `/api/health`

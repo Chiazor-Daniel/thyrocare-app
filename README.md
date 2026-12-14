@@ -17,6 +17,19 @@ npm install
 npm run dev            # http://localhost:3000
 ```
 
+The demo dataset carries dates: a seven-day grant, a visit three days out,
+message timestamps. A demo boot renews an expired grant, but a database that has
+been clicked through for weeks carries old grants and test visits. To start from
+a clean demo, stop the server and run:
+
+```sh
+npm run demo:reset     # moves the old database to data/backups/<time>/
+npm run dev            # seeds a fresh one with today's dates
+```
+
+The reset refuses to run when the file holds real (non-demo) accounts unless you
+pass `-- --yes`, and it never deletes: the previous database is moved aside.
+
 Sign in with a one-click demo card on `/sign-in`:
 
 | Account | Role |
@@ -47,9 +60,9 @@ no external database.
   "Other"), onset/duration/trend/context, review. Emergency and
   antithyroid-related red flags interrupt with a "get help now" card and are
   stored on the entry.
-- **Labs** — upload a photo or PDF (10 MB limit, magic-byte check), confirm the
-  extracted values, correct them as a new version. Originals are encrypted at
-  rest and never rewritten.
+- **Labs** — upload a photo or PDF (10 MB limit), confirm the values, correct
+  them as a new version. The bundled extractor is a clearly labelled synthetic
+  demo, not OCR. Originals are encrypted at rest and never rewritten.
 - **Sensors** — a wearable gateway posts heart rate to
   `/api/sensor/readings`; the Vitals tab shows the latest value and a live d3
   sparkline, updated over SSE, and every reading is exported as a FHIR
@@ -63,11 +76,21 @@ no external database.
   symptoms, dose answers, labs, the medication schedule, a generated
   timestamp, a "not a diagnosis" line, and a deterministic content digest;
   shareable with a clinician for a fixed period and scope.
-- **Clinician view** — only patients with an active grant, review queue,
-  symptom filters, new/worsening flags, adherence ring, private notes, and
-  "mark reviewed".
-- **Real-time** — SSE pushes dose, check-in, lab, access and sensor events; the
-  client falls back to polling when the stream is unavailable.
+- **Clinician view** — only verified clinicians with an active grant, review
+  queue, symptom filters, new/worsening flags, adherence ring, private notes,
+  and "mark reviewed".
+- **Care connection** — a one-time code in either direction (clinician→patient
+  or patient→clinician), verified clinician identity (clinic attestation or a
+  registry adapter), an in-app notification log delivered through Resend email
+  or a webhook, a patient-visible "who has looked" ledger, two-way messages with
+  read receipts, care-team roles, visit scheduling with a post-visit note,
+  scheduler-driven expiry/visit reminders (in-process or `/api/cron/tick`),
+  renewal requests, and an explicit end-of-access receipt. See
+  [`docs/care-loop.md`](docs/care-loop.md).
+- **Real-time** — SSE pushes dose, check-in, lab, access, message and appointment
+  events. Every frame is also written to `live_events`, so the route can tail a
+  cursor across a restart or a second process; the client falls back to polling
+  when the stream is unavailable.
 
 ## Scripts
 
@@ -89,9 +112,12 @@ npm run demo:totp  # current TOTP code for the demo clinician
 | Auth | Signed HMAC session cookie, scrypt passwords, TOTP MFA, session versioning |
 | Validation | zod at every action and API boundary (`lib/validation.ts`) |
 | Lab files | AES-256-GCM (`TCENC1`), streamed through an authorization check |
-| Sharing | Time-limited grants with `summary` / `labs` / `files` scopes |
+| Sharing | One-time invitation codes, verified clinician identity, time-limited grants with `summary` / `labs` / `original_files` / `amend` scopes |
 | API | Read-only FHIR R4 subset under `/api/fhir/*`; gateway ingest at `POST /api/sensor/readings` |
-| Real-time | `globalThis` event bus + SSE route, per-user scope |
+| Notifications | Durable `notifications` rows; Resend email, `NOTIFY_WEBHOOK_URL`, or in-app only |
+| Scheduling | `lib/scheduler.ts` interval (`SCHEDULER_ENABLED=1`) + authenticated `GET/POST /api/cron/tick` |
+| Limits and live events | Fixed-window limits in SQLite (`rate_limits`) and a durable `live_events` tail for SSE across processes |
+| Real-time | Durable `live_events` tail + in-process listener; SSE route, per-user scope |
 | Observability | pino JSON logs with redaction, Prometheus text metrics incl. §12 product gauges, `/status`, `/api/health` |
 | Resilience | Rate limits, retries with jitter, circuit breaker, non-blocking alert webhook |
 | Deployment | Multi-stage Docker image, compose with a data volume, optional Prometheus/Grafana |
@@ -115,6 +141,7 @@ Grafana.
 ## Documentation
 
 - [`docs/architecture.md`](docs/architecture.md) — context, request path and ER diagrams
+- [`docs/care-loop.md`](docs/care-loop.md) — the clinician–patient connection, identity rule, codes, notifications, lifecycle
 - [`docs/openapi.yaml`](docs/openapi.yaml) — OpenAPI 3.1 contract for `/api/*`
 - [`docs/threat-model.md`](docs/threat-model.md) — assets, STRIDE, residual risks
 - [`docs/fhir.md`](docs/fhir.md) — endpoints, scopes, mapping, limits
@@ -124,12 +151,27 @@ Grafana.
 
 ## Limitations
 
-- Demo, not a medical device: no OCR, no prescribing, no clinician
-  notification, no reminders outside the app.
-- Single instance: SSE and rate limits are in-process; SQLite is a single file.
-  Scale-out needs an external bus and database.
-- Password reset posts a one-time link to `RESET_WEBHOOK_URL`; without a mail
-  webhook nothing is sent. MFA recovery codes are not implemented — clearing
-  `mfa_secret` is an operator task.
+- Demo, not a medical device: no OCR, no prescribing, and no push channel to a
+  phone. Notices go to email (Resend), a JSON webhook, or the in-app inbox.
+- SQLite is one file. Rate limits and the event tail are in the database, so a
+  restart or a second process on the same database converges; hosts that do not
+  share the database still need a shared store (Redis) for limits and events.
+- Password reset posts to `RESET_WEBHOOK_URL`, otherwise sends through Resend
+  when configured; with neither, local dev shows the link. MFA recovery codes are
+  not implemented — clearing `mfa_secret` is an operator task.
 - FHIR is a structural subset, not HL7-validator certified.
 - CSP is report-only; enforcing it needs nonces.
+- The scheduler is opt-in (`SCHEDULER_ENABLED=1`) and every tick is idempotent;
+  without it, or without a caller for `/api/cron/tick`, notices are raised on the
+  next page load.
+- Email needs `RESEND_API_KEY` + `NOTIFY_FROM`; a generic JSON webhook also works.
+  Without either, notices are in-app only and marked that way.
+- Clinician identity is a clinic attestation by default. Set
+  `CLINICIAN_VERIFY_URL` to use an external registry; a refusal blocks the grant.
+- Messages are one thread per patient/clinician pair. A care team can include
+  several clinicians, each with a role; one live grant per pair is deliberate.
+- Rate limits and the event tail are durable in SQLite, so a restart or a second
+  process on the same database converges. Hosts that do not share the database
+  still need Redis (or another shared store) for cross-host limits and events.
+- Metrics and the in-process listener remain per-process; the SSE route tails the
+  durable event table, so pages still converge.

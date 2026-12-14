@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { inviteStaff, setStaffStatus, signOut, updateClinic } from "@/app/actions";
+import { inviteStaff, setStaffStatus, signOut, updateClinic, verifyClinician } from "@/app/actions";
 import Toast from "@/components/Toast";
 import ConfirmSubmit from "@/components/ConfirmSubmit";
 import { requireClinicAdmin } from "@/lib/session";
@@ -13,6 +13,10 @@ type StaffRow = {
   display_name: string;
   title: string | null;
   account_status: string | null;
+  verification_status: string | null;
+  license_id: string | null;
+  verification_source: string | null;
+  verification_reference: string | null;
 };
 
 const STATUS_TEXT: Record<string, string> = { active: "Active", invited: "Invited", suspended: "Suspended" };
@@ -20,6 +24,7 @@ const ERROR_TEXT: Record<string, string> = {
   fields: "Check the name and email, then try again.",
   exists: "An account already uses that email.",
   noclinic: "Your account is not linked to a clinic.",
+  verification: "The registry did not verify that registration number. Check it with the clinician.",
 };
 
 export default async function ClinicAdmin({
@@ -35,10 +40,11 @@ export default async function ClinicAdmin({
   const staff = clinic
     ? (db
         .prepare(
-          `SELECT u.id, u.email, u.display_name, cp.title, cp.account_status
+          `SELECT u.id, u.email, u.display_name, cp.title, cp.account_status, cp.verification_status, cp.license_id,
+                  cp.verification_source, cp.verification_reference
            FROM users u JOIN clinician_profiles cp ON cp.user_id = u.id
            WHERE cp.clinic_id = ? AND u.role = 'clinician'
-           ORDER BY cp.account_status = 'suspended', u.display_name`
+           ORDER BY cp.verification_status = 'verified', cp.account_status = 'suspended', u.display_name`
         )
         .all(clinic.id) as StaffRow[])
     : [];
@@ -51,9 +57,9 @@ export default async function ClinicAdmin({
           <div className="who">{u.email}</div>
         </div>
         <form action={signOut}>
-          <button className="icon-btn" type="submit" aria-label="Sign out">
-            ↩
-          </button>
+          <button className="btn btn--secondary btn--small" type="submit">
+              Sign out
+            </button>
         </form>
       </header>
       <h1 className="page-title">Clinic administration</h1>
@@ -99,7 +105,7 @@ export default async function ClinicAdmin({
                   const status = s.account_status ?? "active";
                   return (
                     <div key={s.id} className="row" style={{ alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-                      <div style={{ flex: 1, minWidth: 180 }}>
+                      <div style={{ flex: 1, minWidth: 260 }}>
                         <div style={{ fontWeight: 600 }}>{s.display_name}</div>
                         <div className="small">
                           {s.title || "Clinician"} · {s.email}
@@ -108,6 +114,32 @@ export default async function ClinicAdmin({
                       <span className={`pill pill--${status === "active" ? "taken" : status === "invited" ? "info" : "missed"}`}>
                         {STATUS_TEXT[status] ?? status}
                       </span>
+                      <span className={`pill ${s.verification_status === "verified" ? "pill--taken" : "pill--info"}`}>
+                        {s.verification_status === "verified" ? "Verified" : "Unverified"}
+                      </span>
+                      {s.verification_status === "verified" && (
+                        <span className="tiny">
+                          {s.verification_source === "registry" ? "Registry" : "Clinic attestation"}
+                          {s.verification_reference ? ` · ${s.verification_reference}` : s.license_id ? ` · ${s.license_id}` : ""}
+                        </span>
+                      )}
+                      {s.verification_status !== "verified" && (
+                        <form action={verifyClinician} style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                          <input type="hidden" name="userId" value={s.id} />
+                          <input
+                            className="input"
+                            name="licenseId"
+                            placeholder="Registration no."
+                            maxLength={40}
+                            required
+                            aria-label={`Registration number for ${s.display_name}`}
+                            style={{ width: 150 }}
+                          />
+                          <button className="btn btn--secondary btn--small" type="submit">
+                            Verify
+                          </button>
+                        </form>
+                      )}
                       {status !== "suspended" ? (
                         <ConfirmSubmit
                           action={setStaffStatus}
@@ -137,7 +169,8 @@ export default async function ClinicAdmin({
                 Invite a clinician
               </h2>
               <p className="small" style={{ marginBottom: 12 }}>
-                They get an email link to set a password. The invitation stays visible until they sign in.
+                They get an email link to set a password. New accounts are unverified: record their registration number in the staff list to verify and activate
+                them. Patients cannot grant access to an unverified account. The invitation stays visible until they sign in.
               </p>
               <form action={inviteStaff} className="form-grid">
                 <div className="field">

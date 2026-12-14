@@ -124,6 +124,88 @@ CREATE TABLE IF NOT EXISTS sensor_readings (
   recorded_at TEXT NOT NULL, source TEXT, created_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_sensor_patient ON sensor_readings(patient_id, metric, recorded_at);
+
+-- Care loop: invitations, notifications, messages, views and visits.
+CREATE TABLE IF NOT EXISTS share_invites (
+  id INTEGER PRIMARY KEY,
+  code_hash TEXT UNIQUE NOT NULL,
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  created_by_role TEXT NOT NULL CHECK (created_by_role IN ('patient','clinician')),
+  patient_id INTEGER REFERENCES users(id),
+  clinician_id INTEGER REFERENCES users(id),
+  scope_json TEXT NOT NULL,
+  days INTEGER NOT NULL,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  consumed_at TEXT,
+  consumed_by INTEGER
+);
+CREATE TABLE IF NOT EXISTS notifications (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  kind TEXT NOT NULL,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  link TEXT,
+  dedupe_key TEXT,
+  created_at TEXT NOT NULL,
+  read_at TEXT,
+  delivered_at TEXT,
+  delivery_status TEXT NOT NULL DEFAULT 'pending',
+  delivery_error TEXT
+);
+CREATE TABLE IF NOT EXISTS patient_messages (
+  id INTEGER PRIMARY KEY,
+  patient_id INTEGER NOT NULL REFERENCES users(id),
+  clinician_id INTEGER NOT NULL REFERENCES users(id),
+  grant_id INTEGER REFERENCES share_grants(id),
+  body TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  read_at TEXT
+);
+CREATE TABLE IF NOT EXISTS grant_views (
+  id INTEGER PRIMARY KEY,
+  grant_id INTEGER NOT NULL REFERENCES share_grants(id),
+  clinician_id INTEGER NOT NULL REFERENCES users(id),
+  patient_id INTEGER NOT NULL REFERENCES users(id),
+  viewed_day TEXT NOT NULL,
+  viewed_at TEXT NOT NULL,
+  views INTEGER NOT NULL DEFAULT 1,
+  UNIQUE (grant_id, viewed_day)
+);
+CREATE TABLE IF NOT EXISTS appointments (
+  id INTEGER PRIMARY KEY,
+  patient_id INTEGER NOT NULL REFERENCES users(id),
+  clinician_id INTEGER REFERENCES users(id),
+  scheduled_for TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'scheduled' CHECK (status IN ('scheduled','completed','cancelled')),
+  patient_note TEXT,
+  post_visit_note TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, created_at);
+DROP INDEX IF EXISTS idx_notifications_dedupe;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_notifications_dedupe ON notifications(user_id, dedupe_key);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_share_invites_code ON share_invites(code_hash);
+CREATE INDEX IF NOT EXISTS idx_share_invites_open ON share_invites(consumed_at, expires_at);
+CREATE INDEX IF NOT EXISTS idx_patient_messages_patient ON patient_messages(patient_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_grant_views_patient ON grant_views(patient_id, viewed_day);
+CREATE INDEX IF NOT EXISTS idx_appointments_patient ON appointments(patient_id, scheduled_for);
+CREATE TABLE IF NOT EXISTS rate_limits (
+  key TEXT PRIMARY KEY,
+  count INTEGER NOT NULL,
+  reset_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_rate_limits_reset ON rate_limits(reset_at);
+CREATE TABLE IF NOT EXISTS live_events (
+  id INTEGER PRIMARY KEY,
+  patient_id INTEGER NOT NULL REFERENCES users(id),
+  type TEXT NOT NULL,
+  at TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_live_events_patient ON live_events(patient_id, id);
 `);
 
 /** Idempotent column migration for databases created before a column existed. */
@@ -149,10 +231,22 @@ addColumn("lab_files", "iv", "TEXT");
 addColumn("audit_events", "request_id", "TEXT");
 addColumn("clinician_profiles", "clinic_id", "INTEGER");
 addColumn("clinician_profiles", "account_status", "TEXT DEFAULT 'active'");
+addColumn("clinician_profiles", "verification_status", "TEXT DEFAULT 'unverified'");
+addColumn("clinician_profiles", "license_id", "TEXT");
+addColumn("clinician_profiles", "verified_at", "TEXT");
+addColumn("share_grants", "end_reason", "TEXT");
+addColumn("share_grants", "renewed_at", "TEXT");
+addColumn("share_grants", "role", "TEXT DEFAULT 'clinician'");
+addColumn("patient_messages", "sender_role", "TEXT DEFAULT 'clinician'");
+addColumn("clinician_profiles", "verification_source", "TEXT");
+addColumn("clinician_profiles", "verification_reference", "TEXT");
 allowAdminRoles();
 seedIfEmpty();
 ensureClinics();
 backfillDemoAuth();
+backfillCare();
+backfillDemoLabs();
+backfillDemoCare();
 lockDisabledDemoAccounts();
 }
 
@@ -241,6 +335,9 @@ function seed() {
   db.prepare(
     "INSERT INTO clinician_profiles (user_id, clinic, title, clinic_id, account_status) VALUES (4,'Lagos Endocrine Clinic','Clinic administrator',1,'active')"
   ).run();
+  db.prepare(
+    "UPDATE clinician_profiles SET verification_status='verified', license_id='MDCN-0000', verified_at=? WHERE user_id=3"
+  ).run(iso(now));
 
   const meds = [
     [1, 1, "Levothyroxine", 50, "mcg", "Take on an empty stomach", "Patient entry", "unverified", iso(now)],
@@ -294,10 +391,32 @@ function seed() {
 
   // Grace shared with Dr Adaeze
   const exp = new Date(now.getTime() + 7 * 864e5);
-  db.prepare("INSERT INTO share_grants VALUES (1,2,3,?,?,?,NULL)").run(JSON.stringify({ scope: ["summary", "labs", "original_files"] }), iso(now), iso(exp));
+  const grant = db.prepare(
+    `INSERT INTO share_grants (patient_id,clinician_id,scope_json,created_at,expires_at,revoked_at)
+     VALUES (2,3,?,?,?,NULL)`
+  ).run(JSON.stringify({ scope: ["summary", "labs", "original_files"] }), iso(now), iso(exp));
+  const grantId = Number(grant.lastInsertRowid);
+
+  // A thread with both receipt states, so the demo opens on a conversation and
+  // not an empty card: one read clinician note, the patient's reply (read), and
+  // one unread note that lights the badge on the patient's home.
+  const note = db.prepare(
+    "INSERT INTO patient_messages (patient_id,clinician_id,grant_id,body,created_at,read_at,sender_role) VALUES (2,3,?,?,?,?,'clinician')"
+  );
+  note.run(grantId, "Your latest TSH is in range. Keep the same dose and book a fasting draw the week before we meet.", iso(day(-2, 10)), iso(day(-2, 12)));
+  db.prepare(
+    "INSERT INTO patient_messages (patient_id,clinician_id,grant_id,body,created_at,read_at,sender_role) VALUES (2,3,?,?,?,?,'patient')"
+  ).run(grantId, "Booked for Thursday morning. I will come fasting and bring the September report.", iso(day(-1, 8)), iso(day(-1, 9)));
+  note.run(grantId, "One more thing for the visit: note any morning palpitations in your check-in that week.", iso(day(0, 8)), null);
+
+  // A booked visit gives the printable summary a date to carry.
+  db.prepare(
+    `INSERT INTO appointments (patient_id, clinician_id, scheduled_for, status, patient_note, created_at)
+     VALUES (2,3,?,'scheduled',?,?)`
+  ).run(iso(day(3, 9)), "Ask about the morning fatigue and whether the dose still fits.", iso(now));
 
   audit(1, 1, "lab.uploaded", "lab_report", 2, { version: 1 });
-  audit(2, 2, "share.granted", "share_grant", 1, { clinician_id: 3 });
+  audit(2, 2, "share.granted", "share_grant", grantId, { clinician_id: 3 });
 }
 
 export function copyLabFile(reportId: number, version: number, sourcePath: string, filename: string) {
@@ -316,6 +435,119 @@ function lockDisabledDemoAccounts() {
     `UPDATE users SET password_hash = NULL, session_version = session_version + 1
      WHERE email LIKE '%@demo.local' AND password_hash IS NOT NULL`
   ).run();
+}
+
+/**
+ * Existing databases predate clinician verification. Nothing is verified by
+ * default; the demo clinician is the only identity a demo boot trusts, so the
+ * one-click cards keep working.
+ */
+function backfillCare() {
+  db.prepare("UPDATE clinician_profiles SET verification_status = 'unverified' WHERE verification_status IS NULL").run();
+  if (!env.demoMode) return;
+  db.prepare(
+    `UPDATE clinician_profiles SET verification_status='verified', license_id=COALESCE(license_id,'MDCN-0000'),
+       verified_at=COALESCE(verified_at, ?)
+     WHERE user_id IN (SELECT id FROM users WHERE email='adaeze@demo.local')`
+  ).run(iso(new Date()));
+}
+
+/**
+ * The demo grant on the share screen covers labs, so a demo patient with no
+ * lab report makes the clinician's first screen look broken. Give the patient
+ * who actually shares in the demo (grace@demo.local) one confirmed panel if
+ * they have none. Demo mode only, idempotent, and it never touches a real
+ * account.
+ */
+function backfillDemoLabs() {
+  if (!env.demoMode) return;
+  const grace = db
+    .prepare("SELECT id FROM users WHERE email = 'grace@demo.local' AND role = 'patient'")
+    .get() as { id: number } | undefined;
+  if (!grace) return;
+  const existing = db.prepare("SELECT count(*) AS c FROM lab_reports WHERE patient_id = ?").get(grace.id) as { c: number };
+  if (existing.c > 0) return;
+
+  const sample = day(-6, 9);
+  const sampleDate = iso(sample).slice(0, 10);
+  const at = iso(new Date());
+  tx(() => {
+    const r = db
+      .prepare(
+        `INSERT INTO lab_reports (patient_id, laboratory_name, sample_date, uploaded_at, extraction_status, current_result_version)
+         VALUES (?,?,?,?,'confirmed',1)`
+      )
+      .run(grace.id, "Lagos Diagnostics", sampleDate, at);
+    const reportId = Number(r.lastInsertRowid);
+    const rows: [string, string, number, string, number, number, string][] = [
+      ["TSH", "0.18", 0.18, "mIU/L", 0.4, 4.0, "0.4–4.0"],
+      ["FT4", "20.4", 20.4, "pmol/L", 9, 19, "9–19"],
+      ["T3", "1.6", 1.6, "nmol/L", 0.9, 2.5, "0.9–2.5"],
+    ];
+    const ins = db.prepare(
+      `INSERT INTO lab_results (report_id, version, test_code, value_text, value_num, unit, ref_low, ref_high, ref_text, confirmed_at, is_current)
+       VALUES (?,1,?,?,?,?,?,?,?,?,1)`
+    );
+    for (const row of rows) ins.run(reportId, ...row, at);
+  });
+}
+
+/**
+ * A demo grant is written with a seven-day window, so a database seeded a week
+ * ago opens with an expired care team and the clinician screen reads "access
+ * ended" — the loop looks broken when it is only stale. On a demo boot, renew
+ * the seeded pair when its latest grant has expired. A grant the demo user
+ * revoked on purpose is left revoked.
+ */
+function backfillDemoCare() {
+  if (!env.demoMode) return;
+  const patient = db
+    .prepare("SELECT id FROM users WHERE email = 'grace@demo.local' AND role = 'patient'")
+    .get() as { id: number } | undefined;
+  const clinician = db
+    .prepare("SELECT id FROM users WHERE email = 'adaeze@demo.local' AND role = 'clinician'")
+    .get() as { id: number } | undefined;
+  if (!patient || !clinician) return;
+
+  const latest = db
+    .prepare(
+      "SELECT id, expires_at, revoked_at FROM share_grants WHERE patient_id = ? AND clinician_id = ? ORDER BY id DESC LIMIT 1"
+    )
+    .get(patient.id, clinician.id) as { id: number; expires_at: string; revoked_at: string | null } | undefined;
+
+  let grantId: number | null = null;
+  if (!latest) {
+    grantId = null;
+  } else if (latest.revoked_at) {
+    // A grant the demo user revoked on purpose stays revoked.
+    return;
+  } else if (Date.parse(latest.expires_at) > Date.now()) {
+    grantId = latest.id;
+  } else {
+    const now = new Date();
+    const created = db.prepare(
+      `INSERT INTO share_grants (patient_id, clinician_id, scope_json, created_at, expires_at, revoked_at, role)
+       VALUES (?,?,?,?,?,NULL,'clinician')`
+    ).run(patient.id, clinician.id, JSON.stringify({ scope: ["summary", "labs", "original_files"] }), iso(now), iso(new Date(now.getTime() + 7 * 864e5)));
+    grantId = Number(created.lastInsertRowid);
+    audit(patient.id, patient.id, "share.granted", "share_grant", grantId, { clinician_id: clinician.id, reason: "demo renewal" });
+  }
+
+  // An empty thread makes the care screen look unfinished on a first run. Seed
+  // one only when the demo patient has written nothing, so real replies are
+  // never overwritten.
+  if (!grantId) return;
+  const written = db.prepare("SELECT count(*) AS c FROM patient_messages WHERE patient_id = ?").get(patient.id) as { c: number };
+  if (written.c > 0) return;
+
+  const note = db.prepare(
+    "INSERT INTO patient_messages (patient_id, clinician_id, grant_id, body, created_at, read_at, sender_role) VALUES (?,?,?,?,?,?,'clinician')"
+  );
+  note.run(patient.id, clinician.id, grantId, "Your latest TSH is in range. Keep the same dose and book a fasting draw the week before we meet.", iso(day(-2, 10)), iso(day(-2, 12)));
+  db.prepare(
+    "INSERT INTO patient_messages (patient_id, clinician_id, grant_id, body, created_at, read_at, sender_role) VALUES (?,?,?,?,?,?,'patient')"
+  ).run(patient.id, clinician.id, grantId, "Booked for Thursday morning. I will come fasting and bring the September report.", iso(day(-1, 8)), iso(day(-1, 9)));
+  note.run(patient.id, clinician.id, grantId, "One more thing for the visit: note any morning palpitations in your check-in that week.", iso(day(0, 8)), null);
 }
 
 function seedIfEmpty() {
@@ -339,5 +571,32 @@ function backfillDemoAuth() {
     setHash.run(hashPassword(env.demoPassword), u.id);
     db.prepare("UPDATE users SET is_demo = 1 WHERE id = ?").run(u.id);
     if (env.demoMfaSecret && u.mfa_secret === null) setSecret.run(env.demoMfaSecret, u.id);
+  }
+}
+
+/**
+ * Run a group of writes atomically. SQLite has no nested transactions, so a
+ * nested call joins the outer one; a failure rolls back the whole group.
+ * Used by the care-loop writes that create a grant, consume an invite and
+ * notify in one step.
+ */
+let txDepth = 0;
+export function tx<T>(fn: () => T): T {
+  if (txDepth > 0) return fn();
+  txDepth++;
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const value = fn();
+    db.exec("COMMIT");
+    return value;
+  } catch (err) {
+    try {
+      db.exec("ROLLBACK");
+    } catch {
+      // A failed rollback is reported by the original error.
+    }
+    throw err;
+  } finally {
+    txDepth--;
   }
 }

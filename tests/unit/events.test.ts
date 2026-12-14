@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { listenerCount, publish, subscribe } from "@/lib/events";
+import { eventsSince, listenerCount, publish, subscribe } from "@/lib/events";
 
 describe("live-update bus", () => {
   it("delivers to the patient's listeners only and stops after unsubscribe", () => {
@@ -24,6 +24,14 @@ describe("live-update bus", () => {
     publish(1, "access", [99]);
     expect(removed).toHaveBeenCalledWith(expect.objectContaining({ type: "access" }));
     off();
+  });
+
+  it("persists a frame that another process can tail", () => {
+    const before = eventsSince(3, 0).lastId;
+    publish(2, "lab");
+    const tail = eventsSince(3, before);
+    expect(tail.events).toEqual([expect.objectContaining({ type: "lab" })]);
+    expect(tail.lastId).toBeGreaterThan(before);
   });
 
   it("survives a throwing listener", () => {

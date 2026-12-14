@@ -1,4 +1,4 @@
-# Test report — 2026-12-07
+# Test report — 2026-12-11
 
 Environment: Linux, Node 22.22.2, npm, Vitest 5 (v8 coverage, forks pool).
 Command: `npm run check` (typegen → `tsc --noEmit` → ESLint → `vitest run
@@ -11,36 +11,148 @@ Command: `npm run check` (typegen → `tsc --noEmit` → ESLint → `vitest run
 | Typegen | pass |
 | Typecheck | no errors |
 | Lint | no warnings |
-| Tests | **20 files, 116 tests, all passing** |
+| Tests | **24 files, 142 tests, all passing** |
 | Coverage thresholds (`lib/**`: 70% lines/functions/statements, 60% branches) | pass |
-| Production build | pass; `/settings` and all existing routes build |
+| Production build | pass; all routes build, including the care-loop screens |
 
 ## Coverage (v8, `lib/**` only)
 
 | Metric | Result |
 |---|---|
-| Statements | 90.4% (744/823) |
-| Branches | 74.55% (378/507) |
-| Functions | 90.16% (165/183) |
-| Lines | 93.7% (655/699) |
+| Statements | 87.92% (1027/1168) |
+| Branches | 72.93% (520/713) |
+| Functions | 88.23% (225/255) |
+| Lines | 91.35% (919/1006) |
 
-Lowest-covered modules: `lib/env.ts` 53.8% statements (boot-time validation is
-partly environment-specific), `lib/alerts.ts` 81.8%, `lib/rules.ts` 78.6% –
-the uncovered lines are guard paths and unreachable branches.
+The new `lib/care.ts` and `lib/notify.ts` are covered by dedicated suites; the
+lowest coverage remains `lib/env.ts` (boot-time branches), `lib/alerts.ts`, and
+the FHIR guard paths. Page and action wiring is still not covered by automated
+tests — the walkthrough below is the evidence for it.
 
 ## Suites
 
-**Unit (18):** access, alerts, crypto, events, fhir, log, metrics, password,
-product-metrics, queries, red-flags, resilience, schedule, sensor, session,
-symptoms, totp, validation. The sensor suite covers schema bounds, 401/404/400
-paths, the stored reading, the single `sensor` SSE event, the audit row, and the
-FHIR Observation mapping in a collection Bundle.
+**Unit (22):** access, alerts, care, crypto, events, fhir, log, metrics, notify,
+password, product-metrics, queries, red-flags, resilience, schedule, scheduler,
+sensor, session, symptoms, totp, validation, verification. The care suite covers
+both invitation directions, wrong-role/re-used/expired codes, the unverified
+refusal, direct-grant replacement, care-team roles, the daily view ledger,
+two-way messages and read receipts, visits, and expiry notices. The notify suite
+covers dedupe, the skipped state, a real webhook POST, and the Resend payload.
+The scheduler suite proves reminders are idempotent; verification covers the
+clinic fallback and a registry refusal.
 
 **Integration (1):** `tests/integration/db.test.ts` — temp database, schema and
 seed, versioned lab corrections, audit writes, busy-retry behaviour.
 
 **Property (1):** `tests/property/adherence.test.ts` — fast-check: answered =
 total − unanswered, rate stays in [0, 1].
+
+## Care-loop walkthrough (2026-12-11, production build, disposable database)
+
+Signed in through the demo cards at `localhost:3100` with a fresh
+`DATA_DIR`:
+
+1. **Amara** → `/prepare/share` → "Create a code" returned `TXWM88HP` (7 days,
+   summary + labs). The open-code row appeared and offered Cancel.
+2. Signed out; **Dr Adaeze** → `/clinician` showed "Verified · registration
+   MDCN-0000". Claiming `TXWM88HP` redirected to Amara's record with the toast
+   "You can now open Amara Eze's record."
+3. The record rendered within scope: summary and labs, no amend form, and
+   "Medication changes were not included in this grant."
+4. Opening the record created a dated `grant_views` row and a patient notice.
+5. Clinician sent a message; Amara's `/prepare/share` showed it as new, and
+   "Mark 1 read" produced a read receipt on the clinician side.
+6. Amara added a visit for 12 Dec 09:00 with Dr Adaeze; `/prepare/preview?appt=1`
+   printed "For the visit on Saturday 12 December at 09:00 with Dr Adaeze Nwosu."
+7. Dr Adaeze saved a post-visit note; the appointment became Completed and the
+   note appeared for the patient in Prepare.
+8. Amara ended access; the toast read "Access ended. Dr Adaeze Nwosu was
+   notified.", the row became Revoked with the ended date, and the clinician's
+   list no longer offered the record.
+9. `/prepare/share` showed the notification ledger with each delivery state
+   ("in-app only" with no webhook configured).
+
+## Limits removed (2026-12-11)
+
+Same production build, fresh database, `CRON_SECRET` set:
+
+1. `POST /api/cron/tick` with the bearer token returned
+   `{"ok":true,"grantsChecked":1,"remindersQueued":0,"deliveredUsers":0}`;
+   without the token it returned 401.
+2. Inserted a visit 12 hours out, ran the tick again:
+   `remindersQueued: 2` and the two `appointment-reminder:<id>:24` rows appeared
+   (patient + clinician), each `skipped` in-app because no mail provider was set.
+3. Two-way thread: clinician message → patient reply from Shared access →
+   clinician saw the patient reply, "Mark 1 read" cleared it and wrote the
+   patient receipt.
+4. Care-team role: patient set the grant to `primary`; the row persisted.
+5. `patient_messages.sender_role` held `clinician` and `patient`; the patient's
+   reply was read by the clinician, not by the patient's own read action.
+6. Unit suites exercised the Resend payload against a local HTTP server, the
+   registry verification adapter (accept/refuse/unavailable), durable rate
+   limits, and the `live_events` tail used by SSE.
+7. Role walkthrough at 390×844: landing → demo sign-in → patient. The phone home
+   now exposes **Care team** and **Prepare visit**; a returning patient sees the
+   care team, messages and views before the collapsed "Add another clinician";
+   a clinician lands on Identity → **Shared with you** → invite/claim. The
+   landing Sharing copy and image now describe the code handshake.
+
+## Review fixes (2026-12-12)
+
+Three issues found by walking the app as each demo role, plus one found while fixing them:
+
+1. **Demo data now matches the grant.** The seeded grant covers patient 2's
+   labs, but the clinician screen said "No lab results recorded". A demo-only
+   backfill (`backfillDemoLabs` in `lib/db.ts`) gives the sharing demo patient
+   one confirmed three-result panel when they have none. Demo mode only,
+   idempotent, never touches a non-demo account. The FHIR test that asserted
+   "access is allowed, the set is empty" now expects the three observations.
+2. **Threads read oldest first.** `messagesForPatient` and
+   `messagesForClinician` took the newest N rows and returned them newest
+   first, so a reply appeared above the message it answered. Both now return
+   the same window in chronological order, with a test pinning the order.
+   Correction to the earlier walkthrough note: the two screens did **not**
+   disagree — both were newest first; only the patient had a reply, which made
+   them look different.
+3. **The care loop is reachable from the desktop rail.** The rail had only
+   Thyroid, Journal and Records, so a desktop patient could reach the care team
+   solely through a link at the foot of the home page. It now carries a **Care**
+   group with **Care team** and **Prepare visit** (hidden below 900 px, where
+   the phone home already shows the two-up control).
+4. The clinician's Lab results card said nothing when a grant included
+   original files and none existed. It now says so.
+
+Verification: `npm run check` (typegen, typecheck, lint, 143 tests) and
+`npm run build` pass. No browser pass was run after these edits — the three
+screens are covered by tests and the build, not by a signed-in walkthrough.
+
+## Demo readiness (2026-12-14)
+
+The demo is now self-maintaining and resettable:
+
+- **Stale grants renew on boot.** A demo database seeded eight days earlier
+  opened with an expired care team, so the clinician screen read "access
+  ended" — the loop looked broken while the code was fine. `backfillDemoCare`
+  in `lib/db.ts` re-issues the seeded patient↔clinician grant when its latest
+  copy has expired. A grant revoked on purpose stays revoked.
+- **The seed opens on a conversation.** Fresh databases get a three-message
+  thread (one read note, one answered reply, one unread note that lights the
+  badge) and a visit three days out, so the patient's home, the thread and the
+  printable summary all have content on first load.
+- **`npm run demo:reset`.** Moves the database to `data/backups/<time>/` and
+  lets the next boot seed a fresh one. It refuses to run while a server holds
+  the file, and refuses when the database holds non-demo accounts unless
+  `--yes` is passed.
+- **Sign-in explains itself.** The demo block shows the shared demo password,
+  and a rejected password now points at it instead of saying only "not
+  recognised".
+- **The desktop home ends in "Your care".** The two duplicate footer links
+  became one block: who can open the record and how long is left, the unread
+  count, and the booked visit. The panel no longer leaves an empty column.
+
+Verified on a fresh database: `/prepare/share` renders the seeded thread,
+`/clinician/patients/2` renders the same three messages oldest first with the
+labs and "7 days left". `npm run check` and `npm run build` pass.
 
 ## Manual verification (same build)
 

@@ -1,44 +1,84 @@
+import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import BrandMark from "@/components/BrandMark";
 import { getUser, homeFor } from "@/lib/session";
 
-const ROLES = [
+export const metadata: Metadata = {
+  title: "ThyroCare: a daily thyroid record you control",
+  description:
+    "Log a one-minute check-in and your dose, keep lab results with their original files, and share a summary with your clinician for as long as you choose. Student prototype with synthetic data.",
+};
+
+const STEPS = [
   {
-    name: "Patient",
-    body: "Registers, checks in, uploads lab files and decides which clinician sees the record, and for how long.",
+    title: "Check in",
+    body: "Pick what changed, rate how strong it is, add a line in your own words. Chest pain, fainting or severe breathlessness stop the flow and tell you to get help.",
   },
   {
-    name: "Clinician",
-    body: "Opens only the patients who granted access, within the granted scope and time. Every read is audited.",
+    title: "Build the journal",
+    body: "Every check-in lands in a dated journal in your words. Dose answers (taken, delayed, skipped, missed) sit beside it, and an unanswered dose is never counted as a miss.",
   },
   {
-    name: "Clinic administrator",
-    body: "Invites and suspends that clinic's clinicians. This role never sees patient health data.",
-  },
-  {
-    name: "System administrator",
-    body: "Runs accounts, clinics and runtime configuration. Medical records are not readable here either.",
+    title: "Confirm your labs",
+    body: "Upload a lab report, confirm each value, correct it later as a new version. The original file stays encrypted and is never rewritten.",
   },
 ];
 
-const FOUNDATIONS = [
+
+const CLINIC_STEPS = [
+  { title: "The clinic is set up", body: "A ThyroCare system administrator creates the clinic and its administrator account." },
+  { title: "Clinicians are invited and verified", body: "The clinic administrator invites each clinician and records their registration number. Patients can only choose verified clinicians." },
+  { title: "Patients connect", body: "A patient picks the clinician from a list, or sends a one-time code that the clinician claims. Either side can start it." },
+  { title: "Care runs on the record", body: "The clinician sees only patients who shared, inside the dates and scope set. Every read is logged and the patient can see when it was opened." },
+];
+
+const CLINIC_GETS = [
+  "A review queue that flags patients with new check-ins, doses or labs since you last looked",
+  "Adherence from explicit answers only, plus symptom filters and labs with units and ranges",
+  "Messages to the patient and renewal requests when access is about to end",
+  "A standard FHIR R4 export and a printable one-page visit summary",
+];
+
+const ROLES = [
+  { name: "You, the patient", body: "Choose who sees what and for how long. Invite with a code, renew, or end access at any time." },
+  { name: "Your clinician", body: "Opens only patients who shared with them, inside the scope and dates you set. Every read is logged." },
+  { name: "Clinic administrator", body: "Invites and suspends the clinic's clinicians. Never sees health data." },
+  { name: "System administrator", body: "Runs accounts and configuration. Medical records are not readable here either." },
+];
+
+const TRUST = [
+  { title: "Take it with you", body: "Export the whole record as FHIR R4, the standard other health systems read, or print a one-page visit summary." },
+  { title: "Files stay sealed", body: "Lab files are encrypted at rest with AES-256-GCM. Passwords are hashed with scrypt and sessions are signed." },
+  { title: "Every read is logged", body: "Clinicians get a grant, not global access. Each read is recorded against the grant that allowed it." },
+  { title: "Strict when you deploy it", body: "A hardened profile turns on enforced MFA, secure cookies and token-gated metrics, and switches demo sign-in off." },
+];
+
+const FAQ = [
   {
-    title: "FHIR R4",
-    body: "Patient, Observation, DiagnosticReport, MedicationRequest and Bundle endpoints with LOINC codes and UCUM units.",
+    q: "Is ThyroCare a medical device?",
+    a: "No. It is a student prototype. It records what you report and does not diagnose, advise on doses or verify prescriptions.",
   },
   {
-    title: "Encrypted at rest",
-    body: "Lab files sealed with AES-256-GCM. Passwords use scrypt; sessions are signed HMAC cookies.",
+    q: "Is the data real?",
+    a: "No. Every name, medicine, symptom and lab value in the demo is made up.",
   },
   {
-    title: "Audited access",
-    body: "Grants instead of global access: each clinician read is logged against the grant that allowed it.",
+    q: "What happens if I report something serious?",
+    a: "Chest pain, fainting, severe breathlessness and the warning signs for antithyroid medicine show a get-help-now card before you can save. ThyroCare stores the flag but does not contact anyone for you.",
   },
   {
-    title: "Hardened profile",
-    body: "MFA enforced, secure cookies, demo sign-in off and token-gated metrics in one compose overlay.",
+    q: "Who can see my record?",
+    a: "Only a clinician you pick, for the parts you tick (summary, lab results, original files, medication changes) until the date you set. Administrators cannot read health data.",
+  },
+  {
+    q: "Can I take my data elsewhere?",
+    a: "Yes. Records has an export in FHIR R4 JSON, and Prepare for your visit makes a printable summary with a content digest.",
+  },
+  {
+    q: "Does it cost anything?",
+    a: "There is no paid plan. It is a prototype you can try with the demo accounts.",
   },
 ];
 
@@ -51,11 +91,13 @@ export default async function Home() {
       <header className="landing-nav">
         <BrandMark />
         <nav className="landing-links" aria-label="Landing">
-          <a href="#loop">Daily loop</a>
-          <a href="#roles">Roles</a>
-          <a href="#record">The record</a>
+          <a href="#how">How it works</a>
+          <a href="#sharing">Sharing</a>
+          <a href="#clinics">For clinics</a>
+          <a href="#trust">Trust</a>
+          <a href="#faq">FAQ</a>
         </nav>
-        <Link className="btn btn--primary landing-nav-cta" href="/sign-in">
+        <Link className="btn btn--primary landing-nav-cta" href="/sign-in?demo=1">
           Open the demo
         </Link>
       </header>
@@ -63,14 +105,14 @@ export default async function Home() {
       <main>
         <section className="landing-hero" aria-labelledby="hero-heading">
           <div className="landing-hero-copy">
-            <p className="eyebrow">Patient-recorded thyroid care</p>
+            <p className="eyebrow">For people on thyroid medication</p>
             <h1 id="hero-heading">Your thyroid, recorded daily.</h1>
             <p className="landing-lede">
-              A one-minute check-in, dose responses and lab results in one record. Share a visit summary or export FHIR R4
-              with your clinician.
+              A one-minute check-in, a one-tap dose answer and your lab results, kept in one record you can hand to your
+              clinician at the next appointment.
             </p>
             <div className="landing-actions">
-              <Link className="btn btn--primary" href="/sign-in">
+              <Link className="btn btn--primary" href="/sign-in?demo=1">
                 Try the live demo
               </Link>
               <Link className="btn btn--secondary" href="/register">
@@ -79,92 +121,126 @@ export default async function Home() {
             </div>
             <p className="landing-fine">Student prototype · synthetic demo data · not a medical device</p>
           </div>
-          <div className="shot shot--browser landing-hero-shot">
-            <div className="shot-bar" aria-hidden="true">
-              <span />
-              <span />
-              <span />
-            </div>
-            <Image
-              src="/landing/landing-thyroid-1440.png"
-              alt="ThyroCare thyroid screen: the patient's today view with the current dose, latest TSH and a check-in button, beside an anatomical illustration."
-              width={1440}
-              height={900}
-              preload
-            />
+          <div className="landing-phones">
+            <figure className="phone phone--a">
+              <Image
+                src="/landing/app-thyroid.webp"
+                alt="The thyroid screen: an anatomical head with the thyroid gland highlighted, today's levothyroxine dose with Taken, Delayed, Skipped and Missed buttons, and a Start check-in button."
+                width={780}
+                height={1688}
+                sizes="(max-width: 959px) 70vw, 300px"
+                preload
+              />
+            </figure>
+            <figure className="phone phone--b" aria-hidden="true">
+              <Image src="/landing/app-checkin.webp" alt="" width={780} height={1688} sizes="250px" />
+            </figure>
           </div>
         </section>
 
-        <section id="loop" className="landing-section" aria-labelledby="loop-heading">
-          <div className="landing-loop">
+        <section id="how" className="landing-section" aria-labelledby="how-heading">
+          <p className="eyebrow">How it works</p>
+          <h2 id="how-heading">One minute a day builds the record.</h2>
+          <ol className="landing-how">
+            {STEPS.map((s, i) => (
+              <li key={s.title} className="how-card">
+                <span className="how-num">0{i + 1}</span>
+                <h3>{s.title}</h3>
+                <p>{s.body}</p>
+              </li>
+            ))}
+          </ol>
+        </section>
+
+        <section id="sharing" className="landing-section" aria-labelledby="sharing-heading">
+          <div className="landing-split">
             <div>
-              <p className="eyebrow">The daily loop</p>
-              <h2 id="loop-heading">One minute a day builds the record.</h2>
-              <p className="landing-lede">Tap what changed, answer the dose, and the history writes itself.</p>
-              <ol className="landing-steps">
-                <li>
-                  <span>
-                    <b>Check in.</b> Symptoms with onset and context in three steps. Dangerous combinations stop the flow and
-                    tell you to seek urgent care.
-                  </span>
-                </li>
-                <li>
-                  <span>
-                    <b>Answer the dose.</b> Taken, delayed, skipped or missed in one tap, editable later behind a
-                    confirmation.
-                  </span>
-                </li>
-                <li>
-                  <span>
-                    <b>Keep the trail.</b> Journal entries, encrypted lab files and live wearable readings, ready for the next
-                    appointment.
-                  </span>
-                </li>
-              </ol>
+              <p className="eyebrow">Sharing</p>
+              <h2 id="sharing-heading">Your clinician sees what you decide.</h2>
+              <p className="landing-lede">
+                Hand your clinician a one-time code, or grant directly. You set what they see and when access ends. They
+                claim it, you see when they open it, and you can end it at any time.
+              </p>
+              <ul className="landing-roles">
+                {ROLES.map((r) => (
+                  <li key={r.name}>
+                    <h3>{r.name}</h3>
+                    <p>{r.body}</p>
+                  </li>
+                ))}
+              </ul>
             </div>
+            <figure className="phone phone--share">
+              <Image
+                src="/landing/app-share.webp"
+                alt="The Shared access screen: create a one-time code, choose whether lab results, original files and medication changes are included, and set how long access lasts."
+                width={780}
+                height={1688}
+                sizes="(max-width: 959px) 70vw, 320px"
+              />
+            </figure>
           </div>
         </section>
 
-        <section id="roles" className="landing-section" aria-labelledby="roles-heading">
-          <p className="eyebrow">Four roles, one record</p>
-          <h2 id="roles-heading">Everyone sees exactly what they need.</h2>
-          <div className="landing-roles">
-            {ROLES.map((r) => (
-              <article key={r.name} className="landing-role">
-                <h3>{r.name}</h3>
-                <p>{r.body}</p>
-              </article>
+        <section id="clinics" className="landing-section" aria-labelledby="clinics-heading">
+          <p className="eyebrow">For clinics and hospitals</p>
+          <h2 id="clinics-heading">A patient record you are invited into.</h2>
+          <p className="landing-lede">
+            Clinics do not collect patient data and patients do not hand over accounts. The record stays with the patient and opens to your
+            clinicians, for as long as the patient chooses.
+          </p>
+          <ol className="clinic-flow">
+            {CLINIC_STEPS.map((c, i) => (
+              <li key={c.title}>
+                <span className="how-num">0{i + 1}</span>
+                <h3>{c.title}</h3>
+                <p>{c.body}</p>
+              </li>
+            ))}
+          </ol>
+          <div className="clinic-gets">
+            <h3>What a clinic gets</h3>
+            <ul>
+              {CLINIC_GETS.map((g) => (
+                <li key={g}>{g}</li>
+              ))}
+            </ul>
+            <Link className="btn btn--secondary" href="/sign-in?demo=1">
+              Explore as a clinician or administrator
+            </Link>
+          </div>
+        </section>
+
+        <section id="trust" className="landing-section" aria-labelledby="trust-heading">
+          <p className="eyebrow">Trust</p>
+          <h2 id="trust-heading">Built to hand over, not to lock in.</h2>
+          <div className="landing-foundations">
+            {TRUST.map((f) => (
+              <div key={f.title} className="landing-foundation">
+                <h3>{f.title}</h3>
+                <p>{f.body}</p>
+              </div>
             ))}
           </div>
-          <p className="landing-inline-cta">
-            <Link href="/sign-in">Try each role with the demo identities →</Link>
-          </p>
         </section>
 
-        <section id="record" className="landing-section" aria-labelledby="record-heading">
-          <div className="landing-record">
-            <div>
-              <p className="eyebrow">The record</p>
-              <h2 id="record-heading">Built to hand over, not to lock in.</h2>
-              <p className="landing-lede">
-                Readings stream in live, are readable as FHIR and are written to an audit trail the whole time.
-              </p>
-              <div className="landing-foundations">
-                {FOUNDATIONS.map((f) => (
-                  <div key={f.title} className="landing-foundation">
-                    <h3>{f.title}</h3>
-                    <p>{f.body}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
+        <section id="faq" className="landing-section landing-section--narrow" aria-labelledby="faq-heading">
+          <p className="eyebrow">Questions</p>
+          <h2 id="faq-heading">Straight answers.</h2>
+          <div className="faq">
+            {FAQ.map((f) => (
+              <details key={f.q}>
+                <summary>{f.q}</summary>
+                <p>{f.a}</p>
+              </details>
+            ))}
           </div>
         </section>
 
         <section className="landing-close" aria-labelledby="close-heading">
           <h2 id="close-heading">See it with demo data.</h2>
-          <p>Five demo identities, one click each: two patients, a clinician, a clinic administrator and a system administrator.</p>
-          <Link className="btn btn--primary" href="/sign-in">
+          <p>One click each for two patients, a clinician, a clinic administrator and a system administrator.</p>
+          <Link className="btn btn--primary" href="/sign-in?demo=1">
             Open the demo
           </Link>
         </section>

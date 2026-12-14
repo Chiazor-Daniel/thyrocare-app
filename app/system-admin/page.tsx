@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { createClinicAdmin, signOut } from "@/app/actions";
+import { createClinicAdmin, signOut, createClinic } from "@/app/actions";
 import Toast from "@/components/Toast";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
@@ -13,6 +13,8 @@ const ERROR_TEXT: Record<string, string> = {
   fields: "Check the name, email and clinic, then try again.",
   exists: "An account already uses that email.",
   noclinic: "Choose an existing clinic.",
+  clinicfields: "Enter a clinic name.",
+  clinicexists: "A clinic with that name already exists.",
 };
 
 const ROLE_LABEL: Record<string, string> = {
@@ -37,6 +39,9 @@ export default async function SystemAdmin({
   const clinicList = db.prepare("SELECT id, name FROM clinics ORDER BY name").all() as ClinicOption[];
   const clinics = clinicList.length;
   const size = dbSizeBytes();
+  const verifiedClinicians = (
+    db.prepare("SELECT COUNT(*) AS n FROM clinician_profiles WHERE verification_status = 'verified'").get() as { n: number }
+  ).n;
   const devLink = sp.invited && sp.dev ? `/reset-password?token=${encodeURIComponent(sp.dev)}` : null;
 
   const hardened = !env.demoMode && env.mfaEnforced && env.cookieSecure && Boolean(env.metricsToken);
@@ -50,6 +55,7 @@ export default async function SystemAdmin({
     ["Metrics token", flag(Boolean(env.metricsToken))],
     ["Alert webhook", flag(Boolean(env.alertWebhookUrl))],
     ["Password-reset webhook", flag(Boolean(env.resetWebhookUrl))],
+    ["Notification webhook", flag(Boolean(env.notifyWebhookUrl))],
     ["Log level", env.logLevel],
     ["Database size", size === null ? "unknown" : `${(size / 1024).toFixed(0)} KiB`],
   ];
@@ -62,9 +68,9 @@ export default async function SystemAdmin({
           <div className="who">{u.email}</div>
         </div>
         <form action={signOut}>
-          <button className="icon-btn" type="submit" aria-label="Sign out">
-            ↩
-          </button>
+          <button className="btn btn--secondary btn--small" type="submit">
+              Sign out
+            </button>
         </form>
       </header>
       <h1 className="page-title">System administration</h1>
@@ -112,9 +118,35 @@ export default async function SystemAdmin({
           </div>
         </section>
 
+        <section className="card" aria-labelledby="create-clinic-heading" style={{ marginTop: 16 }}>
+          <h2 id="create-clinic-heading" className="card-title">
+            Add a clinic or hospital
+          </h2>
+          <p className="small" style={{ marginBottom: 12 }}>
+            Step 1 of onboarding a clinic. Then create its administrator, who invites and verifies the clinicians.
+          </p>
+          <form action={createClinic} className="form-grid">
+            <div className="field">
+              <label htmlFor="clinic-name">Clinic or hospital name</label>
+              <input id="clinic-name" className="input" name="name" maxLength={120} required />
+            </div>
+            <div className="field">
+              <label htmlFor="clinic-tz">Time zone</label>
+              <select id="clinic-tz" className="input" name="timezone" defaultValue="Africa/Lagos">
+                <option value="Africa/Lagos">Africa/Lagos (WAT)</option>
+                <option value="Europe/London">Europe/London</option>
+                <option value="America/New_York">America/New_York</option>
+              </select>
+            </div>
+            <button className="btn btn--secondary" type="submit">
+              Add clinic
+            </button>
+          </form>
+        </section>
+
         <section className="card" aria-labelledby="create-admin-heading" style={{ marginTop: 16 }}>
           <h2 id="create-admin-heading" className="card-title">
-            Create a clinic administrator
+            Step 2 · Create a clinic administrator
           </h2>
           <p className="small" style={{ marginBottom: 12 }}>
             The clinic administrator manages that clinic&apos;s clinicians and settings. They get an email link to set their own password.
@@ -161,6 +193,13 @@ export default async function SystemAdmin({
                 <div className="v">{v}</div>
               </div>
             ))}
+            <div className="row">
+              <div className="t">
+                <div className="l">Verified clinicians</div>
+                <div className="s">Clinic attestations; required before a patient can grant access</div>
+              </div>
+              <div className="v">{verifiedClinicians}</div>
+            </div>
           </div>
           <p className="small" style={{ marginTop: 10 }}>
             Values come from the process environment at boot. Change them in the deployment, not here.
