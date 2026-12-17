@@ -20,7 +20,7 @@ export default async function ResetPassword({ searchParams }: { searchParams: Pr
       {!token ? (
         <p className="sub">
           This reset link is incomplete.{" "}
-          <Link className="link" href="/forgot-password" style={{ color: "var(--accent-text)" }}>
+          <Link className="link" href="/forgot-password" style={{ color: "var(--apricot)" }}>
             Request a new one
           </Link>
           .

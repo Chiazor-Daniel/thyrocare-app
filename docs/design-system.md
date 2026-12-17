@@ -1,94 +1,85 @@
 # ThyroCare design system
 
-Updated: 2026-12-17. Direction: **Nord-inspired clinical structure with ThyroCare's own identity**.
-Nord Design System (Nordhealth) was the reference selected from `awesome-design-systems`: light,
-calm surfaces, clear type hierarchy, restrained borders and task-led composition. ThyroCare keeps
-its **apricot `#ffad71`** action accent, the dual-lobe brand mark and the luminous blue/apricot
-thyroid visual.
+Updated: 2026-12-17. Direction: **deep petrol clinical identity, refined** — the existing
+ThyroCare look with clearer hierarchy, richer background depth, consistent cards/buttons and
+fully styled form controls. **The Thyroid screen is the patient home.** `/today` redirects to
+`/thyroid`; there is no separate dashboard.
 
-## Tokens (`app/globals.css`)
+## Identity and tokens (`app/globals.css`)
 
 | Token | Value | Use |
 |---|---|---|
-| `--bg` | `#f4f7f8` | App canvas and pale chrome |
-| `--surface` | `#ffffff` | Cards, forms, sheets, rail |
-| `--surface-2` | `#eef3f5` | Inset controls and neutral pills |
-| `--text` | `#0b2a36` | Primary ink |
-| `--text-2` | `#28434e` | Secondary ink |
-| `--muted` | `#586e77` | Supporting copy, labels, metadata |
-| `--apricot` | `#ffad71` | Primary fills, active markers, chart accent |
-| `--apricot-ink` | `#3a1d0b` | Text on apricot fills |
-| `--accent-text` | `#934007` | Links and text accents on light surfaces |
-| `--accent-soft` | `#fff1e6` | Selected/active tints and avatars |
-| `--accent-line` | `#ffd2b3` | Warm dividers and attention borders |
-| `--line` / `--line-strong` | `#d8e3e7` / `#bfcfd5` | Dividers and control borders |
-| `--taken` / `-bg` / `-line` | `#116b50` / `#e8f6ef` / `#bfe4d3` | Confirmed, active, successful |
-| `--delayed` / `-bg` / `-line` | `#8a4a0e` / `#fff4e5` / `#eed2aa` | Attention, review needed |
-| `--missed` / `-bg` / `-line` | `#a32727` / `#fdeeee` / `#f1c5c5` | Danger, missed, emergency |
-| `--focus` | `#a94f15` | 3 px keyboard focus outline |
+| `--petrol` / `--petrol-deep` | `#062733` / `#041b24` | Deep brand and page base |
+| `--surface` / `--surface-2` / `--surface-3` | `#0f3542` / `#0a2c38` / `#164957` | Cards, insets, raised surfaces |
+| `--text` / `--text-2` | `#f4f8fa` / `#d6e6ea` | Primary and secondary ink |
+| `--muted` / `--muted-2` | `#a9c6cf` / `#86a7b2` | Supporting copy and metadata |
+| `--apricot` / `--apricot-bright` | `#ffad71` / `#ffc48f` | Primary action fill, focus warmth, chart accent |
+| `--apricot-ink` | `#3a1d0b` | Text on apricot buttons |
+| `--accent-soft` / `--accent-line` | `rgba(255,173,113,.12)` / `.38` | Active states and warm borders |
+| `--line` / `--line-strong` | `rgba(244,248,250,.11)` / `.22` | Dividers and controls |
+| `--taken`, `--missed`, `--delayed`, `--skipped` | `#9fe8c8`, `#ffb4b4`, `#ffc79b`, `#c9dde3` | Dose / clinical states, with tinted backgrounds |
+| `--focus` | `#ffb784` | 2 px keyboard focus outline |
+| `--card-grad` | multi-stop white + apricot highlight | Subtle top-left sheen on dark cards |
+| `--shadow-card` | inset highlight + deep soft shadow | Consistent card depth |
 
-`--petrol` (`#062733`) remains the deep brand colour. It is used on the focused `/thyroid`
-anatomy stage, the illuminated illustration card on Today, and the device frames on the public page.
-The `/thyroid` route scopes the dark stage tokens locally; the rest of the product stays light.
+Canvas: fixed layered radial gradients — apricot glow upper-left, teal glow upper-right, cool
+petrol lift from the bottom, over a deep diagonal gradient. It carries the warm-medical mood
+without decorative illustration clutter. The `/thyroid` stage keeps the luminous blue/paprika
+anatomy video as the focal identity.
 
-## Typography and spacing
+## Typography and layout
 
-- Typeface: **Plus Jakarta Sans** (`next/font/google`).
-- Display headings: 700 weight, tight tracking (`-0.04em`), 32–44 px responsive.
-- Body: 16 px / 1.45; supporting copy 15 px / 1.5; metadata 12–14 px.
-- Cards: 14 px radius, 1 px `--line` border, 22–24 px padding, near-flat `--shadow`.
-- Touch targets: controls and icon-only actions remain at least 44 px high.
-- Reading pages use a 680 px measure. Today uses a 1160 px max grid that collapses cleanly
-  before the 232 px desktop rail competes with its right column.
-
-## Composition rules
-
-1. **One primary action per view.** Apricot fills only the main action (`Start check-in`, `Send
-   message`, `Save …`). Secondary actions are white bordered buttons or text links.
-2. **Task first, then record.** Today answers: how am I, did I take my medicine, what needs my
-   attention? Details live in Thyroid, Journal, Records, Prepare and Care team.
-3. **No nested dashboard stack.** Summary cards repeat no data already visible beside them. Care
-   and messages appear where the patient acts on them.
-4. **Clinical state is explicit.** Pending, unconfirmed, missed, no response and confirmed have
-   different words and colours. A missing answer is never rendered as a miss.
-5. **Permission scope is visible near the control.** A read-only grant says why medication changes
-   are unavailable; the amend form exists only when `amend` is in the active grant.
-6. **Quiet secondary surfaces.** `Records` reads like one sheet with tabs, not a grid of cards.
-   Past care-team grants are collapsed under “Past access”; the active relationship stays primary.
-7. **Identity stays local and recognisable.** The thyroid illustration is a destination and a focal
-   object, not background wallpaper repeated on every page.
+- **Plus Jakarta Sans** (400/500/600/700); display headings 700–750 weight, tight tracking;
+  body 16px / 1.45.
+- Phone: 640px shell max-width; sticky dark glass bottom tabs (`Thyroid`, `Journal`, `Records`,
+  `Account`). Care team and Prepare visit are available in the Thyroid card and the rail.
+- Desktop (≥900px): the same tabs become a 232px dark glass rail with the signed-in user footer;
+  page content uses 680px reading columns or 1080px record/worklist columns.
+- Tablet/desktop Thyroid: floating anatomy stage on the left, 34vw panel on the right with
+  today’s dose, confirmed/pending TSH, Start check-in, and “Your care” anchored at the bottom.
+- Phone Thyroid: anatomy fills the stage; the bottom glass card carries medicine, dose answer
+  buttons, Start check-in, a compact pending-lab action when needed, and Care / Prepare links.
 
 ## Components
 
-- **Navigation:** four phone tabs (`Today`, `Journal`, `Records`, `Account`) with Care team and
-  Prepare visit inside Today; desktop turns the same nav into a white rail with Care links and a
-  signed-in user footer. `/thyroid` keeps the Today tab active.
-- **Cards:** white by default; `.attention-card` / `.checkin-card` use warm apricot tints, not
-  gradients or glass.
-- **Pills:** light tinted backgrounds with dark readable state text.
-- **Inputs:** white fill, `--line-strong` border, visible label, warm focus ring. Two time inputs
-  stack below their minimum comfortable width.
-- **Dialogs:** native `<dialog>` for dose edits and destructive confirmations; light surface,
-  scrim, clear cancel/confirm order.
-- **Toasts:** pale green success / pale red error, always paired with a readable status role.
-- **Print:** white paper, black text, hidden navigation and action buttons; verified through print
-  media emulation on the visit summary.
+- **Cards (`card`, `sheet`, `how-card`, `id-card`, `start-steps li`)** use the shared sheen
+  gradient, thin lit border, 18px radius and deep shadow. `attention-card` uses the warm accent
+  tint. No white cards, glassmorphism stacks or unrelated hues.
+- **Buttons:** primary is a warm apricot gradient with an inner highlight and glow; secondary is
+  a dark glass gradient with lit border; ghost is quiet until hover; danger is tinted red; all
+  keep 44–52px touch targets and white/apricot focus treatment.
+- **Forms:** every `input`, `select`, `textarea` shares a recessed dark gradient surface, 12px
+  radius, inset shadow, dark `color-scheme`, apricot caret and 3px warm focus ring. `select`
+  gets a custom chevron, hidden native arrow and dark option list. Time/date/checkbox/radio
+  controls follow the same dark theme. Invalid/disabled states remain legible.
+- **Pills and stamps:** translucent state-coloured fills with matching borders; confirmed,
+  pending/review, missed and unanswered are distinct in words and colour.
+- **Dose controls:** four equal glass buttons for first answer; once answered, an edit icon opens
+  a native confirmation dialog. Saving waits for the server before returning to checked state,
+  preventing an optimistic edit from bypassing confirmation.
+- **Data sheets:** Records is one continuous dark paper-like sheet with underlined tabs, readable
+  table rhythm, monospace/tabular numbers and phone-labelled stacked rows.
+
+## Flow decisions
+
+1. **Thyroid is home.** `/today` returns to `/thyroid`; session landing, setup completion, back
+   links and server-action redirects all use `/thyroid`.
+2. **Today’s task is obvious.** Take/answer today’s dose, check in, see confirmed latest TSH;
+   care shortcuts stay secondary. On desktop, pending labs appear once in the TSH row instead of
+   repeating a second alert under the CTA.
+3. **Clinical accuracy first.** An extracted, unconfirmed lab never shows its numeric value as
+   “Latest TSH”; it appears as “TSH report · Needs review — not confirmed · Review →” and links
+   straight to the report. Once confirmed, `Latest TSH` shows the value, unit, date and confirmed
+   status.
+4. **Care stays manageable.** Active grants are primary; expired/revoked history collapses under
+   “Past access”. End access is offered only on active grants.
+5. **Forms are part of the design.** No raw browser-default fields; controls, disclosures and
+   action buttons share one visual language across patient, clinician and admin pages.
 
 ## Do / don't
 
-- **Do** keep the apricot as a deliberate accent and primary action colour.
-- **Do** preserve the deep petrol + luminous thyroid illustration as the identity moment.
-- **Do** leave whitespace and let task ordering carry the hierarchy.
-- **Don't** reintroduce stacked duplicate dashboards, glass panels, decorative gradients or a
-  second accent hue.
-- **Don't** use light apricot as text on white; use `--accent-text` for readable links.
-- **Don't** rely on colour alone for dose, lab review or permission state.
-
-## Responsive and accessible baseline
-
-- Verified at 320, 390, 768, 900, 1024 and 1280 px across patient, clinician, admin, auth and
-  public routes (252 route/viewport combinations, zero overflow/accessibility structural findings).
-- Phone lab tables become labelled blocks; the clinician check-in filter grid becomes one column
-  at 320 px; the Today grid reflows when the desktop rail leaves less than ~700 px.
-- Keyboard focus is a 3 px `--focus` outline; reduced-motion disables animation/transition; print
-  hides app chrome.
+- **Do** keep the deep petrol canvas, luminous thyroid stage and apricot accent.
+- **Do** use gradients for depth in the canvas and subtle card sheen, not decorative noise.
+- **Don't** replace the product with a white dashboard or add a second home screen.
+- **Don't** reintroduce duplicate alert cards for the same item on desktop.
+- **Don't** use light-theme text colors on dark surfaces or remove input labels for looks.

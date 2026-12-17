@@ -157,5 +157,5 @@ export async function homeFor(u: User | null) {
   const p = db.prepare("SELECT setup_complete FROM patient_profiles WHERE user_id = ?").get(u.id) as
     | { setup_complete: number }
     | undefined;
-  return p?.setup_complete ? "/today" : "/setup";
+  return p?.setup_complete ? "/thyroid" : "/setup";
 }

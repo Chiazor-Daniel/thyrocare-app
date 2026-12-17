@@ -41,6 +41,7 @@ export default async function Thyroid({ searchParams }: { searchParams: Promise<
     .get(u.id) as { expires_at: string; display_name: string } | undefined;
   const teamDays = team ? daysUntil(team.expires_at) : null;
   const nextVisit = nextAppointmentForPatient(u.id);
+  const labsHref = !tsh && pendingTsh ? `/records/labs/${pendingTsh.report_id}` : "/records?tab=labs";
 
   return (
     <main className="page page--screen">
@@ -49,7 +50,7 @@ export default async function Thyroid({ searchParams }: { searchParams: Promise<
         <section className="panel">
           <Toast msg={sp.toast} />
           <header className="thy-head">
-            <Link className="brand" href="/today" aria-label="ThyroCare home">ThyroCare</Link>
+            <div className="brand">ThyroCare</div>
             <Link className="info" href="/settings" aria-label="Profile settings">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true">
                 <path d="M4 7h10M18 7h2M4 17h2M10 17h10" />
@@ -109,21 +110,21 @@ export default async function Thyroid({ searchParams }: { searchParams: Promise<
               )}
             </div>
 
-            <Link className="row row--labs" href="/records?tab=labs">
+            <Link className="row row--labs" href={labsHref}>
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M9.5 3.5h5M10.5 3.5V9L5.8 17a2 2 0 0 0 1.7 3h9a2 2 0 0 0 1.7-3L13.5 9V3.5" />
               </svg>
               <div className="t">
-                <div className="l">Latest TSH</div>
+                <div className="l">{tsh ? "Latest TSH" : pendingTsh ? "TSH report" : "Latest TSH"}</div>
                 <div className="s">
                   {tsh
                     ? `Sample: ${fmtDate(tsh.sample_date)} · confirmed`
                     : pendingTsh
-                      ? "Needs review — open the report"
+                      ? "Needs review — not confirmed"
                       : "No lab report yet · add one"}
                 </div>
               </div>
-              <div className="v">{tsh ? `${tsh.value_text} ${tsh.unit}` : pendingTsh ? `${pendingTsh.value_text} ${pendingTsh.unit}` : "—"}</div>
+              <div className="v">{tsh ? `${tsh.value_text} ${tsh.unit}` : pendingTsh ? "Review →" : "—"}</div>
             </Link>
           </div>
 
@@ -137,16 +138,11 @@ export default async function Thyroid({ searchParams }: { searchParams: Promise<
           </div>
 
           {pendingTsh && (
-            <Link className="attention" href="/records?tab=labs">
-              <span className="attention-label">Needs your attention</span>
-              <span className="attention-body">Review lab values from {fmtDate(pendingTsh.sample_date)}</span>
-            </Link>
-          )}
-
-          {unread > 0 && (
-            <Link className="attention" href="/prepare/share">
-              <span className="attention-label">{unread === 1 ? "New message" : `${unread} new messages`}</span>
-              <span className="attention-body">From your clinician</span>
+            <Link className="attention" href={labsHref}>
+              <span>
+                <span className="attention-label">Lab report needs review</span>
+                <span className="attention-body">Check the sample from {fmtDate(pendingTsh.sample_date)}</span>
+              </span>
             </Link>
           )}
 

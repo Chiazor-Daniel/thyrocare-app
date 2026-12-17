@@ -354,7 +354,6 @@ export async function updateProfile(formData: FormData) {
   });
   revalidatePath("/settings");
   revalidatePath("/thyroid");
-  revalidatePath("/today");
   redirect("/settings?toast=" + encodeURIComponent("Profile saved"));
 }
 
@@ -371,7 +370,6 @@ export async function logDose(formData: FormData) {
   inc("thyrocare_actions_total", "Server actions by outcome", { action: "dose", outcome: input.status });
   publish(u.id, "dose");
   revalidatePath("/thyroid");
-  revalidatePath("/today");
   revalidatePath("/records");
   revalidatePath("/journal");
 }
@@ -445,7 +443,6 @@ function applyMedication(patientId: number, actorId: number, input: MedicationIn
   inc("thyrocare_actions_total", "Server actions by outcome", { action: "medication", outcome: "saved" });
   publish(patientId, "dose");
   revalidatePath("/thyroid");
-  revalidatePath("/today");
 }
 
 export async function saveMedication(formData: FormData) {
@@ -509,9 +506,8 @@ export async function saveCheckIn(payload: unknown) {
   publish(u.id, "checkin");
   revalidatePath("/journal");
   revalidatePath("/thyroid");
-  revalidatePath("/today");
   const toast = screening.level === "none" ? "Check-in saved to your journal" : `${RED_FLAG_LABEL[screening.level]} — saved to your journal`;
-  redirect("/today?toast=" + encodeURIComponent(toast));
+  redirect("/thyroid?toast=" + encodeURIComponent(toast));
 }
 
 const STUB_RESULTS = [
@@ -601,7 +597,6 @@ export async function confirmLab(formData: FormData) {
   publish(u.id, "lab");
   revalidatePath("/records");
   revalidatePath("/thyroid");
-  revalidatePath("/today");
   redirect(`/records/labs/${reportId}?toast=` + encodeURIComponent("Values confirmed"));
 }
 
@@ -634,7 +629,6 @@ export async function correctLab(formData: FormData) {
   audit(u.id, u.id, "lab.corrected", "lab_report", reportId, { version: nextVersion, test: code });
   revalidatePath("/records");
   revalidatePath("/thyroid");
-  revalidatePath("/today");
   redirect(`/records/labs/${reportId}?toast=` + encodeURIComponent(`Corrected to version ${nextVersion}`));
 }
 

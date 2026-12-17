@@ -204,80 +204,70 @@ working demo data was not modified:
 - One cosmetic Vitest warning about `__dirname` in an ESM config appears in the
   log; it does not affect results.
 
-## Redesign verification — 2026-12-17 (Nord-inspired light pass, production build)
+## Dark identity refinement — 2026-12-17 (production build)
 
-Branch `design/task-first-experience` at post-revert baseline `4c232ac`; working database preserved.
+Final direction: keep the original dark ThyroCare identity, improve gradients/cards/buttons and
+theme all form controls; `/thyroid` is the home and `/today` redirects to it. The light pass was
+reverted before this verification. Working database preserved; browser mutations ran on fresh
+SQLite `.backup` copies with `TC_DB_PATH`/`TC_UPLOADS_DIR`.
 
 ### Automated
 
-- `npm run check`: **pass** — typegen, `tsc --noEmit`, ESLint, Vitest (`24` files, **144 tests**,
-  all passing) and coverage thresholds.
-- Coverage (`lib/**`): statements 86.60%, branches 72.12%, functions 87.07%, lines 90.28%.
-  `lib/queries.ts` 95.50% statements / 98.71% lines after adding `pendingResult`.
-- `npm run build`: **pass**; Next.js production build completes for patient, clinician, admin,
-  public and API routes.
+- `npm run check`: **pass** — typegen, `tsc --noEmit`, ESLint, Vitest **24 files / 144 tests**
+  with coverage thresholds met (statements 86.60%, branches 72.12%, functions 87.07%, lines 90.28%).
+- `npm run build`: **pass**; all app/API routes build.
 - `git diff --check`: pass.
-- New unit test: `pendingResult` returns an unconfirmed TSH separately while `latestResult`
-  keeps returning only the latest confirmed value; session/home tests updated for `/today`.
+- Added earlier in the pass and retained: `pendingResult` query test; session tests restored to
+  `/thyroid` home.
 
 ### Browser matrix
 
-A local production server was started on port `3100` against a disposable SQLite `.backup` copy.
-Chromium via Playwright loaded patient Amara and Grace routes, clinician routes, clinic/system
-admin routes, public/auth routes and `/status` at **320, 390, 768, 900, 1024 and 1280 px**
-(42 route instances × 6 widths = **252 page/viewport combinations**). Results: **0** findings for
-horizontal overflow (after excluding intentional horizontal scroll strips), duplicate IDs, missing
-image alt text, unnamed visible interactive controls, unlabeled visible form fields or console
-errors. The first matrix (before a clinician filter-grid fix and a 320 px medication-time fix)
-found and fixed real narrow-screen overflow.
+Production server on port `3100` against disposable database copies. Chromium/Playwright loaded
+40 route instances (public/auth, patient Amara and Grace, clinician, clinic/system admin) at
+**320, 390, 768, 900, 1024 and 1280 px** = **240 page/viewport combinations**. Result: **0**
+findings for horizontal overflow (excluding intentional horizontal scrollers), duplicate IDs,
+missing image alt, unnamed visible controls, unlabeled visible fields or console errors. `/today`
+was separately verified to redirect to `/thyroid` with dark shell and layered body gradients.
 
-### Interaction and permission checks (disposable database)
+### Interaction / permission checks (20/20 passed)
 
-19/19 checks passed in a production-build Playwright run:
-
-1. Grace Today shows pending lab review and “No confirmed lab values yet”; extracted 3.2 is not
-   presented as confirmed.
-2. Dose first answer records and shows `Taken` for today's row.
-3. The checked-state edit opens a confirmation dialog, replaces with `Delayed`, closes the dialog
-   and persists after reload. (This run found an optimistic-state race in `DoseResponse`; fixed
-   before the final pass.)
-4. Confirming extracted labs on `/records/labs/4` shows “Values confirmed”, clears Today's review
-   prompt and makes TSH 3.2 mIU/L with reference 0.4–4.0 patient-confirmed.
-5. Phone `Start check-in` opens `/check-in`; choosing Fatigue + Mild, Continue, Review, Save
-   redirects to Today with the confirmation toast and appends the entry to Journal.
-6. Chest pain + Severe shows the emergency flag; Save is disabled until acknowledgement, then
-   saves with the emergency flag in Journal.
-7. Care history tab loads and the event filter returns dose rows.
-8. Saving the profile from `/settings` produces “Profile saved”.
-9. Desktop 1280 px `Start check-in` opens the light `.checkin-sheet` at x≈819, width≈461 and closes
-   with Back.
-10. Amara Today displays TSH 3.2 mIU/L, reference 0.4–4.0, sample 28 Nov, patient-confirmed.
-11. Clinician read-only grant says medication changes were not included and renders no amend form.
-12. Clinician FHIR: patient 1 → 403 (no name leak); patient 2 → 200 with active grant.
-13. Adding `amend` in the disposable copy reveals the amend form; no overflow at 320 px.
-14. Unshared patient page shows generic “Record not shared” with no identity/value leakage.
-15. Clinician visiting `/today` redirects to `/clinician`.
-16. Revoking Grace's access ends the grant, closes clinician access to `/clinician/patients/2`
-    (generic denial) and removes Grace from the worklist.
-17. Clinic admin has no patient record text and receives 403 from patient FHIR; `/clinician`
-    redirects to `/clinic-admin`.
-18. System admin opening `/clinic-admin` redirects to `/system-admin`; FHIR Bundle → 403.
-19. Anonymous `/today`, `/clinician`, `/clinic-admin`, `/system-admin` all redirect to `/sign-in`.
+1. `/today` redirects to `/thyroid`; dark layered background present; H1 is “Your thyroid”.
+2. Grace’s unconfirmed lab is withheld from the numeric TSH display; mobile shows one compact
+   “Lab report needs review” action and no “3.2” value.
+3. Dose first answer records and shows `Taken`.
+4. Dose edit opens confirmation, closes after saving `Delayed`, and persists after reload.
+5. Confirming extracted lab values shows toast, removes the review prompt, stores TSH 3.2 mIU/L
+   confirmed, and shows `Patient-confirmed` in Records.
+6. Phone Start check-in saves Fatigue + Mild to the journal and returns to `/thyroid?toast=…`.
+7. Chest pain + Severe blocks save until acknowledgement; saved entry has emergency flag.
+8. Records Care history tab + event filter returns dose rows.
+9. Computed styles confirm themed inputs and selects (gradient surface, 12px radius, dark
+   color-scheme, custom select SVG chevron, `appearance: none`).
+10. Profile save shows “Profile saved”.
+11. Desktop Start check-in opens dark docked side sheet (x≈819, width≈461) and closes.
+12. Amara Thyroid home displays confirmed TSH 3.2 mIU/L.
+13. Clinician read-only grant hides amend form and shows read-only copy.
+14. Clinician FHIR: patient 1 → 403 (no name leak); patient 2 → 200.
+15. Adding `amend` in disposable copy reveals amend form and fits 320 px (scrollWidth 320).
+16. Unshared patient page leaks no identity/value; clinician opening `/thyroid` redirects to `/clinician`.
+17. Patient revoking access closes clinician record (generic denial) and removes Grace from worklist.
+18. Clinic admin has no patient text and gets 403 on FHIR; `/clinician` redirects to `/clinic-admin`.
+19. System admin `/clinic-admin` redirects to `/system-admin`; FHIR Bundle → 403.
+20. Anonymous `/thyroid`, `/clinician`, `/clinic-admin`, `/system-admin` all redirect to `/sign-in`.
 
 ### Accessibility / output checks
 
-- Keyboard Tab order on Today visits Account, Start check-in, Open journal and the four dose
-  buttons with a visible `3px solid` focus outline.
-- `prefers-reduced-motion: reduce`: page animation is `none`, button transition `0s`.
-- Print media on `/prepare/preview`: tabs and topbar hidden, white background, width stays 390 px
+- Keyboard Tab order on the home screen has visible 2px warm outline; primary buttons/CTA switch
+  focus outline to white for contrast on apricot.
+- `prefers-reduced-motion: reduce`: page animation `none`, transition `0s`.
+- Print media on `/prepare/preview`: tabs/topbar hidden, white background, width remains 390px
   with no horizontal overflow.
-- Clean production screenshots for phone/tablet/desktop and role surfaces are in
-  `docs/design-review/` (27 captures listed in `docs/redesign-audit.md`).
+- 27 clean dark production screenshots in `docs/design-review/`.
 
-### Not covered in this run
+### Not covered
 
-- No screen-reader walkthrough (VoiceOver/NVDA), physical-device test or moderated usability study.
-- Browser checks are ad hoc Playwright scripts, not checked into the repository as an E2E suite.
-- Admin staff verification, suspension/reactivation and clinic-edit form submissions were not
-  executed after the restyle; permission boundaries and page layouts were checked.
-- No 200% text-resize simulation was rerun in this pass; phone matrix includes 320 px.
+- No screen-reader (VoiceOver/NVDA), physical-device or moderated usability pass.
+- Browser checks are ad hoc Playwright scripts, not checked-in E2E tests.
+- Admin verification/suspension/clinic-edit submissions were not executed after restyling; access
+  boundaries and layouts were checked.
+- No 200% text-resize simulation was rerun; 320px phone width was covered.

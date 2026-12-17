@@ -14,8 +14,8 @@ export default async function Start() {
   return (
     <main className="page">
       <header className="topbar">
-        <Link className="back" href="/today">
-          ← Today
+        <Link className="back" href="/thyroid">
+          ← Thyroid
         </Link>
         <span className="tiny">Getting started</span>
       </header>

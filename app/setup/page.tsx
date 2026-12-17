@@ -8,7 +8,7 @@ export default async function Setup({ searchParams }: { searchParams: Promise<{ 
   const u = await requirePatient();
   const sp = await searchParams;
   const profile = db.prepare("SELECT * FROM patient_profiles WHERE user_id = ?").get(u.id) as PatientProfileRow | undefined;
-  if (profile?.setup_complete) redirect("/today");
+  if (profile?.setup_complete) redirect("/thyroid");
 
   return (
     <main className="page" style={{ maxWidth: 560, margin: "0 auto", width: "100%" }}>

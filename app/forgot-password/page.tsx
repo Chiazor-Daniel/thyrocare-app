@@ -47,13 +47,13 @@ export default async function ForgotPassword({
       {devLink && (
         <p className="small" style={{ marginBottom: 18 }}>
           No email service is configured.{" "}
-          <Link className="link" href={devLink} style={{ color: "var(--accent-text)" }}>
+          <Link className="link" href={devLink} style={{ color: "var(--apricot)" }}>
             Open the reset link
           </Link>
         </p>
       )}
       <p className="small" style={{ marginBottom: 18 }}>
-        <Link className="link" href="/sign-in" style={{ color: "var(--accent-text)" }}>
+        <Link className="link" href="/sign-in" style={{ color: "var(--apricot)" }}>
           Back to sign in
         </Link>
       </p>

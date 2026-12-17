@@ -15,8 +15,8 @@ export default async function CheckIn() {
   return (
     <main className="page">
       <header className="topbar">
-        <Link className="back" href="/today">
-          ← Today
+        <Link className="back" href="/thyroid">
+          ← Thyroid
         </Link>
         <span className="tiny">Check-in</span>
       </header>

@@ -76,8 +76,8 @@ export default async function Medications({ searchParams }: { searchParams: Prom
   return (
     <main className="page" style={{ maxWidth: 560, margin: "0 auto", width: "100%" }}>
       <header className="topbar">
-        <Link className="back" href="/today">
-          ← Today
+        <Link className="back" href="/thyroid">
+          ← Thyroid
         </Link>
         <span className="tiny">Medication</span>
       </header>

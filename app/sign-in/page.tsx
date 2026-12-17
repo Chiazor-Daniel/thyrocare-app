@@ -71,10 +71,10 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<{
         </button>
       </form>
       <p className="small signin-links">
-        <Link className="link" href="/register" style={{ color: "var(--accent-text)" }}>
+        <Link className="link" href="/register" style={{ color: "var(--apricot)" }}>
           Create an account
         </Link>
-        <Link className="link" href="/forgot-password" style={{ color: "var(--accent-text)" }}>
+        <Link className="link" href="/forgot-password" style={{ color: "var(--apricot)" }}>
           Forgot password?
         </Link>
       </p>

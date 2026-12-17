@@ -27,8 +27,8 @@ export default function Error({ error, reset }: { error: Error & { digest?: stri
             <button className="btn btn--primary" type="button" onClick={reset}>
               Retry this page
             </button>
-            <Link className="btn btn--secondary" href="/today">
-              Go to Today
+            <Link className="btn btn--secondary" href="/thyroid">
+              Go to my thyroid
             </Link>
           </div>
         </section>

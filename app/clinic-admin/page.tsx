@@ -77,7 +77,7 @@ export default async function ClinicAdmin({
               <>
                 {" "}
                 No email service is configured —{" "}
-                <Link className="link" href={`/reset-password?token=${encodeURIComponent(sp.dev)}`} style={{ color: "var(--accent-text)" }}>
+                <Link className="link" href={`/reset-password?token=${encodeURIComponent(sp.dev)}`} style={{ color: "var(--apricot)" }}>
                   open the reset link
                 </Link>
                 .
@@ -216,7 +216,7 @@ export default async function ClinicAdmin({
 
             <p className="small" style={{ marginTop: 18 }}>
               Looking for patient records? A clinician sees only patients who shared a record with them.{" "}
-              <Link className="link" href="/sign-in" style={{ color: "var(--accent-text)" }}>
+              <Link className="link" href="/sign-in" style={{ color: "var(--apricot)" }}>
                 Switch account
               </Link>
             </p>

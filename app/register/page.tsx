@@ -46,7 +46,7 @@ export default async function Register({ searchParams }: { searchParams: Promise
       </form>
       <p className="small" style={{ marginBottom: 18 }}>
         Already have an account?{" "}
-        <Link className="link" href="/sign-in" style={{ color: "var(--accent-text)" }}>
+        <Link className="link" href="/sign-in" style={{ color: "var(--apricot)" }}>
           Sign in
         </Link>
       </p>

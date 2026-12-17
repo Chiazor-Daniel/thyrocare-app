@@ -56,8 +56,8 @@ export default async function Prepare({
   return (
     <main className="page">
       <header className="topbar">
-        <Link className="back" href="/today">
-          ← Today
+        <Link className="back" href="/thyroid">
+          ← Thyroid
         </Link>
         <span className="tiny">Prepare</span>
       </header>
