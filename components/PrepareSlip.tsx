@@ -35,7 +35,7 @@ export default function PrepareSlip({ name }: { name: string }) {
       <header className="sheet-head">
         <div>
           <div className="name">{name}</div>
-          <div className="kind">Access slip</div>
+          <div className="kind">Visit summary</div>
         </div>
         <div className="date">For your next appointment</div>
       </header>

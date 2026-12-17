@@ -116,6 +116,20 @@ export function latestResult(patientId: number, code = "TSH", confirmedOnly = tr
     | undefined;
 }
 
+/** Latest current value that the patient has not confirmed yet. */
+export function pendingResult(patientId: number, code = "TSH") {
+  return db
+    .prepare(
+      `SELECT r.test_code, r.value_text, r.unit, r.ref_text, r.version, lr.sample_date, lr.id AS report_id
+       FROM lab_results r JOIN lab_reports lr ON lr.id = r.report_id
+       WHERE lr.patient_id = ? AND r.test_code = ? AND r.is_current = 1 AND r.confirmed_at IS NULL
+       ORDER BY lr.sample_date DESC, r.version DESC, r.id DESC LIMIT 1`
+    )
+    .get(patientId, code) as
+    | { test_code: string; value_text: string; unit: string; ref_text: string; version: number; sample_date: string; report_id: number }
+    | undefined;
+}
+
 export type TrendPoint = { date: string; value: number; valueText: string };
 export type Trend = { code: string; unit: string; points: TrendPoint[]; refLow: number | null; refHigh: number | null };
 

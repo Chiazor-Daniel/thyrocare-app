@@ -94,8 +94,8 @@ describe("guards", () => {
     await expect(requirePatient()).rejects.toThrow("REDIRECT:/clinician");
     await expect(requireClinicAdmin()).rejects.toThrow("REDIRECT:/clinician");
     await setUser(1);
-    await expect(requireClinician()).rejects.toThrow("REDIRECT:/thyroid");
-    await expect(requireClinicAdmin()).rejects.toThrow("REDIRECT:/thyroid");
+    await expect(requireClinician()).rejects.toThrow("REDIRECT:/today");
+    await expect(requireClinicAdmin()).rejects.toThrow("REDIRECT:/today");
     expect((await requirePatient()).id).toBe(1);
     await setUser(4);
     await expect(requirePatient()).rejects.toThrow("REDIRECT:/clinic-admin");
@@ -125,6 +125,6 @@ describe("homeFor", () => {
     db.prepare("UPDATE patient_profiles SET setup_complete = 0 WHERE user_id = 2").run();
     expect(await homeFor(patient)).toBe("/setup");
     db.prepare("UPDATE patient_profiles SET setup_complete = 1 WHERE user_id = 2").run();
-    expect(await homeFor(patient)).toBe("/thyroid");
+    expect(await homeFor(patient)).toBe("/today");
   });
 });

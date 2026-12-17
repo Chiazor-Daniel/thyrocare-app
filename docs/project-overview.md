@@ -184,7 +184,7 @@ length? does the clinician see enough to be useful, and no more?
   patient
 - `lib/care.ts` — invites, grants, messages, views
 - `lib/db.ts` — schema, migrations and the demo seed
-- `npm run check` — typegen, typecheck, lint, 143 tests with coverage
+- `npm run check` — typegen, typecheck, lint, 144 tests with coverage
 - `npm run build`
 
 ## 11. Honest limits

@@ -6,7 +6,7 @@ import NextDose from "@/components/NextDose";
 import { logDose } from "@/app/actions";
 import { requirePatient } from "@/lib/session";
 import { db } from "@/lib/db";
-import { ensureDoseToday, fmtDate, fmtTime, getDoseToday, getMedication, latestResult, localDateIn, patientTimezone } from "@/lib/queries";
+import { ensureDoseToday, fmtDate, fmtTime, getDoseToday, getMedication, latestResult, pendingResult, localDateIn, patientTimezone } from "@/lib/queries";
 import { displayStatus } from "@/lib/rules";
 import { daysUntil, nextAppointmentForPatient, unreadMessages } from "@/lib/care";
 import { nextDoseAt } from "@/lib/schedule";
@@ -21,7 +21,7 @@ export default async function Thyroid({ searchParams }: { searchParams: Promise<
   ensureDoseToday(u.id);
   const dose = getDoseToday(u.id);
   const tsh = latestResult(u.id, "TSH");
-  const pendingTsh = latestResult(u.id, "TSH", false);
+  const pendingTsh = pendingResult(u.id, "TSH");
   const status = dose?.response_status ?? "unanswered";
   const pillStatus = dose ? displayStatus(status, dose.scheduled_at) : status;
   const time = med ? fmtTime(JSON.parse(med.times_json)[0]) : "";
@@ -49,7 +49,7 @@ export default async function Thyroid({ searchParams }: { searchParams: Promise<
         <section className="panel">
           <Toast msg={sp.toast} />
           <header className="thy-head">
-            <div className="brand">ThyroCare</div>
+            <Link className="brand" href="/today" aria-label="ThyroCare home">ThyroCare</Link>
             <Link className="info" href="/settings" aria-label="Profile settings">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true">
                 <path d="M4 7h10M18 7h2M4 17h2M10 17h10" />

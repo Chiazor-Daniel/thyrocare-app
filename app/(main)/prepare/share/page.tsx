@@ -95,6 +95,7 @@ export default async function Share({
     )
     .all(u.id) as GrantRow[];
   const active = grants.filter((g) => grantStatus(g) === "active");
+  const past = grants.filter((g) => grantStatus(g) !== "active");
   const hasTeam = active.length > 0;
   const expiring = active.filter((g) => daysUntil(g.expires_at) <= 3);
   const invites = openInvites(u.id);
@@ -140,12 +141,13 @@ export default async function Share({
           </section>
         )}
 
-        {hasTeam && (
+        {grants.length > 0 && (
           <section className="card" id="care-team">
             <span className="card-title">Care team</span>
-            {grants.map((g) => {
-              const status = grantStatus(g);
-              const receipt = grantNoticeFor(u.id, g.id);
+            {active.length === 0 && (
+              <p className="small muted">No one currently has access. Add a clinician below when you want to share.</p>
+            )}
+            {active.map((g) => {
               const grantViews = views.filter((v) => v.grant_id === g.id);
               return (
                 <div className="row" key={g.id} style={{ alignItems: "flex-start" }}>
@@ -158,78 +160,91 @@ export default async function Share({
                       {ROLE_LABEL[g.role ?? "clinician"] ?? "Clinician"} · {scopeText(g)}
                     </div>
                     <div className="s">
-                      {status === "active"
-                        ? `${daysLeftLabel(g.expires_at)} · until ${shortDate(g.expires_at)}`
-                        : status === "revoked"
-                          ? `Ended ${shortDate(g.revoked_at as string)}${g.end_reason === "replaced" ? " (replaced)" : ""}${
-                              receipt ? ` · notice ${deliveryText(receipt.delivery_status)}` : ""
-                            }`
-                          : `Expired ${shortDate(g.expires_at)}`}
+                      {daysLeftLabel(g.expires_at)} · until {shortDate(g.expires_at)}
                     </div>
-                    {status === "active" && (
-                      <div className="meter" aria-hidden="true">
-                        <i style={{ width: `${grantRemainingPct(g.created_at, g.expires_at)}%` }} />
-                      </div>
-                    )}
+                    <div className="meter" aria-hidden="true">
+                      <i style={{ width: `${grantRemainingPct(g.created_at, g.expires_at)}%` }} />
+                    </div>
                     {grantViews.length > 0 && <div className="s">Last opened {shortDate(grantViews[0].viewed_at)}</div>}
-                    {status !== "revoked" && (
-                      <>
-                        <details className="manage">
-                        <summary className="link">Change role or renew</summary>
-                        <form action={setGrantRoleAction} className="inline-form">
-                          <input type="hidden" name="grantId" value={g.id} />
-                          <select
-                            className="input"
-                            name="role"
-                            defaultValue={g.role ?? "clinician"}
-                            aria-label="Care-team role"
-                          >
-                            <option value="primary">Primary clinician</option>
-                            <option value="specialist">Specialist</option>
-                            <option value="other">Care team</option>
-                            <option value="clinician">Clinician</option>
-                          </select>
-                          <button className="btn btn--secondary btn--small" type="submit">
-                            Save role
-                          </button>
-                        </form>
-                        <form action={renewGrant} className="inline-form">
-                          <input type="hidden" name="grantId" value={g.id} />
-                          <select className="input" name="days" defaultValue="7" aria-label="Renewal length">
-                            <option value="7">+7 days</option>
-                            <option value="30">+30 days</option>
-                            <option value="90">+90 days</option>
-                          </select>
-                          <button className="btn btn--secondary btn--small" type="submit">
-                            Renew
-                          </button>
-                        </form>
-                        </details>
-                      </>
-                    )}
+                    <details className="manage">
+                      <summary className="link">Change role or renew</summary>
+                      <form action={setGrantRoleAction} className="inline-form">
+                        <input type="hidden" name="grantId" value={g.id} />
+                        <select
+                          className="input"
+                          name="role"
+                          defaultValue={g.role ?? "clinician"}
+                          aria-label="Care-team role"
+                        >
+                          <option value="primary">Primary clinician</option>
+                          <option value="specialist">Specialist</option>
+                          <option value="other">Care team</option>
+                          <option value="clinician">Clinician</option>
+                        </select>
+                        <button className="btn btn--secondary btn--small" type="submit">
+                          Save role
+                        </button>
+                      </form>
+                      <form action={renewGrant} className="inline-form">
+                        <input type="hidden" name="grantId" value={g.id} />
+                        <select className="input" name="days" defaultValue="7" aria-label="Renewal length">
+                          <option value="7">+7 days</option>
+                          <option value="30">+30 days</option>
+                          <option value="90">+90 days</option>
+                        </select>
+                        <button className="btn btn--secondary btn--small" type="submit">
+                          Renew
+                        </button>
+                      </form>
+                    </details>
                   </div>
                   <div className="stack" style={{ alignItems: "flex-end", gap: 6 }}>
-                    <span className={`pill ${status === "active" ? "pill--live" : "pill--off"}`}>
-                      {status === "active" ? "Active" : status === "revoked" ? "Revoked" : "Expired"}
-                    </span>
-                    {status !== "revoked" && (
-                      <ConfirmSubmit
-                        action={revokeGrant}
-                        fields={{ grantId: g.id }}
-                        title={`End ${g.clinician}'s access?`}
-                        body="They lose the record at once and are notified. A file they already downloaded cannot be recalled."
-                        confirm="End access"
-                        trigger="End access"
-                        className="btn btn--danger btn--small"
-                      />
-                    )}
+                    <span className="pill pill--live">Active</span>
+                    <ConfirmSubmit
+                      action={revokeGrant}
+                      fields={{ grantId: g.id }}
+                      title={`End ${g.clinician}'s access?`}
+                      body="They lose the record at once and are notified. A file they already downloaded cannot be recalled."
+                      confirm="End access"
+                      trigger="End access"
+                      className="btn btn--danger btn--small"
+                    />
                   </div>
                 </div>
               );
             })}
-            <p className="tiny" style={{ marginTop: 12 }}>
-              Revoking cuts future access at once. The clinician&apos;s list and any open record go back to denied.
-            </p>
+            {active.length > 0 && (
+              <p className="tiny" style={{ marginTop: 12 }}>
+                Ending access cuts future access at once. The clinician&apos;s list and any open record go back to denied.
+              </p>
+            )}
+            {past.length > 0 && (
+              <details className="past-grants">
+                <summary>Past access ({past.length})</summary>
+                <div className="past-grants-list">
+                  {past.map((g) => {
+                    const status = grantStatus(g);
+                    const receipt = grantNoticeFor(u.id, g.id);
+                    return (
+                      <div className="past-grant" key={g.id}>
+                        <div>
+                          <b>{g.clinician}</b>
+                          {g.clinic_name ? <span> · {g.clinic_name}</span> : null}
+                        </div>
+                        <div className="tiny">{scopeText(g)}</div>
+                        <div className="tiny">
+                          {status === "revoked"
+                            ? `Ended ${shortDate(g.revoked_at as string)}${g.end_reason === "replaced" ? " (replaced)" : ""}${
+                                receipt ? ` · notice ${deliveryText(receipt.delivery_status)}` : ""
+                              }`
+                            : `Expired ${shortDate(g.expires_at)}`}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </details>
+            )}
           </section>
         )}
 

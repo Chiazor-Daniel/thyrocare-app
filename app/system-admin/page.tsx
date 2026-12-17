@@ -88,7 +88,7 @@ export default async function SystemAdmin({
               <>
                 {" "}
                 No email service is configured —{" "}
-                <Link className="link" href={devLink} style={{ color: "var(--apricot)" }}>
+                <Link className="link" href={devLink} style={{ color: "var(--accent-text)" }}>
                   open the reset link
                 </Link>
                 .

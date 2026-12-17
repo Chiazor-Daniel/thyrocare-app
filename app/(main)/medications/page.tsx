@@ -44,15 +44,14 @@ export default async function Medications({ searchParams }: { searchParams: Prom
       </div>
       <div className="field">
         <label htmlFor="times">Dose times</label>
-        <div style={{ display: "flex", gap: 10 }}>
-          <input id="times" className="input" name="times" type="time" defaultValue={times[0] ?? "07:00"} required style={{ flex: 1 }} />
+        <div className="dose-times">
+          <input id="times" className="input" name="times" type="time" defaultValue={times[0] ?? "07:00"} required />
           <input
             className="input"
             name="times"
             type="time"
             defaultValue={second}
             aria-label="Second dose time (optional)"
-            style={{ flex: 1 }}
           />
         </div>
         <span className="form-help">Leave the second time blank if you take it once a day. Times use your profile time zone.</span>
@@ -77,8 +76,8 @@ export default async function Medications({ searchParams }: { searchParams: Prom
   return (
     <main className="page" style={{ maxWidth: 560, margin: "0 auto", width: "100%" }}>
       <header className="topbar">
-        <Link className="back" href="/thyroid">
-          ← Thyroid
+        <Link className="back" href="/today">
+          ← Today
         </Link>
         <span className="tiny">Medication</span>
       </header>

@@ -13,6 +13,7 @@ import {
   localDateIn,
   patientOverview,
   patientTimezone,
+  pendingResult,
   weekStrip,
 } from "@/lib/queries";
 import { doseInstantOn } from "@/lib/schedule";
@@ -87,6 +88,19 @@ describe("patient data", () => {
     expect(tsh?.value_text).toBe("3.2");
     expect(tsh?.report_id).toBeTypeOf("number");
     expect(latestResult(1, "NOPE")).toBeUndefined();
+  });
+
+  it("keeps an unconfirmed result out of latestResult and exposes it only as pending", () => {
+    const original = db.prepare("SELECT confirmed_at FROM lab_results WHERE report_id = 2 AND test_code = 'TSH'").get() as {
+      confirmed_at: string;
+    };
+    try {
+      db.prepare("UPDATE lab_results SET confirmed_at = NULL WHERE report_id = 2 AND test_code = 'TSH'").run();
+      expect(latestResult(1, "TSH")?.value_text).toBe("3.8");
+      expect(pendingResult(1, "TSH")).toMatchObject({ value_text: "3.2", report_id: 2, unit: "mIU/L" });
+    } finally {
+      db.prepare("UPDATE lab_results SET confirmed_at = ? WHERE report_id = 2 AND test_code = 'TSH'").run(original.confirmed_at);
+    }
   });
 
   it("keeps one trend point per sample date at the highest version", () => {

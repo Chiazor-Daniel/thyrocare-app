@@ -238,7 +238,7 @@ export default async function PatientRecord({
             )}
           </div>
           <form method="get" className="form-grid" style={{ marginTop: 8 }}>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+            <div className="filter-grid">
               <label className="field">
                 <span className="field-label">Symptom</span>
                 <select className="input" name="sym" defaultValue={label}>
@@ -385,9 +385,9 @@ export default async function PatientRecord({
             </div>
             <div className="field">
               <label htmlFor="med-time">Dose times</label>
-              <div style={{ display: "flex", gap: 10 }}>
-                <input id="med-time" className="input" name="times" type="time" defaultValue={medTimes[0] ?? "07:00"} required style={{ flex: 1 }} />
-                <input className="input" name="times" type="time" defaultValue={medTimes[1] ?? ""} aria-label="Second dose time (optional)" style={{ flex: 1 }} />
+              <div className="dose-times">
+                <input id="med-time" className="input" name="times" type="time" defaultValue={medTimes[0] ?? "07:00"} required />
+                <input className="input" name="times" type="time" defaultValue={medTimes[1] ?? ""} aria-label="Second dose time (optional)" />
               </div>
             </div>
             <div className="field">
@@ -416,7 +416,7 @@ export default async function PatientRecord({
           <p className="tiny">The patient reads this on Shared access; replies arrive here. The notice never includes the message text.</p>
           <form action={sendPatientMessage} className="stack" style={{ marginTop: 10 }}>
             <input type="hidden" name="patientId" value={patientId} />
-            <textarea className="input" name="body" rows={3} maxLength={2000} required placeholder="A short note the patient can read…" />
+            <textarea className="input" name="body" rows={3} maxLength={2000} required aria-label="Message to the patient" placeholder="A short note the patient can read…" />
             <button className="btn btn--primary btn--small" type="submit">
               Send message
             </button>
@@ -463,7 +463,7 @@ export default async function PatientRecord({
               {a.status === "scheduled" && (a.clinician_id === u.id || a.clinician_id === null) && (
                 <form action={completeAppointmentAction} className="stack" style={{ alignItems: "flex-end", minWidth: 220 }}>
                   <input type="hidden" name="appointmentId" value={a.id} />
-                  <textarea className="input" name="note" rows={2} maxLength={2000} required placeholder="Post-visit note for the patient" />
+                  <textarea className="input" name="note" rows={2} maxLength={2000} required aria-label="Post-visit note for the patient" placeholder="Post-visit note for the patient" />
                   <button className="btn btn--secondary btn--small" type="submit">
                     Save visit note
                   </button>
@@ -478,7 +478,7 @@ export default async function PatientRecord({
           <p className="tiny">Notes are private to you; the patient does not see them.</p>
           <form action={saveClinicianNote} className="stack" style={{ marginTop: 10 }}>
             <input type="hidden" name="patientId" value={patientId} />
-            <textarea className="input" name="note" rows={3} maxLength={2000} required placeholder="What to remember before the visit…" />
+            <textarea className="input" name="note" rows={3} maxLength={2000} required aria-label="Private note for yourself" placeholder="What to remember before the visit…" />
             <button className="btn btn--primary btn--small" type="submit">
               Save note
             </button>

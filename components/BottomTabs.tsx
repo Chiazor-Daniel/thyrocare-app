@@ -6,12 +6,12 @@ import { signOut } from "@/app/actions";
 
 const items = [
   {
-    href: "/thyroid",
-    label: "Thyroid",
+    href: "/today",
+    label: "Today",
     icon: (
       <>
-        <ellipse cx="8.3" cy="12" rx="3.6" ry="5.2" />
-        <ellipse cx="15.7" cy="12" rx="3.6" ry="5.2" />
+        <path d="M4.5 11.5 12 5l7.5 6.5" strokeLinejoin="round" />
+        <path d="M6.5 10.5V19h11v-8.5" strokeLinejoin="round" />
       </>
     ),
   },
@@ -70,7 +70,11 @@ const careItems = [
 
 export default function BottomTabs({ name, role }: { name: string; role: string }) {
   const path = usePathname();
-  const isActive = (href: string) => path === href || path.startsWith(href + "/");
+  const isActive = (href: string) => {
+    if (href === "/today") return path === "/today" || path === "/thyroid";
+    if (href === "/prepare") return path === "/prepare" || path === "/prepare/preview";
+    return path === href || path.startsWith(href + "/");
+  };
   const initials = name
     .split(" ")
     .map((w) => w[0])

@@ -230,7 +230,7 @@ export default async function Records({
                 {med && todayUnanswered && (
                   <p className="tiny" style={{ marginTop: 10 }}>
                     Missing answers stay &ldquo;No response&rdquo;.{" "}
-                    <Link className="link link--inline" href="/thyroid">
+                    <Link className="link link--inline" href="/today">
                       Answer today&apos;s dose →
                     </Link>
                   </p>

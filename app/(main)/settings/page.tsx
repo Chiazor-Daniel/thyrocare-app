@@ -13,8 +13,8 @@ export default async function Settings({ searchParams }: { searchParams: Promise
   return (
     <main className="page" style={{ maxWidth: 560, margin: "0 auto", width: "100%" }}>
       <header className="topbar">
-        <Link className="back" href="/thyroid">
-          ← Thyroid
+        <Link className="back" href="/today">
+          ← Today
         </Link>
         <span className="tiny">Profile</span>
       </header>

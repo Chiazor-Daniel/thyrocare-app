@@ -124,8 +124,8 @@ export default async function Home() {
           <div className="landing-phones">
             <figure className="phone phone--a">
               <Image
-                src="/landing/app-thyroid.webp"
-                alt="The thyroid screen: an anatomical head with the thyroid gland highlighted, today's levothyroxine dose with Taken, Delayed, Skipped and Missed buttons, and a Start check-in button."
+                src="/landing/app-today.webp"
+                alt="The Today screen: a daily check-in, today's levothyroxine dose with Taken, Delayed, Skipped and Missed buttons, and the latest confirmed lab result."
                 width={780}
                 height={1688}
                 sizes="(max-width: 959px) 70vw, 300px"
@@ -133,7 +133,7 @@ export default async function Home() {
               />
             </figure>
             <figure className="phone phone--b" aria-hidden="true">
-              <Image src="/landing/app-checkin.webp" alt="" width={780} height={1688} sizes="250px" />
+              <Image src="/landing/app-checkin-screen.webp" alt="" width={780} height={1688} sizes="250px" />
             </figure>
           </div>
         </section>
@@ -172,8 +172,8 @@ export default async function Home() {
             </div>
             <figure className="phone phone--share">
               <Image
-                src="/landing/app-share.webp"
-                alt="The Shared access screen: create a one-time code, choose whether lab results, original files and medication changes are included, and set how long access lasts."
+                src="/landing/app-share-screen.webp"
+                alt="The Shared access screen: who currently has access, what each person can see, when access ends, and messages with the care team."
                 width={780}
                 height={1688}
                 sizes="(max-width: 959px) 70vw, 320px"

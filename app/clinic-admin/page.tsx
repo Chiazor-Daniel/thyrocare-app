@@ -77,7 +77,7 @@ export default async function ClinicAdmin({
               <>
                 {" "}
                 No email service is configured —{" "}
-                <Link className="link" href={`/reset-password?token=${encodeURIComponent(sp.dev)}`} style={{ color: "var(--apricot)" }}>
+                <Link className="link" href={`/reset-password?token=${encodeURIComponent(sp.dev)}`} style={{ color: "var(--accent-text)" }}>
                   open the reset link
                 </Link>
                 .
@@ -105,7 +105,7 @@ export default async function ClinicAdmin({
                   const status = s.account_status ?? "active";
                   return (
                     <div key={s.id} className="row" style={{ alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-                      <div style={{ flex: 1, minWidth: 260 }}>
+                      <div style={{ flex: "1 1 180px", minWidth: 0 }}>
                         <div style={{ fontWeight: 600 }}>{s.display_name}</div>
                         <div className="small">
                           {s.title || "Clinician"} · {s.email}
@@ -124,7 +124,7 @@ export default async function ClinicAdmin({
                         </span>
                       )}
                       {s.verification_status !== "verified" && (
-                        <form action={verifyClinician} style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                        <form action={verifyClinician} style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
                           <input type="hidden" name="userId" value={s.id} />
                           <input
                             className="input"
@@ -133,7 +133,7 @@ export default async function ClinicAdmin({
                             maxLength={40}
                             required
                             aria-label={`Registration number for ${s.display_name}`}
-                            style={{ width: 150 }}
+                            style={{ flex: "1 1 130px", minWidth: 0, width: 150 }}
                           />
                           <button className="btn btn--secondary btn--small" type="submit">
                             Verify
@@ -216,7 +216,7 @@ export default async function ClinicAdmin({
 
             <p className="small" style={{ marginTop: 18 }}>
               Looking for patient records? A clinician sees only patients who shared a record with them.{" "}
-              <Link className="link" href="/sign-in" style={{ color: "var(--apricot)" }}>
+              <Link className="link" href="/sign-in" style={{ color: "var(--accent-text)" }}>
                 Switch account
               </Link>
             </p>

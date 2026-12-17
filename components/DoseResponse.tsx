@@ -17,16 +17,24 @@ export default function DoseResponse({ eventId, current, recordedAt, action }: P
   const answered = current !== null && STATUSES.includes(current as (typeof STATUSES)[number]);
   const [editing, setEditing] = useState(!answered);
   const [pending, setPending] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 
   async function submit(formData: FormData) {
-    setEditing(false);
-    setPending(null);
-    await action(formData);
+    setSaving(true);
+    try {
+      await action(formData);
+      if (dialogRef.current?.open) dialogRef.current.close();
+      setPending(null);
+      setEditing(false);
+    } finally {
+      setSaving(false);
+    }
   }
 
   const choose = (s: string) => {
+    if (saving) return;
     if (s === current) {
       setEditing(false);
       return;
@@ -49,7 +57,7 @@ export default function DoseResponse({ eventId, current, recordedAt, action }: P
         <div className="dose">
           <div className="seg">
             {STATUSES.map((s) => (
-              <button key={s} type="button" aria-pressed={current === s} onClick={() => choose(s)}>
+              <button key={s} type="button" aria-pressed={current === s} disabled={saving} onClick={() => choose(s)}>
                 {LABEL[s]}
               </button>
             ))}
@@ -101,8 +109,8 @@ export default function DoseResponse({ eventId, current, recordedAt, action }: P
           <form action={submit}>
             <input type="hidden" name="eventId" value={eventId} />
             <input type="hidden" name="status" value={pending ?? ""} />
-            <button className="btn btn--primary" type="submit">
-              Change to {LABEL[pending ?? ""] ?? ""}
+            <button className="btn btn--primary" type="submit" disabled={saving}>
+              {saving ? "Saving…" : `Change to ${LABEL[pending ?? ""] ?? ""}`}
             </button>
           </form>
         </div>
