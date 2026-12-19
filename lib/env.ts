@@ -30,6 +30,10 @@ const schema = z.object({
   CLINICIAN_VERIFY_TOKEN: z.string().optional(),
   RESET_WEBHOOK_URL: z.url().optional(),
   APP_BASE_URL: z.url().default("http://localhost:3000"),
+  // First system administrator on a clean install (DEMO_MODE=0). The one-time
+  // setup link is written to the server log; see lib/db.ts ensureBootstrapAdmin.
+  BOOTSTRAP_ADMIN_EMAIL: z.email().optional(),
+  BOOTSTRAP_ADMIN_NAME: z.string().min(2).max(80).default("Administrator"),
   LOG_LEVEL: z.enum(["trace", "debug", "info", "warn", "error", "fatal"]).default("info"),
 });
 
@@ -83,6 +87,8 @@ export const env = {
   clinicianVerifyToken: raw.CLINICIAN_VERIFY_TOKEN,
   resetWebhookUrl: raw.RESET_WEBHOOK_URL,
   appBaseUrl: raw.APP_BASE_URL,
+  bootstrapAdminEmail: raw.BOOTSTRAP_ADMIN_EMAIL?.toLowerCase(),
+  bootstrapAdminName: raw.BOOTSTRAP_ADMIN_NAME,
   logLevel: raw.LOG_LEVEL,
 };
 

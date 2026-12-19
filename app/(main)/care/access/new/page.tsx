@@ -2,9 +2,6 @@ import Link from "next/link";
 import { claimInviteAction, createPatientInvite, grantShare } from "@/app/actions";
 import { requirePatient } from "@/lib/session";
 import { grantableClinicians } from "@/lib/access";
-import { unreadMessages } from "@/lib/care";
-import { unreadNonMessageNotificationCount } from "@/lib/notify";
-import CareNav from "@/components/CareNav";
 import InviteCreate from "@/components/InviteCreate";
 import InviteClaim from "@/components/InviteClaim";
 
@@ -15,7 +12,7 @@ export default async function NewShareAccess({
 }: {
   searchParams: Promise<{ method?: string; error?: string }>;
 }) {
-  const u = await requirePatient();
+  await requirePatient();
   const sp = await searchParams;
   const clinicians = grantableClinicians();
   const requested = sp.method;
@@ -25,8 +22,6 @@ export default async function NewShareAccess({
       : clinicians.length > 0
         ? "direct"
         : "code";
-  const messagesUnread = unreadMessages(u.id);
-  const updatesUnread = unreadNonMessageNotificationCount(u.id);
 
   const methods: { key: Method; label: string; hint: string }[] = [
     { key: "direct", label: "Choose a clinician", hint: "Grant access to a verified clinician already in ThyroCare." },
@@ -43,7 +38,6 @@ export default async function NewShareAccess({
       <h1 className="page-title">Share your record</h1>
       <p className="page-sub">Choose one way to connect. Summary information is always included; you control everything else.</p>
       <div className="wrap wrap--read">
-        <CareNav messages={messagesUnread} updates={updatesUnread} />
         {sp.error && <div className="toast toast--error" role="alert">{sp.error}</div>}
 
         <article className="sheet access-new-sheet">

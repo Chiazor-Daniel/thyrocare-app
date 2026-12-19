@@ -120,6 +120,13 @@ export default async function SystemAdmin({
           ))}
         </nav>
 
+        {tab === "accounts" && clinics === 0 && (
+          <div className="notice-strip" role="status">
+            <p className="small"><strong>Start here:</strong> add your first clinic or hospital, then create its administrator. They invite the clinicians.</p>
+            <Link className="btn btn--primary btn--small" href="/system-admin?tab=onboarding">Add your first clinic</Link>
+          </div>
+        )}
+
         {tab === "accounts" && (
           <article className="sheet">
             <header className="sheet-head">
@@ -281,8 +288,13 @@ export default async function SystemAdmin({
         )}
 
         <p className="small muted page-footnote">
-          Need to suspend a clinician or change a clinic name? A clinic administrator does that from their own account.{" "}
-          <Link className="link link--inline" href="/sign-in">Switch account</Link>
+          Need to suspend a clinician or change a clinic name? A clinic administrator does that from their own account.
+          {env.demoMode && (
+            <>
+              {" "}
+              <Link className="link link--inline" href="/sign-in">Switch account</Link>
+            </>
+          )}
         </p>
       </div>
     </main>

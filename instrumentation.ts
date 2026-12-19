@@ -3,6 +3,13 @@ import type { Instrumentation } from "next";
 /** Runs once per server start (Node runtime). Scheduler is opt-in. */
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
+  // Open the database at boot so migrations run and a clean install prints its first-admin setup link.
+  try {
+    const { db } = await import("@/lib/db");
+    db.prepare("SELECT 1").get();
+  } catch (err) {
+    console.error("[thyrocare] database failed to open at startup", err);
+  }
   const { startScheduler } = await import("@/lib/scheduler");
   startScheduler();
 }

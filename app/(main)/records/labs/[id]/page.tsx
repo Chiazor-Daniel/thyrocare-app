@@ -7,6 +7,7 @@ import { fmtDate } from "@/lib/queries";
 import LabTable from "@/components/LabTable";
 import Toast from "@/components/Toast";
 import type { LabFileRow, LabReportRow, LabResultRow } from "@/lib/types";
+import { env } from "@/lib/env";
 
 export default async function LabDetail({
   params,
@@ -60,8 +61,8 @@ export default async function LabDetail({
             <form action={confirmLab} style={{ marginTop: 14 }} className="stack">
               <input type="hidden" name="reportId" value={report.id} />
               <p className="tiny">
-                The demo extractor read these from the sample report. Check each value against the original, then confirm. This records who
-                confirmed; it does not verify the laboratory.
+                {env.demoMode ? "The demo extractor read these from the sample report." : "You typed these values from your report."} Check each
+                value against the original, then confirm. This records who confirmed; it does not verify the laboratory.
               </p>
               <div className="form-actions">
                 <button className="btn btn--primary" type="submit">
@@ -144,7 +145,7 @@ export default async function LabDetail({
                             <td className="num">
                               {r.value_text} {r.unit}
                             </td>
-                            <td className="muted">ref {r.ref_text}</td>
+                            <td className="muted">{r.ref_text ? `ref ${r.ref_text}` : ""}</td>
                           </tr>
                         ))}
                     </tbody>

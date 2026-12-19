@@ -1,5 +1,6 @@
 import BottomTabs from "@/components/BottomTabs";
 import LiveUpdates from "@/components/LiveUpdates";
+import NotificationBell from "@/components/NotificationBell";
 import { db } from "@/lib/db";
 import { unreadMessages } from "@/lib/care";
 import { unreadNonMessageNotificationCount } from "@/lib/notify";
@@ -12,13 +13,15 @@ export default async function MainLayout({ children }: { children: React.ReactNo
       .prepare("SELECT count(*) AS c FROM lab_reports WHERE patient_id = ? AND extraction_status != 'confirmed'")
       .get(u.id) as { c: number }
   ).c;
+  const updates = unreadNonMessageNotificationCount(u.id);
   const badges: Record<string, number> = {
     "/records": pendingLabs,
     "/care/messages": unreadMessages(u.id),
-    "/care/updates": unreadNonMessageNotificationCount(u.id),
+    "/care/updates": updates,
   };
   return (
     <div className="shell">
+      <NotificationBell href="/care/updates" count={updates} className="bell--fixed" />
       <div className="shell-main">{children}</div>
       <LiveUpdates />
       <BottomTabs name={u.display_name} role={u.role} badges={badges} />

@@ -3,6 +3,7 @@ import { completeSetup } from "@/app/actions";
 import { requirePatient } from "@/lib/session";
 import { db } from "@/lib/db";
 import type { PatientProfileRow } from "@/lib/types";
+import { env } from "@/lib/env";
 
 export default async function Setup({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const u = await requirePatient();
@@ -67,7 +68,7 @@ export default async function Setup({ searchParams }: { searchParams: Promise<{ 
           <label className="check">
             <input type="checkbox" name="consent" value="on" />
             <span>
-              I understand this is a student demo with synthetic data, and I consent to recording symptoms, doses and lab reports here.
+              {env.demoMode ? "I understand this is a demo with synthetic data, and I consent to recording symptoms, doses and lab reports here." : "I understand ThyroCare records what I enter and is not a medical device, and I consent to recording my symptoms, doses and lab reports here."}
             </span>
           </label>
           <button className="btn btn--primary btn--block" type="submit">

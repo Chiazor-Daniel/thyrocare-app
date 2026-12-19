@@ -6,7 +6,6 @@ import { usePathname } from "next/navigation";
 const links = [
   { href: "/clinician", label: "Worklist", exact: true },
   { href: "/clinician/messages", label: "Messages", badgeKey: "messages" as const },
-  { href: "/clinician/notifications", label: "Updates", badgeKey: "updates" as const },
   { href: "/clinician/invite", label: "Invite / claim" },
 ];
 

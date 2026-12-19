@@ -4,6 +4,7 @@ import Toast from "@/components/Toast";
 import { requirePatient } from "@/lib/session";
 import { db } from "@/lib/db";
 import type { PatientProfileRow } from "@/lib/types";
+import { env } from "@/lib/env";
 
 export default async function Settings({ searchParams }: { searchParams: Promise<{ toast?: string; error?: string }> }) {
   const u = await requirePatient();
@@ -100,9 +101,13 @@ export default async function Settings({ searchParams }: { searchParams: Promise
               </div>
             </div>
             <div className="spread sheet-account-actions">
-              <Link className="link" href="/sign-in">
-                Switch account
-              </Link>
+              {env.demoMode ? (
+                <Link className="link" href="/sign-in">
+                  Switch account
+                </Link>
+              ) : (
+                <span />
+              )}
               <form action={signOut}>
                 <button className="btn btn--secondary btn--small" type="submit">
                   Sign out

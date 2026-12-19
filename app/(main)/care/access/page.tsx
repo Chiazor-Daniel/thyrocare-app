@@ -111,8 +111,7 @@ export default async function CareAccess({ searchParams }: { searchParams: Promi
 
             {active.length === 0 ? (
               <div className="empty-state">
-                <p>No one can open your record right now.</p>
-                <Link className="btn btn--secondary btn--small" href="/care/access/new">Share access</Link>
+                <p>No one can open your record right now. Use the button above to share it with a clinician you trust.</p>
               </div>
             ) : (
               active.map((g) => {

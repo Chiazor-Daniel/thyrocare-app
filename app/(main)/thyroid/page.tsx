@@ -11,6 +11,8 @@ import { displayStatus } from "@/lib/rules";
 import { daysUntil, nextAppointmentForPatient, unreadMessages } from "@/lib/care";
 import { nextDoseAt } from "@/lib/schedule";
 import StatusPill from "@/components/StatusPill";
+import NotificationBell from "@/components/NotificationBell";
+import { unreadNonMessageNotificationCount } from "@/lib/notify";
 import DoseResponse from "@/components/DoseResponse";
 import { firstRunSteps } from "@/lib/firstRun";
 
@@ -31,6 +33,7 @@ export default async function Thyroid({ searchParams }: { searchParams: Promise<
   const next = med ? nextDoseAt(JSON.parse(med.times_json) as string[], tz) : null;
   const nextTomorrow = next ? localDateIn(next.at, tz) !== localDateIn(new Date(), tz) : false;
   const unread = unreadMessages(u.id);
+  const updates = unreadNonMessageNotificationCount(u.id);
   const firstRun = firstRunSteps(u.id);
   // Who can actually open this record right now, and the visit the summary is for.
   const team = db
@@ -59,6 +62,8 @@ export default async function Thyroid({ searchParams }: { searchParams: Promise<
           <Toast msg={sp.toast} />
           <header className="thy-head">
             <div className="brand">ThyroCare</div>
+            <div className="thy-head-actions">
+            <NotificationBell href="/care/updates" count={updates} className="bell--inline" />
             <Link className="info" href="/settings" aria-label="Profile settings">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true">
                 <path d="M4 7h10M18 7h2M4 17h2M10 17h10" />
@@ -66,6 +71,7 @@ export default async function Thyroid({ searchParams }: { searchParams: Promise<
                 <circle cx="8" cy="17" r="2.2" />
               </svg>
             </Link>
+            </div>
           </header>
 
           <h1>Your thyroid</h1>

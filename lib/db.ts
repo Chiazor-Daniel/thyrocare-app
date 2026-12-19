@@ -242,6 +242,7 @@ addColumn("clinician_profiles", "verification_source", "TEXT");
 addColumn("clinician_profiles", "verification_reference", "TEXT");
 allowAdminRoles();
 seedIfEmpty();
+ensureBootstrapAdmin();
 ensureClinics();
 backfillDemoAuth();
 backfillCare();
@@ -281,9 +282,11 @@ function allowAdminRoles() {
 
 /** Existing databases predate clinics and the two admin demo accounts. */
 function ensureClinics() {
+  db.prepare("UPDATE clinician_profiles SET account_status = 'active' WHERE account_status IS NULL").run();
+  // The demo clinic exists only in demo mode; a real install adds its own clinics.
+  if (!env.demoMode) return;
   db.prepare("INSERT OR IGNORE INTO clinics (id, name, timezone) VALUES (1, 'Lagos Endocrine Clinic', 'Africa/Lagos')").run();
   db.prepare("UPDATE clinician_profiles SET clinic_id = 1 WHERE clinic_id IS NULL").run();
-  db.prepare("UPDATE clinician_profiles SET account_status = 'active' WHERE account_status IS NULL").run();
   // Demo admins exist only in demo mode; with DEMO_MODE=0 a deployment must
   // bootstrap its own administrators rather than inherit a known password.
   if (env.demoMode) {
@@ -551,8 +554,43 @@ function backfillDemoCare() {
 }
 
 function seedIfEmpty() {
+  // A real install starts empty: no demo people, clinic or data.
+  if (!env.demoMode) return;
   const seeded = db.prepare("SELECT count(*) c FROM users").get() as { c: number };
   if (seeded.c === 0) seed();
+}
+
+/**
+ * A clean install has no administrator, so nobody could add the first clinic.
+ * With BOOTSTRAP_ADMIN_EMAIL set, create that system administrator without a
+ * password and write a one-time setup link to the server log. The link is
+ * reissued on every boot until the administrator has chosen a password.
+ */
+function ensureBootstrapAdmin() {
+  if (env.demoMode || !env.bootstrapAdminEmail) return;
+  const email = env.bootstrapAdminEmail;
+  let user = db.prepare("SELECT id, role, password_hash FROM users WHERE lower(email) = ?").get(email) as
+    | { id: number; role: string; password_hash: string | null }
+    | undefined;
+  if (!user) {
+    const anyAdmin = db.prepare("SELECT 1 FROM users WHERE role = 'system_admin' AND password_hash IS NOT NULL").get();
+    if (anyAdmin) return;
+    const res = db
+      .prepare("INSERT INTO users (email, role, display_name) VALUES (?, 'system_admin', ?)")
+      .run(email, env.bootstrapAdminName);
+    user = { id: Number(res.lastInsertRowid), role: "system_admin", password_hash: null };
+    audit(user.id, null, "admin.bootstrapped", "user", user.id);
+  }
+  if (user.role !== "system_admin" || user.password_hash) return;
+  const token = crypto.randomBytes(32).toString("base64url");
+  db.prepare("UPDATE users SET reset_token_hash = ?, reset_expires_at = ? WHERE id = ?").run(
+    crypto.createHash("sha256").update(token).digest("hex"),
+    new Date(Date.now() + 24 * 3600_000).toISOString(),
+    user.id
+  );
+  console.info(
+    `[thyrocare] first administrator setup link for ${email} (valid 24 h): ${env.appBaseUrl.replace(/\/$/, "")}/reset-password?token=${encodeURIComponent(token)}`
+  );
 }
 
 /**

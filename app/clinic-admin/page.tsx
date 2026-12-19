@@ -259,8 +259,13 @@ export default async function ClinicAdmin({
             )}
 
             <p className="small muted page-footnote">
-              Looking for patient records? A clinician sees only patients who shared a record with them.{" "}
-              <Link className="link link--inline" href="/sign-in">Switch account</Link>
+              Looking for patient records? A clinician sees only patients who shared a record with them.
+              {env.demoMode && (
+                <>
+                  {" "}
+                  <Link className="link link--inline" href="/sign-in">Switch account</Link>
+                </>
+              )}
             </p>
           </>
         )}

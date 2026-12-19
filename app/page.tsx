@@ -4,11 +4,12 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import BrandMark from "@/components/BrandMark";
 import { getUser, homeFor } from "@/lib/session";
+import { env } from "@/lib/env";
 
 export const metadata: Metadata = {
   title: "ThyroCare: a daily thyroid record you control",
   description:
-    "Log a one-minute check-in and your dose, keep lab results with their original files, and share a summary with your clinician for as long as you choose. Student prototype with synthetic data.",
+    "Log a one-minute check-in and your dose, keep lab results with their original files, and share a summary with your clinician for as long as you choose.",
 };
 
 const STEPS = [
@@ -119,7 +120,7 @@ export default async function Home() {
                 Create an account
               </Link>
             </div>
-            <p className="landing-fine">Student prototype · synthetic demo data · not a medical device</p>
+            <p className="landing-fine">{env.demoMode ? "Demo with synthetic data · not a medical device" : "Not a medical device · you choose who sees your record"}</p>
           </div>
           <div className="landing-phones">
             <figure className="phone phone--a">
@@ -248,7 +249,7 @@ export default async function Home() {
 
       <footer className="landing-foot">
         <BrandMark />
-        <p>ThyroCare · a student project · synthetic data only · not a medical device</p>
+        <p>{env.demoMode ? "ThyroCare · demo with synthetic data · not a medical device" : "ThyroCare · not a medical device"}</p>
         <p className="landing-foot-links">
           <Link href="/sign-in">Sign in</Link>
           <Link href="/register">Create an account</Link>

@@ -5,6 +5,7 @@ import { unreadRepliesForClinician } from "@/lib/care";
 import type { User } from "@/lib/session";
 import LiveUpdates from "@/components/LiveUpdates";
 import ClinicianNav from "@/components/ClinicianNav";
+import NotificationBell from "@/components/NotificationBell";
 
 /**
  * Shared staff chrome. `patientId` enables the grant-aware live refresh while a
@@ -19,6 +20,7 @@ export default function ClinicianHeader({ user, patientId }: { user: User; patie
         <Link className="brand" href="/clinician">ThyroCare</Link>
         <div className="topbar-side">
           <LiveUpdates inline patientId={patientId} />
+          <NotificationBell href="/clinician/notifications" count={updates} />
           <form action={signOut}>
             <button className="btn btn--secondary btn--small" type="submit">Sign out</button>
           </form>

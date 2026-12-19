@@ -241,13 +241,16 @@ export async function requestPasswordReset(formData: FormData) {
   const input = parse(forgotPasswordSchema, { email: formData.get("email") });
   if (!input) redirect("/forgot-password?error=email");
   if (!consume(`reset:${input.email}`, 3, 15 * 60_000).ok) redirect("/forgot-password?error=throttled");
-  const u = db.prepare("SELECT id, email FROM users WHERE lower(email) = ?").get(input.email) as
-    | { id: number; email: string }
+  const u = db.prepare("SELECT id, email, is_demo FROM users WHERE lower(email) = ?").get(input.email) as
+    | { id: number; email: string; is_demo: number }
     | undefined;
   if (!u) redirect("/forgot-password?sent=1");
   const token = await sendResetLink(u.id, u.email);
   audit(u.id, u.id, "auth.reset_requested", "user", u.id);
-  redirect(`/forgot-password?sent=1${env.resetWebhookUrl || hasEmailProvider() ? "" : `&dev=${encodeURIComponent(token)}`}`);
+  // The link goes on screen only for demo accounts in demo mode. Showing it for a real
+  // account would let anyone take it over by typing its email address.
+  const showLink = env.demoMode && u.is_demo === 1 && !env.resetWebhookUrl && !hasEmailProvider();
+  redirect(`/forgot-password?sent=1${showLink ? `&dev=${encodeURIComponent(token)}` : ""}`);
 }
 
 export async function resetPassword(formData: FormData) {
@@ -527,11 +530,34 @@ export async function saveCheckIn(payload: unknown) {
   redirect("/thyroid?toast=" + encodeURIComponent(toast));
 }
 
-const STUB_RESULTS = [
+type LabRow = { code: string; text: string; value: number; unit: string; low: number | null; high: number | null; ref: string | null };
+
+const STUB_RESULTS: LabRow[] = [
   { code: "TSH", text: "3.2", value: 3.2, unit: "mIU/L", low: 0.4, high: 4.0, ref: "0.4–4.0" },
   { code: "FT4", text: "14.2", value: 14.2, unit: "pmol/L", low: 9, high: 19, ref: "9–19" },
   { code: "T3", text: "1.1", value: 1.1, unit: "nmol/L", low: 0.9, high: 2.5, ref: "0.9–2.5" },
 ];
+
+/**
+ * There is no real extractor. Outside demo mode the patient types the values from
+ * their report instead of receiving made-up ones; they confirm them afterwards as usual.
+ */
+function manualLab(formData: FormData): { date: string; lab: string; results: LabRow[] } | null {
+  const date = String(formData.get("sampleDate") ?? "");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !(Date.parse(date) <= Date.now())) return null;
+  const units = { TSH: "mIU/L", FT4: "pmol/L", T3: "nmol/L" } as const;
+  const results: LabRow[] = [];
+  for (const code of ["TSH", "FT4", "T3"] as const) {
+    const raw = String(formData.get(code.toLowerCase()) ?? "").trim().replace(",", ".");
+    if (!raw) continue;
+    const value = Number(raw);
+    if (!Number.isFinite(value) || value <= 0 || value > 1000) return null;
+    results.push({ code, text: String(value), value, unit: units[code], low: null, high: null, ref: null });
+  }
+  if (results.length === 0) return null;
+  const lab = String(formData.get("laboratory") ?? "").trim().slice(0, 80) || "Not stated";
+  return { date, lab, results };
+}
 
 export async function uploadLab(formData: FormData) {
   const u = await requirePatient();
@@ -539,9 +565,12 @@ export async function uploadLab(formData: FormData) {
     inc("thyrocare_rate_limited_total", "Requests rejected by the in-process limiter", { scope: "upload" });
     redirect("/records/labs/new?error=" + encodeURIComponent("Too many uploads. Try again in a little while."));
   }
-  const useSample = formData.get("useSample") === "1";
+  const useSample = env.demoMode && formData.get("useSample") === "1";
   const file = formData.get("file");
   const now = new Date().toISOString();
+  const manual = env.demoMode ? null : manualLab(formData);
+  if (!env.demoMode && !manual)
+    redirect("/records/labs/new?error=" + encodeURIComponent("Enter the sample date (not in the future) and at least the TSH value"));
 
   let bytes: Buffer;
   let filename: string;
@@ -562,8 +591,9 @@ export async function uploadLab(formData: FormData) {
   // The demo extractor always reads the same synthetic panel. A re-upload for
   // the same sample appends a file version and a result version to that report
   // instead of creating a duplicate report with the same date.
-  const SAMPLE_LAB = "Lagos Diagnostics";
-  const SAMPLE_DATE = "2026-11-28";
+  const SAMPLE_LAB = manual?.lab ?? "Lagos Diagnostics";
+  const SAMPLE_DATE = manual?.date ?? "2026-11-28";
+  const labRows = manual?.results ?? STUB_RESULTS;
   const existing = db
     .prepare("SELECT * FROM lab_reports WHERE patient_id = ? AND sample_date = ? AND laboratory_name = ? ORDER BY id DESC LIMIT 1")
     .get(u.id, SAMPLE_DATE, SAMPLE_LAB) as { id: number; current_result_version: number } | undefined;
@@ -593,7 +623,7 @@ export async function uploadLab(formData: FormData) {
   const ins = db.prepare(
     "INSERT INTO lab_results (report_id,version,test_code,value_text,value_num,unit,ref_low,ref_high,ref_text,confirmed_at,is_current) VALUES (?,?,?,?,?,?,?,?,?,NULL,1)"
   );
-  for (const r of STUB_RESULTS) ins.run(reportId, resultVersion, r.code, r.text, r.value, r.unit, r.low, r.high, r.ref);
+  for (const r of labRows) ins.run(reportId, resultVersion, r.code, r.text, r.value, r.unit, r.low, r.high, r.ref);
   db.prepare("UPDATE lab_reports SET current_result_version = ?, extraction_status = 'extracted' WHERE id = ?").run(resultVersion, reportId);
   audit(u.id, u.id, "lab.uploaded", "lab_report", reportId, { result_version: resultVersion, file_version: fileVersion });
   inc("thyrocare_actions_total", "Server actions by outcome", { action: "lab_upload", outcome: "ok" });
@@ -601,7 +631,10 @@ export async function uploadLab(formData: FormData) {
   revalidatePath("/records/labs/new");
   revalidatePath("/thyroid");
   revalidatePath("/records");
-  redirect(`/records/labs/${reportId}?toast=` + encodeURIComponent("Demo extractor: check each value, then confirm"));
+  redirect(
+    `/records/labs/${reportId}?toast=` +
+      encodeURIComponent(manual ? "Saved. Check each value against your report, then confirm" : "Demo extractor: check each value, then confirm")
+  );
 }
 
 export async function confirmLab(formData: FormData) {

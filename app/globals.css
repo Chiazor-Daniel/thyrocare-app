@@ -180,19 +180,27 @@ button { cursor: pointer; }
 .btn--primary {
   background: linear-gradient(180deg, var(--apricot-bright), var(--apricot) 62%);
   color: var(--apricot-ink);
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.42) inset, 0 12px 28px -12px rgba(255, 173, 113, 0.62);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.42) inset, 0 -2px 0 rgba(120, 52, 12, 0.22) inset, 0 12px 28px -12px rgba(255, 173, 113, 0.62);
 }
 .btn--primary:hover { filter: brightness(1.045); transform: translateY(-1px); }
+/* A secondary action is a raised, filled control: it must read as pressable, not as a bordered card. */
 .btn--secondary {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.072), rgba(255, 255, 255, 0.025));
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.20), rgba(255, 255, 255, 0.10));
   color: var(--text);
-  border: 1px solid var(--line-strong);
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06) inset;
+  border: 1px solid rgba(255, 255, 255, 0.30);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.22) inset, 0 3px 0 rgba(2, 14, 20, 0.55), 0 8px 18px -10px rgba(0, 0, 0, 0.6);
 }
-.btn--secondary:hover { border-color: rgba(255, 173, 113, 0.48); background: linear-gradient(180deg, rgba(255, 173, 113, 0.10), rgba(255, 255, 255, 0.035)); }
+.btn--secondary:hover {
+  border-color: rgba(255, 173, 113, 0.7);
+  background: linear-gradient(180deg, rgba(255, 173, 113, 0.30), rgba(255, 173, 113, 0.14));
+  transform: translateY(-1px);
+}
+.btn--secondary:active, .btn--primary:active { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.12) inset; }
+.btn--secondary:active { transform: translateY(2px); }
+.btn:disabled { opacity: 0.55; }
 .btn svg { width: 18px; height: 18px; flex: none; }
-.btn--ghost { background: transparent; color: var(--muted); font-size: 14px; height: 44px; padding: 0 12px; }
-.btn--ghost:hover { color: var(--text); background: rgba(255, 255, 255, 0.045); }
+.btn--ghost { background: transparent; color: var(--text-2); font-size: 14px; height: 44px; padding: 0 12px; text-decoration: underline; text-decoration-color: rgba(255, 255, 255, 0.28); text-underline-offset: 4px; }
+.btn--ghost:hover { color: var(--text); background: rgba(255, 255, 255, 0.07); text-decoration-color: var(--apricot); }
 .btn--danger { background: var(--missed-bg); color: var(--missed); border: 1px solid var(--missed-line); height: 44px; font-size: 14px; }
 .btn--danger:hover { border-color: rgba(255, 180, 180, 0.65); background: rgba(255, 180, 180, 0.15); }
 .btn--small { height: 44px; font-size: 13.5px; padding: 0 14px; border-radius: 10px; }
@@ -254,11 +262,14 @@ input[type="radio"], input[type="checkbox"] { accent-color: var(--apricot); }
 .seg button {
   display: inline-flex; align-items: center; justify-content: center;
   min-height: 44px; border: 1px solid var(--line-strong); color: var(--muted);
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.016));
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.08));
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.16) inset, 0 2px 0 rgba(2, 14, 20, 0.5);
+  color: var(--text-2);
   border-radius: var(--r-pill); padding: 0 14px; font-size: 13px;
   transition: border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
 }
 .seg button:hover { border-color: rgba(255, 173, 113, 0.45); color: var(--text); background: rgba(255, 173, 113, 0.08); }
+.seg button:active { transform: translateY(1px); box-shadow: none; }
 .seg button:disabled { opacity: 0.55; cursor: wait; }
 .seg button[aria-pressed="true"] {
   background: linear-gradient(180deg, rgba(255, 173, 113, 0.24), rgba(255, 173, 113, 0.11));
@@ -579,9 +590,10 @@ nav.seg .seg-link[aria-current="page"] {
 }
 .thy-links { display: flex; gap: 10px; margin-top: 10px; }
 .thy-links a {
-  flex: 1; text-align: center; font-size: 13px; color: var(--apricot);
-  padding: 9px 10px; border: 1px solid var(--line-strong); border-radius: 10px;
-  background: rgba(255, 255, 255, 0.045);
+  flex: 1; text-align: center; font-size: 13.5px; font-weight: 600; color: var(--text);
+  padding: 11px 10px; border: 1px solid rgba(255, 255, 255, 0.30); border-radius: 10px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.20), rgba(255, 255, 255, 0.10));
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.22) inset, 0 2px 0 rgba(2, 14, 20, 0.5);
   transition: border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
 }
 .thy-links a:hover { border-color: rgba(255, 173, 113, 0.5); background: rgba(255, 173, 113, 0.09); }
@@ -1823,4 +1835,35 @@ a.activity-row:hover { background: rgba(255, 255, 255, 0.035); }
     padding-left: 0;
     padding-right: 0;
   }
+}
+
+/* ---------- notification bell (top right) ---------- */
+.bell {
+  position: relative; display: inline-grid; place-items: center; flex: none;
+  width: 44px; height: 44px; border-radius: 50%; color: var(--text);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.20), rgba(255, 255, 255, 0.10));
+  border: 1px solid rgba(255, 255, 255, 0.30);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.22) inset, 0 2px 0 rgba(2, 14, 20, 0.5);
+  transition: transform var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
+}
+.bell:hover { border-color: rgba(255, 173, 113, 0.7); transform: translateY(-1px); }
+.bell:active { transform: translateY(1px); box-shadow: none; }
+.bell--unread { color: var(--apricot-bright); }
+.bell-count {
+  position: absolute; top: -4px; right: -4px; min-width: 20px; height: 20px; padding: 0 5px;
+  display: grid; place-items: center; border-radius: 999px; font-size: 11px; font-weight: 700; line-height: 1;
+  background: var(--apricot); color: var(--apricot-ink); box-shadow: 0 0 0 2px var(--petrol);
+  animation: bell-pop 420ms var(--ease) both;
+}
+@keyframes bell-pop { from { transform: scale(0.4); opacity: 0; } 60% { transform: scale(1.18); } to { transform: scale(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .bell-count { animation: none; } .bell, .bell:hover { transition: none; transform: none; } }
+.bell--fixed { position: fixed; top: calc(12px + env(safe-area-inset-top)); right: 14px; z-index: 45; }
+.bell--inline { display: none; }
+.thy-head-actions { display: flex; align-items: center; gap: 10px; }
+/* pages put their own right-hand label or button in the top bar; keep clear of the bell */
+.shell:not(.shell--staff) .topbar { padding-right: 70px; }
+@media (max-width: 899.98px) {
+  /* the Thyroid screen carries its own bell next to the settings icon */
+  .shell:has(.page--screen) .bell--fixed { display: none; }
+  .bell--inline { display: inline-grid; }
 }

@@ -10,7 +10,7 @@ const sans = Plus_Jakarta_Sans({
 
 export const metadata: Metadata = {
   title: "ThyroCare",
-  description: "Thyroid check-ins, medication responses and lab results. Student prototype with synthetic data.",
+  description: "Thyroid check-ins, medication responses and lab results, shared with your clinician only when you choose.",
 };
 
 export const viewport: Viewport = {

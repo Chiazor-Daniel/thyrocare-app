@@ -3,12 +3,12 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-export default function CareNav({ messages = 0, updates = 0 }: { messages?: number; updates?: number }) {
+// Updates moved to the bell at the top right; `updates` is kept so existing callers still compile.
+export default function CareNav({ messages = 0 }: { messages?: number; updates?: number }) {
   const path = usePathname();
   const tabs = [
     { href: "/care/access", label: "Access", badge: 0 },
     { href: "/care/messages", label: "Messages", badge: messages },
-    { href: "/care/updates", label: "Updates", badge: updates },
   ];
   return (
     <nav className="care-nav" aria-label="Care sections">
