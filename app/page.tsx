@@ -206,9 +206,14 @@ export default async function Home() {
                 <li key={g}>{g}</li>
               ))}
             </ul>
-            <Link className="btn btn--secondary" href="/sign-in?demo=1">
-              Explore as a clinician or administrator
-            </Link>
+            <div className="landing-actions">
+              <Link className="btn btn--primary" href="/request-access">
+                Request clinic access
+              </Link>
+              <Link className="btn btn--secondary" href="/sign-in?demo=1">
+                Explore as a clinician or administrator
+              </Link>
+            </div>
           </div>
         </section>
 

@@ -30,6 +30,28 @@ npm run dev            # seeds a fresh one with today's dates
 The reset refuses to run when the file holds real (non-demo) accounts unless you
 pass `-- --yes`, and it never deletes: the previous database is moved aside.
 
+## Starting a real install (no demo data)
+
+```sh
+DEMO_MODE=0 \
+NODE_ENV=production SESSION_SECRET=<32+ chars> UPLOAD_KEY=<32 bytes base64> \
+APP_BASE_URL=https://your.domain COOKIE_SECURE=1 MFA_ENFORCED=1 \
+BOOTSTRAP_ADMIN_EMAIL=you@yourcompany.com BOOTSTRAP_ADMIN_NAME="Your Name" \
+npm start
+```
+
+A real install starts empty: no demo people, clinic or data. With `BOOTSTRAP_ADMIN_EMAIL` set, the first
+start creates that system administrator without a password and writes a one-time setup link (valid 24 h)
+to the server log. Open it, choose a password, sign in, then follow the prompt on the admin page:
+
+1. System administrator adds the clinic or hospital, then creates its clinic administrator.
+2. The clinic administrator invites clinicians and records their registration numbers (verification).
+3. Patients register at `/register` and share with a verified clinician by choice or one-time code.
+
+Clinics that want access use `/request-access`; requests appear under System administration, Requests.
+Without `RESEND_API_KEY` or `RESET_WEBHOOK_URL` no email is sent. Administrators are shown a one-time
+link to hand over themselves, and reset links are never shown on screen to the public.
+
 Sign in with a one-click demo card on `/sign-in`:
 
 | Account | Role |

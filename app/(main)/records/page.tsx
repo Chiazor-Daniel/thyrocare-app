@@ -202,30 +202,46 @@ export default async function Records({
                 {doses.length === 0 ? (
                   <p className="sheet-empty">No doses logged.</p>
                 ) : (
-                  <table className="data">
-                    <thead>
-                      <tr>
-                        <th>Date</th>
-                        <th>Time</th>
-                        <th>Response</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {doses.map((d) => (
-                        <tr key={d.id}>
-                          <td>{fmtDate(d.scheduled_at)}</td>
-                          <td className="num">
-                            {new Date(d.scheduled_at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}
-                          </td>
-                          <td>
-                            <span className={`stamp stamp--${d.response_status}`}>
-                              {STATUS_LABEL[d.response_status] ?? d.response_status}
-                            </span>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                  <>
+                    <p className="sheet-note" style={{ marginTop: 0 }}>
+                      Last {doses.length} doses: {doses.filter((d) => d.response_status === "taken").length} taken
+                      {doses.some((d) => d.response_status === "unanswered") &&
+                        `, ${doses.filter((d) => d.response_status === "unanswered").length} not answered`}
+                      .
+                    </p>
+                    {[doses.slice(0, 7), doses.slice(7)].map((part, i) =>
+                      part.length === 0 ? null : (
+                        <Fold key={i} open={i === 0} more={part.length}>
+                          <table className="data">
+                            {i === 0 && (
+                              <thead>
+                                <tr>
+                                  <th>Date</th>
+                                  <th>Time</th>
+                                  <th>Response</th>
+                                </tr>
+                              </thead>
+                            )}
+                            <tbody>
+                              {part.map((d) => (
+                                <tr key={d.id}>
+                                  <td>{fmtDate(d.scheduled_at)}</td>
+                                  <td className="num">
+                                    {new Date(d.scheduled_at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}
+                                  </td>
+                                  <td>
+                                    <span className={`stamp stamp--${d.response_status}`}>
+                                      {STATUS_LABEL[d.response_status] ?? d.response_status}
+                                    </span>
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </Fold>
+                      )
+                    )}
+                  </>
                 )}
                 {med && todayUnanswered && (
                   <p className="tiny" style={{ marginTop: 10 }}>
@@ -511,5 +527,16 @@ export default async function Records({
         </article>
       </div>
     </main>
+  );
+}
+
+/** First block of rows is always visible; later rows sit behind a "Show N earlier" fold. */
+function Fold({ open, more, children }: { open: boolean; more: number; children: React.ReactNode }) {
+  if (open) return <div className="dose-part">{children}</div>;
+  return (
+    <details className="dose-part dose-part--more">
+      <summary className="link">Show {more} earlier</summary>
+      {children}
+    </details>
   );
 }

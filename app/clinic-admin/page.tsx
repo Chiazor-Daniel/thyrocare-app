@@ -83,16 +83,13 @@ export default async function ClinicAdmin({
         )}
         {sp.invited && (
           <div className="toast" role="status">
-            Invitation sent to {sp.invited}. They set a password from the emailed link.
-            {sp.dev && !env.resetWebhookUrl && (
+            {sp.dev && !env.resetWebhookUrl ? (
               <>
-                {" "}
-                No email service is configured —{" "}
-                <Link className="link link--inline" href={`/reset-password?token=${encodeURIComponent(sp.dev)}`}>
-                  open the reset link
-                </Link>
-                .
+                Account created for {sp.invited}. Email is not set up, so nothing was sent. Give them this one-time link (valid for an hour):
+                <input className="input" readOnly value={`${env.appBaseUrl.replace(/\/$/, "")}/reset-password?token=${encodeURIComponent(sp.dev)}`} aria-label="One-time setup link" style={{ marginTop: 8 }} />
               </>
+            ) : (
+              <>Invitation sent to {sp.invited}. They set a password from the emailed link.</>
             )}
           </div>
         )}

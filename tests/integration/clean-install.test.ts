@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 // A real install: demo mode off, empty database, one bootstrap administrator.
 const saved = { ...process.env };
 let db: typeof import("@/lib/db").db;
-let logged: string[] = [];
+const logged: string[] = [];
 
 beforeAll(async () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), "thyrocare-clean-"));

@@ -113,6 +113,10 @@ CREATE TABLE IF NOT EXISTS clinician_notes (
   clinician_id INTEGER NOT NULL REFERENCES users(id), grant_id INTEGER,
   note TEXT, review_state TEXT, created_at TEXT
 );
+CREATE TABLE IF NOT EXISTS access_requests (
+  id INTEGER PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL, organisation TEXT NOT NULL,
+  role_title TEXT, message TEXT, created_at TEXT NOT NULL, handled_at TEXT, handled_by INTEGER REFERENCES users(id)
+);
 CREATE TABLE IF NOT EXISTS audit_events (
   id INTEGER PRIMARY KEY, actor_id INTEGER, patient_id INTEGER,
   action TEXT NOT NULL, resource_type TEXT, resource_id INTEGER,

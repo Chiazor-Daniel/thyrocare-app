@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { createClinicAdmin, signOut, createClinic } from "@/app/actions";
+import { createClinicAdmin, signOut, createClinic, markRequestHandled } from "@/app/actions";
 import Toast from "@/components/Toast";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
@@ -8,9 +8,11 @@ import { requireSystemAdmin } from "@/lib/session";
 
 type RoleCount = { role: string; n: number };
 type ClinicOption = { id: number; name: string };
-type Tab = "accounts" | "onboarding" | "configuration";
+type Tab = "accounts" | "requests" | "onboarding" | "configuration";
+type RequestRow = { id: number; name: string; email: string; organisation: string; role_title: string | null; message: string | null; created_at: string; handled_at: string | null };
 const TABS: readonly [Tab, string][] = [
   ["accounts", "Accounts"],
+  ["requests", "Requests"],
   ["onboarding", "Onboarding"],
   ["configuration", "Configuration"],
 ];
@@ -45,6 +47,8 @@ export default async function SystemAdmin({
   const roles = db.prepare("SELECT role, COUNT(*) AS n FROM users GROUP BY role ORDER BY role").all() as RoleCount[];
   const clinicList = db.prepare("SELECT id, name FROM clinics ORDER BY name").all() as ClinicOption[];
   const clinics = clinicList.length;
+  const requests = db.prepare("SELECT * FROM access_requests ORDER BY handled_at IS NOT NULL, id DESC LIMIT 100").all() as RequestRow[];
+  const openRequests = requests.filter((r) => !r.handled_at).length;
   const size = dbSizeBytes();
   const verifiedClinicians = (
     db.prepare("SELECT COUNT(*) AS n FROM clinician_profiles WHERE verification_status = 'verified'").get() as { n: number }
@@ -92,16 +96,13 @@ export default async function SystemAdmin({
         )}
         {sp.invited && (
           <div className="toast" role="status">
-            Account created for {sp.invited}. They set a password from the emailed link.
-            {devLink && !env.resetWebhookUrl && (
+            {devLink && !env.resetWebhookUrl ? (
               <>
-                {" "}
-                No email service is configured —{" "}
-                <Link className="link link--inline" href={devLink}>
-                  open the reset link
-                </Link>
-                .
+                Account created for {sp.invited}. Email is not set up, so nothing was sent. Give them this one-time link (valid for an hour):
+                <input className="input" readOnly value={`${env.appBaseUrl.replace(/\/$/, "")}${devLink}`} aria-label="One-time setup link" style={{ marginTop: 8 }} />
               </>
+            ) : (
+              <>Account created for {sp.invited}. They set a password from the emailed link.</>
             )}
           </div>
         )}
@@ -116,6 +117,7 @@ export default async function SystemAdmin({
             >
               {label}
               {key === "onboarding" && clinics > 0 && <span className="tab-count">{clinics}</span>}
+              {key === "requests" && openRequests > 0 && <span className="tab-count">{openRequests}</span>}
             </Link>
           ))}
         </nav>
@@ -180,6 +182,45 @@ export default async function SystemAdmin({
               </div>
             </section>
           </article>
+        )}
+
+        {tab === "requests" && (
+          <section aria-labelledby="requests-heading">
+            <div className="section-head">
+              <div>
+                <h2 id="requests-heading" className="section-title">Clinic access requests</h2>
+                <p className="tiny">From the public form. Reply by email, then add the clinic under Onboarding.</p>
+              </div>
+              <span className="count-badge">{openRequests}</span>
+            </div>
+            {requests.length === 0 ? (
+              <div className="empty-state"><p>No requests yet. The form is at /request-access.</p></div>
+            ) : (
+              requests.map((r) => (
+                <div className="grant" key={r.id}>
+                  <div className="grant-main">
+                    <div className="grant-title">
+                      <h3>{r.organisation}</h3>
+                    </div>
+                    <p className="small">{r.name}{r.role_title ? `, ${r.role_title}` : ""}</p>
+                    <p className="small"><a className="link link--inline" href={`mailto:${r.email}`}>{r.email}</a></p>
+                    {r.message && <p className="small muted">{r.message}</p>}
+                    <p className="tiny">{new Date(r.created_at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}</p>
+                  </div>
+                  <div className="grant-side">
+                    {r.handled_at ? (
+                      <span className="pill pill--taken">Handled</span>
+                    ) : (
+                      <form action={markRequestHandled}>
+                        <input type="hidden" name="requestId" value={r.id} />
+                        <button className="btn btn--secondary btn--small" type="submit">Mark handled</button>
+                      </form>
+                    )}
+                  </div>
+                </div>
+              ))
+            )}
+          </section>
         )}
 
         {tab === "onboarding" && (

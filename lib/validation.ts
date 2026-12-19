@@ -140,6 +140,14 @@ export const clinicAdminCreateSchema = z.object({
   email,
   clinicId: id,
 });
+/** Public form: a clinic asking to be onboarded. Nothing here is trusted or shown unescaped. */
+export const accessRequestSchema = z.object({
+  name: shortText(80).min(2, "Enter your name"),
+  email,
+  organisation: shortText(120).min(2, "Enter your clinic or hospital"),
+  roleTitle: shortText(80).default(""),
+  message: shortText(1000).default(""),
+});
 export const clinicSettingsSchema = z.object({ name: shortText(120).min(1, "Enter a clinic name"), timezone });
 
 /** Device ingest. One shared key today; see the route for the shortcut note. */

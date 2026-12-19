@@ -1867,3 +1867,29 @@ a.activity-row:hover { background: rgba(255, 255, 255, 0.035); }
   .shell:has(.page--screen) .bell--fixed { display: none; }
   .bell--inline { display: inline-grid; }
 }
+
+.dose-part--more > summary { cursor: pointer; display: inline-block; padding: 10px 0; list-style: none; }
+.dose-part--more > summary::-webkit-details-marker { display: none; }
+
+/* ---------- motion: small, quick, and off for reduced-motion ---------- */
+@media (prefers-reduced-motion: no-preference) {
+  .page > .page-title, .page > .page-sub, .page > .wrap > * { animation: rise 320ms var(--ease) both; }
+  .page > .page-sub { animation-delay: 40ms; }
+  .page > .wrap > :nth-child(1) { animation-delay: 70ms; }
+  .page > .wrap > :nth-child(2) { animation-delay: 110ms; }
+  .page > .wrap > :nth-child(3) { animation-delay: 150ms; }
+  .page > .wrap > :nth-child(n + 4) { animation-delay: 190ms; }
+  .is-done .start-dot { animation: bell-pop 460ms var(--ease) both; }
+  .start-steps li.is-next { animation: nudge 2.4s ease-in-out 600ms 2; }
+  .steps-meter i { transition: width 600ms var(--ease); }
+}
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes nudge { 0%, 100% { transform: none; } 50% { transform: translateY(-2px); box-shadow: var(--shadow-hover); } }
+
+/* the first-run chip is a real button: raised and filled */
+.start-chip {
+  color: var(--apricot-ink); border: 1px solid transparent;
+  background: linear-gradient(180deg, var(--apricot-bright), var(--apricot) 62%);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.42) inset, 0 2px 0 rgba(120, 52, 12, 0.35);
+}
+.start-chip:hover { filter: brightness(1.05); border-color: transparent; }

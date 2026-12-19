@@ -85,6 +85,7 @@ import {
   staffInviteSchema,
   staffStatusSchema,
   clinicSettingsSchema,
+  accessRequestSchema,
 } from "@/lib/validation";
 import type { LabReportRow, LabResultRow, ShareGrantRow, UserRow } from "@/lib/types";
 
@@ -1205,6 +1206,41 @@ export async function createClinicAdmin(formData: FormData) {
 }
 
 /** A hospital or clinic starts here: the system administrator adds it, then creates its administrator. */
+/** Public: a clinic or hospital asks to be onboarded. A system administrator reviews it. */
+export async function requestClinicAccess(formData: FormData) {
+  // Honeypot: real people never see or fill this field.
+  if (String(formData.get("website") ?? "")) redirect("/request-access?sent=1");
+  const input = parse(accessRequestSchema, {
+    name: formData.get("name"),
+    email: formData.get("email"),
+    organisation: formData.get("organisation"),
+    roleTitle: formData.get("roleTitle") ?? "",
+    message: formData.get("message") ?? "",
+  });
+  if (!input) redirect("/request-access?error=fields");
+  if (!consume(`access-request:${input.email}`, 3, 60 * 60_000).ok || !consume("access-request:all", 60, 60 * 60_000).ok)
+    redirect("/request-access?error=throttled");
+  const res = db
+    .prepare("INSERT INTO access_requests (name, email, organisation, role_title, message, created_at) VALUES (?,?,?,?,?,?)")
+    .run(input.name, input.email, input.organisation, input.roleTitle || null, input.message || null, new Date().toISOString());
+  audit(null, null, "access.requested", "access_request", Number(res.lastInsertRowid), { organisation: input.organisation });
+  redirect("/request-access?sent=1");
+}
+
+export async function markRequestHandled(formData: FormData) {
+  const u = await requireSystemAdmin();
+  const requestId = Number(formData.get("requestId"));
+  if (!Number.isInteger(requestId) || requestId <= 0) redirect("/system-admin?tab=requests");
+  db.prepare("UPDATE access_requests SET handled_at = ?, handled_by = ? WHERE id = ? AND handled_at IS NULL").run(
+    new Date().toISOString(),
+    u.id,
+    requestId
+  );
+  audit(u.id, null, "admin.request_handled", "access_request", requestId);
+  revalidatePath("/system-admin");
+  redirect("/system-admin?tab=requests&toast=" + encodeURIComponent("Marked as handled"));
+}
+
 export async function createClinic(formData: FormData) {
   const u = await requireSystemAdmin();
   const input = parse(clinicSettingsSchema, { name: formData.get("name"), timezone: formData.get("timezone") });
