@@ -23,81 +23,94 @@ export default async function Settings({ searchParams }: { searchParams: Promise
       <div className="wrap">
         <Toast msg={sp.toast} />
         {sp.error === "fields" && <div className="toast toast--error">Enter your name and choose a condition and time zone.</div>}
-        <form action={updateProfile} className="card form-grid">
-          <div className="field">
-            <label htmlFor="displayName">Name</label>
-            <input id="displayName" className="input" name="displayName" defaultValue={u.display_name} maxLength={80} required />
-          </div>
-          <div className="field">
-            <label htmlFor="condition">Your thyroid condition</label>
-            <select id="condition" className="input" name="condition" defaultValue={profile?.condition ?? "hypo"}>
-              <option value="hypo">Hypothyroidism</option>
-              <option value="hyper">Hyperthyroidism</option>
-            </select>
-            <span className="form-help">
-              This is entered by you, not confirmed by a clinician.{profile?.condition_source === "patient" ? " Last saved as patient-entered." : ""}
-            </span>
-          </div>
-          <div className="field">
-            <label htmlFor="dateOfBirth">Date of birth</label>
-            <input id="dateOfBirth" className="input" name="dateOfBirth" type="date" defaultValue={profile?.date_of_birth ?? ""} />
-            <span className="form-help">Optional. Used only to make your record easier to identify.</span>
-          </div>
-          <div className="field">
-            <label htmlFor="clinic">Treating clinic</label>
-            <input id="clinic" className="input" name="clinic" defaultValue={profile?.clinic ?? ""} maxLength={120} placeholder="Optional" />
-            <span className="form-help">Shown on your visit summary. You still choose which clinician sees your record.</span>
-          </div>
-          <div className="field">
-            <label htmlFor="contactPref">Contact preference</label>
-            <select id="contactPref" className="input" name="contactPref" defaultValue={profile?.contact_pref ?? "in_app"}>
-              <option value="in_app">In-app only</option>
-              <option value="email">Email</option>
-            </select>
-            <span className="form-help">Reminders appear in the app. Nothing is sent by push or email in this demo.</span>
-          </div>
-          <div className="field">
-            <label htmlFor="timezone">Time zone</label>
-            <select id="timezone" className="input" name="timezone" defaultValue={profile?.timezone ?? "Africa/Lagos"}>
-              <option value="Africa/Lagos">Africa/Lagos (WAT)</option>
-              <option value="Europe/London">Europe/London</option>
-              <option value="America/New_York">America/New_York</option>
-            </select>
-            <span className="form-help">Dose times and check-in dates use this zone.</span>
-          </div>
-          <button className="btn btn--primary btn--block" type="submit">
-            Save profile
-          </button>
-        </form>
-
-        <section className="card" aria-labelledby="account-heading" style={{ marginTop: 16 }}>
-          <h2 id="account-heading" className="card-title">
-            Account
-          </h2>
-          <div className="row">
-            <span className="avatar" aria-hidden="true">
-              {u.display_name
-                .split(" ")
-                .map((w) => w[0])
-                .slice(0, 2)
-                .join("")}
-            </span>
-            <div className="t">
-              <div className="l">{u.display_name}</div>
-              <div className="s">{u.email}</div>
+        <article className="sheet">
+          <header className="sheet-head">
+            <div>
+              <h2 className="section-title">Your details</h2>
+              <p className="tiny">Used for dose timing, record identity and visit summaries.</p>
             </div>
-          </div>
-          <div className="spread" style={{ marginTop: 14 }}>
-            <Link className="link" href="/sign-in">
-              Switch account
-            </Link>
-            <form action={signOut}>
-              <button className="btn btn--secondary btn--small" type="submit">
-                Sign out
+          </header>
+          <form action={updateProfile} className="form-grid sheet-form">
+            <div className="field">
+              <label htmlFor="displayName">Name</label>
+              <input id="displayName" className="input" name="displayName" defaultValue={u.display_name} maxLength={80} required />
+            </div>
+            <div className="field">
+              <label htmlFor="condition">Your thyroid condition</label>
+              <select id="condition" className="input" name="condition" defaultValue={profile?.condition ?? "hypo"}>
+                <option value="hypo">Hypothyroidism</option>
+                <option value="hyper">Hyperthyroidism</option>
+              </select>
+              <span className="form-help">
+                This is entered by you, not confirmed by a clinician.{profile?.condition_source === "patient" ? " Last saved as patient-entered." : ""}
+              </span>
+            </div>
+            <div className="field">
+              <label htmlFor="dateOfBirth">Date of birth</label>
+              <input id="dateOfBirth" className="input" name="dateOfBirth" type="date" defaultValue={profile?.date_of_birth ?? ""} />
+              <span className="form-help">Optional. Used only to make your record easier to identify.</span>
+            </div>
+            <div className="field">
+              <label htmlFor="clinic">Treating clinic</label>
+              <input id="clinic" className="input" name="clinic" defaultValue={profile?.clinic ?? ""} maxLength={120} placeholder="Optional" />
+              <span className="form-help">Shown on your visit summary. You still choose which clinician sees your record.</span>
+            </div>
+            <div className="field">
+              <label htmlFor="contactPref">Contact preference</label>
+              <select id="contactPref" className="input" name="contactPref" defaultValue={profile?.contact_pref ?? "in_app"}>
+                <option value="in_app">In-app only</option>
+                <option value="email">Email</option>
+              </select>
+              <span className="form-help">Reminders appear in the app. Nothing is sent by push or email in this demo.</span>
+            </div>
+            <div className="field">
+              <label htmlFor="timezone">Time zone</label>
+              <select id="timezone" className="input" name="timezone" defaultValue={profile?.timezone ?? "Africa/Lagos"}>
+                <option value="Africa/Lagos">Africa/Lagos (WAT)</option>
+                <option value="Europe/London">Europe/London</option>
+                <option value="America/New_York">America/New_York</option>
+              </select>
+              <span className="form-help">Dose times and check-in dates use this zone.</span>
+            </div>
+            <div className="form-actions">
+              <button className="btn btn--primary" type="submit">
+                Save profile
               </button>
-            </form>
-          </div>
-        </section>
+            </div>
+          </form>
+
+          <section className="sheet-sec" aria-labelledby="account-heading">
+            <div className="section-head">
+              <div>
+                <h2 id="account-heading" className="section-title">Account</h2>
+                <p className="tiny">Who is signed in and the session controls.</p>
+              </div>
+            </div>
+            <div className="row">
+              <span className="avatar" aria-hidden="true">
+                {u.display_name
+                  .split(" ")
+                  .map((w) => w[0])
+                  .slice(0, 2)
+                  .join("")}
+              </span>
+              <div className="t">
+                <div className="l">{u.display_name}</div>
+                <div className="s">{u.email}</div>
+              </div>
+            </div>
+            <div className="spread sheet-account-actions">
+              <Link className="link" href="/sign-in">
+                Switch account
+              </Link>
+              <form action={signOut}>
+                <button className="btn btn--secondary btn--small" type="submit">
+                  Sign out
+                </button>
+              </form>
+            </div>
+          </section>
+        </article>
       </div>
     </main>
   );

@@ -45,14 +45,15 @@ export default async function LabDetail({
       <div className="wrap">
         <Toast msg={sp.toast} />
 
-        <section className="card">
-          <div className="spread">
-            <span className="card-title" style={{ margin: 0 }}>
-              Current values
-            </span>
+        <article className="sheet lab-sheet">
+          <header className="sheet-head">
+            <div>
+              <h2 className="section-title">Current values</h2>
+              <p className="tiny">Check these against the original file before confirming.</p>
+            </div>
             <span className={`pill ${confirmed ? "pill--taken" : "pill--info"}`}>{confirmed ? "Patient-confirmed" : "Needs review"}</span>
-          </div>
-          <div style={{ marginTop: 10 }}>
+          </header>
+          <div style={{ marginTop: 14 }}>
             <LabTable rows={current} />
           </div>
           {!confirmed && (
@@ -62,96 +63,98 @@ export default async function LabDetail({
                 The demo extractor read these from the sample report. Check each value against the original, then confirm. This records who
                 confirmed; it does not verify the laboratory.
               </p>
-              <button className="btn btn--primary" type="submit">
-                Confirm these values
-              </button>
+              <div className="form-actions">
+                <button className="btn btn--primary" type="submit">
+                  Confirm these values
+                </button>
+              </div>
             </form>
           )}
-        </section>
 
-        {files.map((f) => (
-          <section className="card" key={f.id}>
-            <span className="card-title">Original file</span>
-            <div className="spread">
-              <div>
-                <div className="small">
-                  {f.filename ?? "Uploaded file"} · v{f.version}
-                  {f.is_original ? " (original upload)" : ""}
+          {files.length > 0 && (
+            <section className="sheet-sec">
+              <h2 className="sheet-title">Original files</h2>
+              {files.map((f) => (
+                <div className="row" key={f.id}>
+                  <div className="t">
+                    <div className="l">
+                      {f.filename ?? "Uploaded file"} · v{f.version}
+                      {f.is_original ? " (original upload)" : ""}
+                    </div>
+                    <div className="s">
+                      {f.sha256 ? `SHA-256 ${f.sha256.slice(0, 16)}…` : "No digest recorded"}
+                    </div>
+                  </div>
+                  <a className="link" href={`/api/lab-files/${f.id}`} target="_blank" rel="noreferrer">
+                    View
+                  </a>
                 </div>
-                <div className="tiny" style={{ marginTop: 2 }}>
-                  {f.sha256 ? `SHA-256 ${f.sha256.slice(0, 16)}…` : "No digest recorded"}
-                </div>
-              </div>
-              <a className="link" href={`/api/lab-files/${f.id}`} target="_blank" rel="noreferrer">
-                View
-              </a>
-            </div>
-            <p className="tiny" style={{ marginTop: 8 }}>
-              Files are never edited. A correction changes the result values only; this file stays exactly as uploaded.
-            </p>
-          </section>
-        ))}
+              ))}
+              <p className="tiny" style={{ marginTop: 8 }}>
+                Files are never edited. A correction changes the result values only; this file stays exactly as uploaded.
+              </p>
+            </section>
+          )}
 
-        {confirmed && (
-          <section className="card stack">
-            <span className="card-title" style={{ margin: 0 }}>
-              Correct an extracted value
-            </span>
-            <p className="tiny">Saving a correction creates version {report.current_result_version + 1}. The previous values stay in the history.</p>
-            {current.map((r) => (
-              <details key={r.id}>
-                <summary className="small" style={{ cursor: "pointer", padding: "6px 0" }}>
-                  Correct {r.test_code} (now {r.value_text} {r.unit})
-                </summary>
-                <form action={correctLab} className="spread" style={{ marginTop: 8 }}>
-                  <input type="hidden" name="reportId" value={report.id} />
-                  <input type="hidden" name="code" value={r.test_code} />
-                  <input
-                    className="input"
-                    name="value"
-                    defaultValue={r.value_text ?? ""}
-                    inputMode="decimal"
-                    aria-label={`${r.test_code} value`}
-                    style={{ maxWidth: 160 }}
-                    required
-                  />
-                  <button className="btn btn--secondary btn--small" type="submit">
-                    Save correction
-                  </button>
-                </form>
-              </details>
-            ))}
-          </section>
-        )}
+          {confirmed && (
+            <section className="sheet-sec">
+              <h2 className="sheet-title">Correct an extracted value</h2>
+              <p className="tiny">Saving a correction creates version {report.current_result_version + 1}. The previous values stay in the history.</p>
+              {current.map((r) => (
+                <details key={r.id}>
+                  <summary className="small" style={{ cursor: "pointer", padding: "6px 0" }}>
+                    Correct {r.test_code} (now {r.value_text} {r.unit})
+                  </summary>
+                  <form action={correctLab} className="spread" style={{ marginTop: 8 }}>
+                    <input type="hidden" name="reportId" value={report.id} />
+                    <input type="hidden" name="code" value={r.test_code} />
+                    <input
+                      className="input"
+                      name="value"
+                      defaultValue={r.value_text ?? ""}
+                      inputMode="decimal"
+                      aria-label={`${r.test_code} value`}
+                      style={{ maxWidth: 160 }}
+                      required
+                    />
+                    <button className="btn btn--secondary btn--small" type="submit">
+                      Save correction
+                    </button>
+                  </form>
+                </details>
+              ))}
+            </section>
+          )}
 
-        {versions.length > 0 && (
-          <section className="card">
-            <span className="card-title">Version history</span>
-            {versions.map((v) => (
-              <div key={v} style={{ marginBottom: 10 }}>
-                <div className="tiny" style={{ marginBottom: 4 }}>
-                  Version {v} (superseded)
+          {versions.length > 0 && (
+            <section className="sheet-sec">
+              <h2 className="sheet-title">Version history</h2>
+              {versions.map((v) => (
+                <div key={v} style={{ marginBottom: 10 }}>
+                  <div className="tiny" style={{ marginBottom: 4 }}>
+                    Version {v} (superseded)
+                  </div>
+                  <table className="data">
+                    <tbody>
+                      {old
+                        .filter((r) => r.version === v)
+                        .map((r) => (
+                          <tr key={r.id}>
+                            <td>{r.test_code}</td>
+                            <td className="num">
+                              {r.value_text} {r.unit}
+                            </td>
+                            <td className="muted">ref {r.ref_text}</td>
+                          </tr>
+                        ))}
+                    </tbody>
+                  </table>
                 </div>
-                <table className="data">
-                  <tbody>
-                    {old
-                      .filter((r) => r.version === v)
-                      .map((r) => (
-                        <tr key={r.id}>
-                          <td>{r.test_code}</td>
-                          <td className="num">
-                            {r.value_text} {r.unit}
-                          </td>
-                          <td className="muted">ref {r.ref_text}</td>
-                        </tr>
-                      ))}
-                  </tbody>
-                </table>
-              </div>
-            ))}
-            <p className="tiny">Corrections are logged with their version and test code, never the values.</p>
-          </section>
-        )}
+              ))}
+              <p className="tiny">Corrections are logged with their version and test code, never the values.</p>
+            </section>
+          )}
+        </article>
       </div>
     </main>
   );

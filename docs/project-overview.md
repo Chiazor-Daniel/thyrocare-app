@@ -166,13 +166,14 @@ patient data in it.
 
 1. Open the link. Choose **Grace Adeyemi** on the sign-in page (a one-click
    demo card; no password needed).
-2. On the home screen, find **Care team** and open it. Read the card: who can
-   see the record, what they can see, when access ends, and the messages.
-3. Reply to the clinician's note.
+2. Open **Care** in the bottom navigation, then **Access**. Read who can open
+   the record, what they can see and when access ends. Use the **Messages** tab
+   for the conversation and **Updates** for access/view notices.
+3. Reply to the clinician's note in **Messages**.
 4. Sign out. Sign in as **Dr Adaeze Nwosu**.
-5. Open Grace under **Shared with you**. Check: the same thread, the labs, the
-   visit, the visit note, and the "access ends soon" control.
-6. Optional: **Prepare** → the printable one-page summary.
+5. Open Grace from **Worklist**. Check the tabs: Overview, Check-ins, Labs,
+   Medication, Messages, Visits and Private notes; use the header for renewal.
+6. Optional: patient **Prepare** → **Visits** → the printable one-page summary.
 
 Questions worth asking: is the scope the right one? is the expiry the right
 length? does the clinician see enough to be useful, and no more?
@@ -184,7 +185,7 @@ length? does the clinician see enough to be useful, and no more?
   patient
 - `lib/care.ts` — invites, grants, messages, views
 - `lib/db.ts` — schema, migrations and the demo seed
-- `npm run check` — typegen, typecheck, lint, 144 tests with coverage
+- `npm run check` — typegen, typecheck, lint, 147 tests with coverage
 - `npm run build`
 
 ## 11. Honest limits

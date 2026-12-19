@@ -14,7 +14,7 @@ export default async function Medications({ searchParams }: { searchParams: Prom
   const second = times[1] ?? "";
 
   const form = (
-    <form action={saveMedication} className={med ? "form-grid" : "card form-grid"} style={{ marginTop: med ? 12 : 14 }}>
+    <form action={saveMedication} className="form-grid">
       <div className="field">
         <label htmlFor="name">Medicine</label>
         <input id="name" className="input" name="name" defaultValue={med?.name ?? ""} maxLength={120} required placeholder="Levothyroxine" />
@@ -67,9 +67,11 @@ export default async function Medications({ searchParams }: { searchParams: Prom
           placeholder="With water, before breakfast…"
         />
       </div>
-      <button className="btn btn--primary btn--block" type="submit">
-        {med ? "Save medication" : "Add medication"}
-      </button>
+      <div className="form-actions">
+        <button className="btn btn--primary" type="submit">
+          {med ? "Save medication" : "Add medication"}
+        </button>
+      </div>
     </form>
   );
 
@@ -89,36 +91,42 @@ export default async function Medications({ searchParams }: { searchParams: Prom
         <Toast msg={sp.toast} />
         {sp.error === "fields" && <div className="toast toast--error">Enter the medicine, a dose and at least one time.</div>}
 
-        {med ? (
-          <>
-            <section className="card">
-              <span className="card-title">Current schedule</span>
-              <div className="row">
-                <div className="t">
-                  <div className="l">
-                    {med.name} {med.dose_value} {med.dose_unit}
-                  </div>
-                  <div className="s">{med.instructions || "No instructions recorded"}</div>
+        <article className="sheet medication-sheet">
+          {med ? (
+            <>
+              <header className="sheet-head">
+                <div>
+                  <div className="name">{med.name} {med.dose_value} {med.dose_unit}</div>
+                  <div className="kind">Current schedule</div>
                 </div>
-                <div className="v">{times.map(fmtTime).join(" · ")}</div>
-              </div>
-              <p className="tiny" style={{ marginTop: 8 }}>
-                Schedule version {med.schedule_version}
-                {med.start_date ? ` · started ${fmtDate(med.start_date)}` : ""}. Doses already answered stay as recorded.
-              </p>
-            </section>
-
-            <details className="card" style={{ marginTop: 14 }}>
-              <summary className="card-title">Change schedule</summary>
-              <p className="tiny" style={{ marginTop: 4 }}>
-                Viewing is safe: nothing changes until you save.
-              </p>
-              {form}
-            </details>
-          </>
-        ) : (
-          form
-        )}
+                <div className="date">{times.map(fmtTime).join(" · ")}</div>
+              </header>
+              <section className="sheet-sec">
+                <h2 className="sheet-title">Instructions</h2>
+                <p className="sheet-figure">{med.instructions || "No instructions recorded"}</p>
+                <p className="tiny" style={{ marginTop: 8 }}>
+                  Schedule version {med.schedule_version}
+                  {med.start_date ? ` · started ${fmtDate(med.start_date)}` : ""}. Doses already answered stay as recorded.
+                </p>
+              </section>
+              <details className="sheet-edit">
+                <summary className="btn btn--secondary btn--small">Change schedule</summary>
+                <p className="tiny">Viewing is safe: nothing changes until you save.</p>
+                {form}
+              </details>
+            </>
+          ) : (
+            <>
+              <header className="sheet-head">
+                <div>
+                  <h2 className="section-title">Set your schedule</h2>
+                  <p className="tiny">Add the medicine, dose and time you take it.</p>
+                </div>
+              </header>
+              <div className="sheet-form">{form}</div>
+            </>
+          )}
+        </article>
       </div>
     </main>
   );

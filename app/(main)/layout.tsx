@@ -1,14 +1,27 @@
 import BottomTabs from "@/components/BottomTabs";
 import LiveUpdates from "@/components/LiveUpdates";
+import { db } from "@/lib/db";
+import { unreadMessages } from "@/lib/care";
+import { unreadNonMessageNotificationCount } from "@/lib/notify";
 import { requirePatient } from "@/lib/session";
 
 export default async function MainLayout({ children }: { children: React.ReactNode }) {
   const u = await requirePatient();
+  const pendingLabs = (
+    db
+      .prepare("SELECT count(*) AS c FROM lab_reports WHERE patient_id = ? AND extraction_status != 'confirmed'")
+      .get(u.id) as { c: number }
+  ).c;
+  const badges: Record<string, number> = {
+    "/records": pendingLabs,
+    "/care/messages": unreadMessages(u.id),
+    "/care/updates": unreadNonMessageNotificationCount(u.id),
+  };
   return (
     <div className="shell">
       <div className="shell-main">{children}</div>
       <LiveUpdates />
-      <BottomTabs name={u.display_name} role={u.role} />
+      <BottomTabs name={u.display_name} role={u.role} badges={badges} />
     </div>
   );
 }

@@ -122,14 +122,15 @@ export default async function Preview({
       <div className="wrap wrap--read">
         <div className="stack no-print">
           <PrintButton />
-          <Link className="btn btn--secondary btn--block" href="/prepare/share">
+          <Link className="btn btn--secondary btn--block" href="/care/access/new">
             Share with a clinician
           </Link>
         </div>
 
+        <article className="sheet preview-sheet">
         {med && (
-          <section className="card">
-            <h2>Medication schedule</h2>
+          <section className="sheet-sec">
+            <h2 className="section-title">Medication schedule</h2>
             <div className="row">
               <div className="t">
                 <div className="l">
@@ -149,8 +150,8 @@ export default async function Preview({
         )}
 
         {types.includes("symptoms") && (
-          <section className="card">
-            <h2>Symptoms</h2>
+          <section className="sheet-sec">
+            <h2 className="section-title">Symptoms</h2>
             {entries.length === 0 ? (
               <p className="empty">No check-ins in this range.</p>
             ) : (
@@ -184,8 +185,8 @@ export default async function Preview({
         )}
 
         {types.includes("doses") && (
-          <section className="card">
-            <h2>Medication responses</h2>
+          <section className="sheet-sec">
+            <h2 className="section-title">Medication responses</h2>
             <p className="tiny" style={{ marginTop: 4 }}>
               {adherence.taken} taken · {adherence.delayed} delayed · {adherence.skipped} skipped · {adherence.missed} missed ·{" "}
               {adherence.unanswered} no response recorded
@@ -215,8 +216,8 @@ export default async function Preview({
         )}
 
         {types.includes("labs") && (
-          <section className="card">
-            <h2>Lab results</h2>
+          <section className="sheet-sec">
+            <h2 className="section-title">Lab results</h2>
             {reports.length === 0 && <p className="empty">No lab reports with a sample date in this range.</p>}
             {reports.map((r) => (
               <div key={r.id} style={{ marginTop: 12 }}>
@@ -232,10 +233,13 @@ export default async function Preview({
           </section>
         )}
 
-        <p className="tiny">
-          Generated from records the patient entered. Not a diagnosis; it does not confirm adherence or lab accuracy.
-        </p>
-        <p className="tiny mono">Content digest {digest} · the same selection of records produces the same digest.</p>
+        <div className="sheet-preview-note">
+          <p className="tiny">
+            Generated from records the patient entered. Not a diagnosis; it does not confirm adherence or lab accuracy.
+          </p>
+          <p className="tiny mono">Content digest {digest} · the same selection of records produces the same digest.</p>
+        </div>
+        </article>
       </div>
     </main>
   );

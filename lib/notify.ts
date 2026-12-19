@@ -169,14 +169,82 @@ export function recentNotifications(userId: number, limit = 5): NotificationRow[
     .all(userId, limit) as NotificationRow[];
 }
 
+/** Paginated-by-limit activity ledger for the dedicated notification centre. */
+export function notificationsForUser(
+  userId: number,
+  opts: { limit?: number; unreadOnly?: boolean; excludeKinds?: string[] } = {}
+): NotificationRow[] {
+  const limit = Math.max(1, Math.min(100, opts.limit ?? 60));
+  const where = ["user_id = ?"];
+  const params: (string | number)[] = [userId];
+  if (opts.unreadOnly) where.push("read_at IS NULL");
+  const excluded = [...new Set((opts.excludeKinds ?? []).filter(Boolean))];
+  if (excluded.length) {
+    where.push(`kind NOT IN (${excluded.map(() => "?").join(",")})`);
+    params.push(...excluded);
+  }
+  return db
+    .prepare(`SELECT * FROM notifications WHERE ${where.join(" AND ")} ORDER BY id DESC LIMIT ?`)
+    .all(...params, limit) as NotificationRow[];
+}
+
 export function unreadNotificationCount(userId: number): number {
   return (
     db.prepare("SELECT count(*) AS c FROM notifications WHERE user_id = ? AND read_at IS NULL").get(userId) as { c: number }
   ).c;
 }
 
-export function markNotificationsRead(userId: number): void {
-  db.prepare("UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL").run(iso(), userId);
+/** Unread updates excluding message alerts, which are counted in the Messages view instead. */
+export function unreadNonMessageNotificationCount(userId: number): number {
+  return (
+    db
+      .prepare("SELECT count(*) AS c FROM notifications WHERE user_id = ? AND read_at IS NULL AND kind != 'message'")
+      .get(userId) as { c: number }
+  ).c;
+}
+
+/** Route an activity row to the place where the user can act on it. */
+export function notificationHref(role: "patient" | "clinician", n: Pick<NotificationRow, "kind" | "link">): string {
+  const link = n.link ?? "";
+  if (role === "patient") {
+    if (n.kind === "message") {
+      const clinicianId = link.match(/[?&]clinician=(\d+)/)?.[1];
+      return clinicianId ? `/care/messages?clinician=${clinicianId}` : "/care/messages";
+    }
+    if (["grant", "revoke", "expiry", "renewal", "view"].includes(n.kind)) return "/care/access";
+    if (link.startsWith("/prepare/share")) return "/care/access";
+    if (n.kind === "appointment" || link.startsWith("/prepare")) return "/prepare/visits";
+    if (link.startsWith("/care")) return link;
+    return "/care/updates";
+  }
+  if (link.startsWith("/clinician/patients/")) {
+    if (!link.includes("tab=")) {
+      if (n.kind === "message") return `${link}?tab=messages`;
+      if (n.kind === "appointment") return `${link}?tab=visits`;
+    }
+    return link;
+  }
+  if (!link || link === "/clinician") return "/clinician";
+  return link;
+}
+
+export function notificationKindLabel(kind: string): string {
+  if (kind === "message") return "Message";
+  if (kind === "grant" || kind === "revoke" || kind === "expiry" || kind === "renewal") return "Access";
+  if (kind === "appointment") return "Visit";
+  if (kind === "view") return "Record viewed";
+  return "Update";
+}
+
+export function markNotificationsRead(userId: number, opts: { excludeKinds?: string[] } = {}): void {
+  const excluded = [...new Set((opts.excludeKinds ?? []).filter(Boolean))];
+  if (!excluded.length) {
+    db.prepare("UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL").run(iso(), userId);
+    return;
+  }
+  db.prepare(
+    `UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL AND kind NOT IN (${excluded.map(() => "?").join(",")})`
+  ).run(iso(), userId, ...excluded);
 }
 
 /** The latest delivery receipt for one grant, for the patient-facing ledger. */

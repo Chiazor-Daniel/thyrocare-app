@@ -7,9 +7,13 @@ import {
   deliverPending,
   grantNoticeFor,
   markNotificationsRead,
+  notificationHref,
+  notificationKindLabel,
+  notificationsForUser,
   queueNotification,
   recentNotifications,
   sendEmail,
+  unreadNonMessageNotificationCount,
   unreadNotificationCount,
 } from "@/lib/notify";
 
@@ -31,6 +35,41 @@ describe("notification log and delivery", () => {
     queueNotification({ userId: 1, kind: "revoke", title: "Ended", body: "Access ended.", dedupeKey: "grant-revoked:1:patient" });
     expect(grantNoticeFor(1, 1)?.dedupe_key).toBe("grant-revoked:1:patient");
     expect(grantNoticeFor(1, 10)?.dedupe_key).toBe("grant-revoked:10");
+  });
+
+  it("keeps message alerts out of the Updates ledger while retaining unread message notices", () => {
+    queueNotification({ userId: 4, kind: "grant", title: "Access changed", body: "Access changed." });
+    queueNotification({ userId: 4, kind: "message", title: "New message", body: "Open Messages." });
+    expect(unreadNotificationCount(4)).toBe(2);
+    expect(unreadNonMessageNotificationCount(4)).toBe(1);
+    const updates = notificationsForUser(4, { excludeKinds: ["message"] });
+    expect(updates.map((n) => n.kind)).toEqual(["grant"]);
+    expect(notificationsForUser(4, { unreadOnly: true, excludeKinds: ["message"] }).length).toBe(1);
+    markNotificationsRead(4, { excludeKinds: ["message"] });
+    expect(unreadNonMessageNotificationCount(4)).toBe(0);
+    expect(unreadNotificationCount(4)).toBe(1);
+    markNotificationsRead(4);
+    expect(unreadNotificationCount(4)).toBe(0);
+  });
+
+  it("routes notifications to the right destination and labels activity kinds", () => {
+    expect(notificationHref("patient", { kind: "message", link: "/care/messages?clinician=3" })).toBe(
+      "/care/messages?clinician=3"
+    );
+    expect(notificationHref("patient", { kind: "message", link: "/prepare/share" })).toBe("/care/messages");
+    expect(notificationHref("patient", { kind: "grant", link: "/prepare/share" })).toBe("/care/access");
+    expect(notificationHref("patient", { kind: "appointment", link: "/prepare" })).toBe("/prepare/visits");
+    expect(notificationHref("clinician", { kind: "message", link: "/clinician/patients/2" })).toBe(
+      "/clinician/patients/2?tab=messages"
+    );
+    expect(notificationHref("clinician", { kind: "appointment", link: "/clinician/patients/2" })).toBe(
+      "/clinician/patients/2?tab=visits"
+    );
+    expect(notificationHref("clinician", { kind: "view", link: "/clinician" })).toBe("/clinician");
+    expect(notificationKindLabel("grant")).toBe("Access");
+    expect(notificationKindLabel("view")).toBe("Record viewed");
+    expect(notificationKindLabel("appointment")).toBe("Visit");
+    expect(notificationKindLabel("other")).toBe("Update");
   });
 
   it("marks delivery as skipped when no channel is configured", async () => {

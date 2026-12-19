@@ -15,9 +15,12 @@ import {
   markMessagesReadByClinician,
   messagesForClinician,
   messagesForPatient,
+  messagesForPatientThread,
   replyToClinician,
   setGrantRole,
   unreadForClinician,
+  unreadMessagesForThread,
+  unreadRepliesForClinician,
   normalizeCode,
   recordGrantView,
   sendMessage,
@@ -184,6 +187,28 @@ describe("views, messages and visits", () => {
       .prepare("SELECT count(*) AS c FROM notifications WHERE user_id=1 AND dedupe_key=?")
       .get(`message-read:${id}:patient`) as { c: number };
     expect(receipt.c).toBe(1);
+  });
+
+  it("loads one patient thread in order and marks only the selected conversation read", () => {
+    const grant = db
+      .prepare("SELECT id FROM share_grants WHERE patient_id = 1 AND clinician_id = 3 AND revoked_at IS NULL ORDER BY id DESC LIMIT 1")
+      .get() as { id: number };
+    sendMessage({ patientId: 1, clinicianId: 3, grantId: grant.id, body: "Thread A" });
+    sendMessage({ patientId: 1, clinicianId: 4, grantId: null, body: "Thread B" });
+    expect(unreadMessagesForThread(1, 3)).toBeGreaterThan(0);
+    expect(unreadMessagesForThread(1, 4)).toBe(1);
+    const threadA = messagesForPatientThread(1, 3);
+    expect(threadA.some((m) => m.body === "Thread A")).toBe(true);
+    expect(threadA.some((m) => m.body === "Thread B")).toBe(false);
+    markMessagesRead(1, 3);
+    expect(unreadMessagesForThread(1, 3)).toBe(0);
+    expect(unreadMessagesForThread(1, 4)).toBe(1);
+    markMessagesRead(1, 4);
+    expect(unreadMessagesForThread(1, 4)).toBe(0);
+
+    replyToClinician({ patientId: 1, clinicianId: 3, grantId: grant.id, body: "Reply for the inbox badge" });
+    expect(unreadRepliesForClinician(3)).toBeGreaterThan(0);
+    expect(unreadRepliesForClinician(4)).toBe(0);
   });
 
   it("creates a visit, records the note and notifies the patient", () => {

@@ -41,7 +41,15 @@ export default async function Thyroid({ searchParams }: { searchParams: Promise<
     .get(u.id) as { expires_at: string; display_name: string } | undefined;
   const teamDays = team ? daysUntil(team.expires_at) : null;
   const nextVisit = nextAppointmentForPatient(u.id);
-  const labsHref = !tsh && pendingTsh ? `/records/labs/${pendingTsh.report_id}` : "/records?tab=labs";
+  // A newer unconfirmed sample must not be replaced silently by an older confirmed value.
+  const pendingIsLatest = pendingTsh !== undefined && (!tsh || pendingTsh.sample_date >= tsh.sample_date);
+  const labsHref = pendingTsh && pendingIsLatest
+    ? `/records/labs/${pendingTsh.report_id}`
+    : tsh
+      ? "/records?tab=labs"
+      : pendingTsh
+        ? `/records/labs/${pendingTsh.report_id}`
+        : "/records?tab=labs";
 
   return (
     <main className="page page--screen">
@@ -115,30 +123,32 @@ export default async function Thyroid({ searchParams }: { searchParams: Promise<
                 <path d="M9.5 3.5h5M10.5 3.5V9L5.8 17a2 2 0 0 0 1.7 3h9a2 2 0 0 0 1.7-3L13.5 9V3.5" />
               </svg>
               <div className="t">
-                <div className="l">{tsh ? "Latest TSH" : pendingTsh ? "TSH report" : "Latest TSH"}</div>
+                <div className="l">{pendingIsLatest ? "TSH report" : "Latest TSH"}</div>
                 <div className="s">
-                  {tsh
+                  {pendingIsLatest
+                    ? "Needs review — not confirmed"
+                    : tsh
                     ? `Sample: ${fmtDate(tsh.sample_date)} · confirmed`
                     : pendingTsh
                       ? "Needs review — not confirmed"
                       : "No lab report yet · add one"}
                 </div>
               </div>
-              <div className="v">{tsh ? `${tsh.value_text} ${tsh.unit}` : pendingTsh ? "Review →" : "—"}</div>
+              <div className="v">{pendingIsLatest ? "Review →" : tsh ? `${tsh.value_text} ${tsh.unit}` : pendingTsh ? "Review →" : "—"}</div>
             </Link>
           </div>
 
           <StartCheckIn condition={condition} medication={med?.name ?? null} />
 
           <div className="thy-links">
-            <Link href="/prepare/share">
-              Care team{unread > 0 ? ` · ${unread} new` : ""}
+            <Link href="/care/messages">
+              Messages{unread > 0 ? ` · ${unread} new` : ""}
             </Link>
             <Link href="/prepare">Prepare visit</Link>
           </div>
 
           {pendingTsh && (
-            <Link className="attention" href={labsHref}>
+            <Link className={pendingIsLatest ? "attention attention--in-row" : "attention"} href={`/records/labs/${pendingTsh.report_id}`}>
               <span>
                 <span className="attention-label">Lab report needs review</span>
                 <span className="attention-body">Check the sample from {fmtDate(pendingTsh.sample_date)}</span>
@@ -148,9 +158,9 @@ export default async function Thyroid({ searchParams }: { searchParams: Promise<
 
           <section className="care-block" aria-label="Your care">
             <div className="care-head">Your care</div>
-            <Link className="care-row" href="/prepare/share">
+            <Link className="care-row" href="/care/access">
               <span className="care-t">
-                <span className="care-k">Care team</span>
+                <span className="care-k">Care team &amp; access</span>
                 <span className="care-v">
                   {team
                     ? `${team.display_name} · ${(teamDays ?? 0) <= 0 ? "access ended" : `${teamDays} day${teamDays === 1 ? "" : "s"} left`}`

@@ -24,8 +24,8 @@ sequenceDiagram
   C->>A: Open the record
   A-->>P: Notice + patient-visible "last opened" entry
   C->>A: Write a message for the patient
-  A-->>P: Notice (no message text); patient reads it on Shared access
-  P->>A: Open Shared access and mark it read
+  A-->>P: Notice (no message text); patient reads it in Messages
+  P->>A: Open Messages and mark the conversation read
   A-->>C: Read receipt
   C->>A: Add a post-visit note after the visit
   A-->>P: Notice; the note appears in Prepare
@@ -105,19 +105,22 @@ render; a slow provider never holds up a record.
   deduplicated, so ticks are safe to repeat.
 - **Expiry warning** at 3 days and 1 day, once per threshold. If the scheduler is
   off, the next page load raises the same notices (`ensureGrantNotices`).
-- **Renew** from the patient's Shared access page (`+7/+30/+90`); the clinician is
+- **Renew** from the patient's Shared access page (`/care/access`, `+7/+30/+90`); the clinician is
   notified with the new expiry.
-- **Request renewal** from the clinician's record page when 7 days or fewer remain.
+- **Request renewal** from the clinician's patient-record header when 7 days or fewer remain.
 - **End access** is a named, confirmed action. It revokes immediately, notifies the
   clinician, and leaves the patient a durable receipt with the delivery state.
 - Replaced grants are marked `end_reason = 'replaced'`; revoked ones `'revoked'`.
 
 ## Two-way messages
 
-Each patient/clinician pair has one thread. The clinician writes from the record;
-the patient replies from Shared access. Both sides get a notice that a message
-exists (never the text), and both can mark the other side's messages read, which
-sends a read receipt. The thread is scoped to the active grant.
+Each patient/clinician pair has one thread. The clinician writes from the patient
+record's Messages tab (`/clinician/patients/[id]?tab=messages`); the patient
+replies from `/care/messages`. Both sides get a notice that a message exists
+(never the text), and message alerts are delivered out of band but kept out of
+the in-app Updates ledger so unread counts do not double. Both sides mark the
+selected conversation read, which sends a read receipt. The thread is scoped to
+the active grant.
 
 ## Care-team roles
 
@@ -128,11 +131,11 @@ for the same clinician replaces the old one instead of stacking duplicate access
 
 ## Visits
 
-The patient schedules a visit (patient timezone) and optionally names a clinician
-who currently has a grant. The printable summary takes `?appt=<id>` and prints the
-visit date, time and clinician. The clinician records a post-visit note; the
-patient sees it at the top of Prepare and in Prepare's visit history, and gets a
-notification.
+The patient schedules a visit from `/prepare/visits/new` (patient timezone) and
+optionally names a clinician who currently has a grant. The printable summary
+takes `?appt=<id>` and prints the visit date, time and clinician. The clinician
+records a post-visit note from the record Visits tab; the patient sees it in
+`/prepare/visits` and gets a notification.
 
 ## What is still out of scope
 

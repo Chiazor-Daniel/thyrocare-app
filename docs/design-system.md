@@ -1,9 +1,11 @@
 # ThyroCare design system
 
-Updated: 2026-12-17. Direction: **deep petrol clinical identity, refined** — the existing
-ThyroCare look with clearer hierarchy, richer background depth, consistent cards/buttons and
-fully styled form controls. **The Thyroid screen is the patient home.** `/today` redirects to
-`/thyroid`; there is no separate dashboard.
+Updated: 2026-12-18 · task-first IA restructure on the existing dark identity.
+
+Direction: **deep petrol clinical identity, refined** around a task-first information architecture.
+The thyroid stage remains the patient home; `/today` redirects to `/thyroid`. The system keeps
+layered gradients, consistent dark glass cards, a single warm apricot accent and fully themed
+controls. It does **not** use a white/Nord theme or a second dashboard.
 
 ## Identity and tokens (`app/globals.css`)
 
@@ -13,73 +15,118 @@ fully styled form controls. **The Thyroid screen is the patient home.** `/today`
 | `--surface` / `--surface-2` / `--surface-3` | `#0f3542` / `#0a2c38` / `#164957` | Cards, insets, raised surfaces |
 | `--text` / `--text-2` | `#f4f8fa` / `#d6e6ea` | Primary and secondary ink |
 | `--muted` / `--muted-2` | `#a9c6cf` / `#86a7b2` | Supporting copy and metadata |
-| `--apricot` / `--apricot-bright` | `#ffad71` / `#ffc48f` | Primary action fill, focus warmth, chart accent |
+| `--apricot` / `--apricot-bright` | `#ffad71` / `#ffc48f` | Primary action fill, focus warmth, active tab, chart accent |
 | `--apricot-ink` | `#3a1d0b` | Text on apricot buttons |
 | `--accent-soft` / `--accent-line` | `rgba(255,173,113,.12)` / `.38` | Active states and warm borders |
 | `--line` / `--line-strong` | `rgba(244,248,250,.11)` / `.22` | Dividers and controls |
 | `--taken`, `--missed`, `--delayed`, `--skipped` | `#9fe8c8`, `#ffb4b4`, `#ffc79b`, `#c9dde3` | Dose / clinical states, with tinted backgrounds |
-| `--focus` | `#ffb784` | 2 px keyboard focus outline |
-| `--card-grad` | multi-stop white + apricot highlight | Subtle top-left sheen on dark cards |
-| `--shadow-card` | inset highlight + deep soft shadow | Consistent card depth |
+| `--focus` | `#ffb784` | 2px keyboard focus outline |
+| `--card-grad` / `--shadow-card` | subtle white + apricot sheen / inset highlight + deep shadow | Consistent dark surface depth |
 
-Canvas: fixed layered radial gradients — apricot glow upper-left, teal glow upper-right, cool
-petrol lift from the bottom, over a deep diagonal gradient. It carries the warm-medical mood
-without decorative illustration clutter. The `/thyroid` stage keeps the luminous blue/paprika
-anatomy video as the focal identity.
+Canvas: fixed layered radial gradients — apricot glow upper-left, teal glow upper-right, cool petrol
+lift from the bottom over a diagonal deep-petrol gradient. `/thyroid` keeps the luminous thyroid
+video as its focal identity.
 
 ## Typography and layout
 
-- **Plus Jakarta Sans** (400/500/600/700); display headings 700–750 weight, tight tracking;
-  body 16px / 1.45.
-- Phone: 640px shell max-width; sticky dark glass bottom tabs (`Thyroid`, `Journal`, `Records`,
-  `Account`). Care team and Prepare visit are available in the Thyroid card and the rail.
-- Desktop (≥900px): the same tabs become a 232px dark glass rail with the signed-in user footer;
-  page content uses 680px reading columns or 1080px record/worklist columns.
-- Tablet/desktop Thyroid: floating anatomy stage on the left, 34vw panel on the right with
-  today’s dose, confirmed/pending TSH, Start check-in, and “Your care” anchored at the bottom.
-- Phone Thyroid: anatomy fills the stage; the bottom glass card carries medicine, dose answer
-  buttons, Start check-in, a compact pending-lab action when needed, and Care / Prepare links.
+- **Plus Jakarta Sans** (400/500/600/700); tight display tracking, 16px / 1.45 body copy.
+- **Phone:** 640px shell max-width; sticky bottom navigation is **Thyroid · Journal · Records ·
+  Care · Account**. Care aggregates unread Messages + Updates badges.
+- **Desktop (≥900px):** the navigation becomes a 232px left rail. Primary items are Thyroid,
+  Journal, Records; a **Care** group holds Access, Messages, Updates and Prepare visit. The rail
+  footer carries identity + sign out. The identity block links to Profile/settings. The mobile-only
+  Care item is hidden.
+- **Tablet:** remains on the phone-style shell with the 768px-wide Thyroid anatomy stage; dense
+  clinician/admin workspaces use responsive single-column layouts until the desktop rail appears.
+- **Reading pages:** 640–680px column for care, prepare, settings and admin.
+- **Record/worklist pages:** up to 1080px; clinician Overview uses two columns only at ≥900px.
+- **Record header:** patient name, grant scope, expiry progress, last-reviewed copy and actions
+  live above the record tabs rather than inside a card stack.
+
+## Navigation and page patterns
+
+- **Care tabs (`CareNav`):** Access · Messages · Updates, with per-destination unread counts.
+  Used on phone/tablet care pages, including the share-access workflow. Hidden at desktop width
+  because the rail already provides the same three destinations — no duplicate tab bar.
+- **Route-accurate active state:** only the visited destination is highlighted. Messages/Updates no
+  longer leave Access active; Thyroid remains active on Medications, Check-in and Start; the
+  desktop rail identity links to Profile and highlights there.
+- **One workspace per task:** a page's primary job lives in one continuous `.sheet` with internal
+  sections separated by rules, not multiple floating cards. Shared access, Prepare, Visits,
+  Medications, Profile, Records, Lab report, Visit summary, clinician record tabs and both admin
+  workspaces follow this pattern. Contextual secondary material (next visit, past access, record
+  views, schedule edit, original files, version history) is nested inside that sheet.
+- **Clinician header + nav (`ClinicianHeader`, `ClinicianNav`):** shared staff chrome with live
+  state and Worklist · Messages · Updates · Invite / claim. Worklist stays active while viewing a
+  patient record.
+- **In-page tabs (`record-tabs`):** underlined, horizontally scrollable on narrow screens. Used
+  for the seven clinician patient-record domains, clinic-admin staff/invite/settings, and
+  system-admin accounts/onboarding/configuration. Labels stay short enough that all tabs fit at
+  390px for admins; the seven record tabs intentionally scroll.
+- **Filter control (`filter-tabs`):** compact segmented control with counts, not a stack of
+  loose buttons. Used for All / Needs review and All / Unread.
+- **Worklist / inbox / activity ledgers:** one container with divided scannable rows, not a card
+  per item. Desktop worklist exposes Patient, Record context, Access, Review columns; phone rows
+  stack those fields beside a single arrow.
+- **Choose-one workflows (`method-list`):** Access -> one of three connection methods, or
+  clinician Invite / Claim -> one method at a time. The active method has a warm inset marker and
+  one form below it.
+- **Admin workflows (`workflow-step`):** numbered two-step onboarding and single-purpose forms;
+  no unrelated forms on the same view.
+- **Forms:** one primary action per view in `.form-actions`; secondary/ghost cancel sits beside
+  it. Validation/errors use the red toast; success uses the green-tinted toast. Required fields
+  use semantic labels, not placeholders.
 
 ## Components
 
-- **Cards (`card`, `sheet`, `how-card`, `id-card`, `start-steps li`)** use the shared sheen
-  gradient, thin lit border, 18px radius and deep shadow. `attention-card` uses the warm accent
-  tint. No white cards, glassmorphism stacks or unrelated hues.
-- **Buttons:** primary is a warm apricot gradient with an inner highlight and glow; secondary is
-  a dark glass gradient with lit border; ghost is quiet until hover; danger is tinted red; all
-  keep 44–52px touch targets and white/apricot focus treatment.
-- **Forms:** every `input`, `select`, `textarea` shares a recessed dark gradient surface, 12px
-  radius, inset shadow, dark `color-scheme`, apricot caret and 3px warm focus ring. `select`
-  gets a custom chevron, hidden native arrow and dark option list. Time/date/checkbox/radio
-  controls follow the same dark theme. Invalid/disabled states remain legible.
-- **Pills and stamps:** translucent state-coloured fills with matching borders; confirmed,
-  pending/review, missed and unanswered are distinct in words and colour.
-- **Dose controls:** four equal glass buttons for first answer; once answered, an edit icon opens
-  a native confirmation dialog. Saving waits for the server before returning to checked state,
-  preventing an optimistic edit from bypassing confirmation.
-- **Data sheets:** Records is one continuous dark paper-like sheet with underlined tabs, readable
-  table rhythm, monospace/tabular numbers and phone-labelled stacked rows.
+- **Surfaces (`sheet`, `card`, `id-card`, `how-card`):** task pages use one `.sheet` as their
+  workspace; `.card` remains for landing/setup objects and exceptional summaries, not as the
+  default wrapper for every section. Lists use one shared row container instead of per-item cards.
+- **Buttons:** primary is an apricot gradient with inner highlight; secondary is a dark glass
+  gradient; ghost stays quiet; danger is tinted red. Minimum touch height is 44px (primary CTA
+  52px).
+- **All form controls:** recessed dark gradient surface, 12px radius, dark `color-scheme`, apricot
+  caret and warm focus ring. Selects use a custom chevron. File uploads use a styled native file
+  input (`file-picker`) so the chosen filename stays visible and the input remains keyboard- and
+  screen-reader-accessible.
+- **Messages (`conversation`, `thread`, `message`):** thread appears before composer; outgoing
+  messages align right with warm tint, incoming align left; meta line shows author, time and
+  read/sent state in words. `Mark N read` applies only to the selected thread. Closed grants keep
+  history readable and replace the composer with a clear “Replies are closed” note.
+- **Activity ledger (`activity-list`, `activity-row`):** category label, timestamp, title, body and
+  a directional arrow; unread rows use a lit apricot dot and `New` pill. Message alerts do not
+  enter this in-app ledger.
+- **Grants (`grant`):** clinician name and clinic, role, scope, expiry and remaining-time meter
+  are one object; role/renew forms sit in a disclosure; End access is a confirmed danger action.
+- **Visits (`visit-strip`, `visit-row`):** next-visit strip on Prepare, visit rows on Visits,
+  post-visit clinician notes as quoted blocks.
+- **Data sheets / labs:** Records is one continuous dark sheet; tables become labelled stacked
+  blocks on phones. Confirmed/pending states are stated in words and colour.
+- **States:** loading skeletons, empty-state blocks with a next action, inline status toasts,
+  disabled/pending buttons, and role-denied screens that reveal no patient identity.
 
-## Flow decisions
+## Clinical and permission rules encoded in UI
 
-1. **Thyroid is home.** `/today` returns to `/thyroid`; session landing, setup completion, back
-   links and server-action redirects all use `/thyroid`.
-2. **Today’s task is obvious.** Take/answer today’s dose, check in, see confirmed latest TSH;
-   care shortcuts stay secondary. On desktop, pending labs appear once in the TSH row instead of
-   repeating a second alert under the CTA.
-3. **Clinical accuracy first.** An extracted, unconfirmed lab never shows its numeric value as
-   “Latest TSH”; it appears as “TSH report · Needs review — not confirmed · Review →” and links
-   straight to the report. Once confirmed, `Latest TSH` shows the value, unit, date and confirmed
-   status.
-4. **Care stays manageable.** Active grants are primary; expired/revoked history collapses under
-   “Past access”. End access is offered only on active grants.
-5. **Forms are part of the design.** No raw browser-default fields; controls, disclosures and
-   action buttons share one visual language across patient, clinician and admin pages.
+1. **Confirmed vs pending labs.** An unconfirmed extracted value is never shown as the latest
+   numeric result. If a newer sample is pending, `/thyroid` shows `TSH report · Needs review — not
+   confirmed · Review →` even if an older confirmed result exists. Confirmed older data is not
+   mislabelled as latest.
+2. **Dose honesty.** First dose answers record immediately; changing an answer opens a confirmation
+   dialog and waits for the server result. Unanswered doses remain “No response” and are excluded
+   from adherence.
+3. **Emergency check-ins.** Emergency symptoms stop the review step until the patient acknowledges
+   the advice; the server re-screens and flags the saved entry.
+4. **Scope is visible.** Clinician record header lists the shared scope. Medication is read-only
+   without `amend`; original files require `original_files`; labs require `labs`. Revocation makes
+   the record a generic “Record not shared” screen and removes the worklist row.
+5. **No patient data in admin roles.** Admin tabs show staff/account/config data only, never patient
+   names or clinical values.
 
 ## Do / don't
 
 - **Do** keep the deep petrol canvas, luminous thyroid stage and apricot accent.
-- **Do** use gradients for depth in the canvas and subtle card sheen, not decorative noise.
-- **Don't** replace the product with a white dashboard or add a second home screen.
-- **Don't** reintroduce duplicate alert cards for the same item on desktop.
-- **Don't** use light-theme text colors on dark surfaces or remove input labels for looks.
+- **Do** give each page one job and one primary action; split communication, access and updates.
+- **Do** use list rows/tabs/ledgers for collections and reserve cards for objects or bounded tasks.
+- **Don't** recombine Access, Messages and Updates into one page or add a second dashboard.
+- **Don't** hide a newer pending lab behind an older confirmed value.
+- **Don't** return to a white theme, default browser controls, or stacks of unrelated cards.

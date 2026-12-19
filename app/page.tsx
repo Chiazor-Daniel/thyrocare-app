@@ -124,8 +124,8 @@ export default async function Home() {
           <div className="landing-phones">
             <figure className="phone phone--a">
               <Image
-                src="/landing/app-thyroid-home.webp"
-                alt="The Thyroid home screen: luminous neck illustration with highlighted thyroid gland, today's levothyroxine dose with Taken, Delayed, Skipped and Missed buttons, confirmed TSH, and a Start check-in button."
+                src="/landing/app-thyroid-home-20261218.webp"
+                alt="The Thyroid home screen: luminous neck illustration with highlighted thyroid gland, today's levothyroxine dose with Taken, Delayed, Skipped and Missed buttons, a Start check-in action, and Messages and Prepare visit shortcuts."
                 width={780}
                 height={1688}
                 sizes="(max-width: 959px) 70vw, 300px"
@@ -133,7 +133,7 @@ export default async function Home() {
               />
             </figure>
             <figure className="phone phone--b" aria-hidden="true">
-              <Image src="/landing/app-checkin-dark.webp" alt="" width={780} height={1688} sizes="250px" />
+              <Image src="/landing/app-checkin-dark-20261218.webp" alt="" width={780} height={1688} sizes="250px" />
             </figure>
           </div>
         </section>
@@ -172,8 +172,8 @@ export default async function Home() {
             </div>
             <figure className="phone phone--share">
               <Image
-                src="/landing/app-share-dark.webp"
-                alt="The Shared access screen: who currently has access, what each person can see, when access ends, and messages with the care team."
+                src="/landing/app-shared-access-20261218.webp"
+                alt="The Shared access screen: Access, Messages and Updates tabs, an active clinician grant showing scope and expiry, and controls to renew or end access."
                 width={780}
                 height={1688}
                 sizes="(max-width: 959px) 70vw, 320px"

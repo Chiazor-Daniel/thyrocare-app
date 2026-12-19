@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { demoSensorReading, uploadLab } from "@/app/actions";
+import { demoSensorReading } from "@/app/actions";
 import { requirePatient } from "@/lib/session";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
@@ -144,20 +144,6 @@ export default async function Records({
             Export my data (FHIR) →
           </a>
         </div>
-        {pendingReports.length > 0 && (
-          <section className="card attention-card" style={{ marginBottom: 14 }}>
-            <span className="card-title">Needs your attention</span>
-            {pendingReports.map((r) => (
-              <p className="small" key={r.id}>
-                <Link className="link" href={`/records/labs/${r.id}`}>
-                  Review lab values from {fmtDate(r.sample_date)} →
-                </Link>
-              </p>
-            ))}
-            <p className="tiny">ThyroCare read these from your upload; only you can confirm them.</p>
-          </section>
-        )}
-
         <article className="sheet">
           <header className="sheet-head">
             <div>
@@ -167,9 +153,23 @@ export default async function Records({
             <div className="date">Compiled {compiled}</div>
           </header>
 
+          {pendingReports.length > 0 && (
+            <div className="sheet-pending" role="status">
+              <span className="sheet-title">Needs your attention</span>
+              {pendingReports.map((r) => (
+                <p className="small" key={r.id}>
+                  <Link className="link" href={`/records/labs/${r.id}`}>
+                    Review lab values from {fmtDate(r.sample_date)} →
+                  </Link>
+                </p>
+              ))}
+              <p className="tiny">ThyroCare read these from your upload; only you can confirm them.</p>
+            </div>
+          )}
+
           <nav className="sheet-index" aria-label="Record sections">
             {TABS.map(([key, label]) => (
-              <Link key={key} href={`/records?tab=${key}`} className="sheet-tab" aria-current={tab === key ? "page" : undefined} replace>
+              <Link key={key} href={`/records?tab=${key}`} className="sheet-tab" aria-current={tab === key ? "page" : undefined}>
                 {label}
               </Link>
             ))}
@@ -315,9 +315,13 @@ export default async function Records({
 
           {tab === "labs" && (
             <>
+              <div className="sheet-actions">
+                <p className="tiny">Reports stay separate from trends. Uploading opens a review screen first.</p>
+                <Link className="btn btn--secondary btn--small" href="/records/labs/new">Upload report</Link>
+              </div>
               {reports.length === 0 && (
                 <section className="sheet-sec">
-                  <p className="sheet-empty">No lab reports yet. Upload a photo or PDF, or use the sample report.</p>
+                  <p className="sheet-empty">No lab reports yet. Upload a photo or PDF to get started.</p>
                 </section>
               )}
 
@@ -421,31 +425,7 @@ export default async function Records({
                 </section>
               )}
 
-              <form className="sheet-sec form-grid" action={uploadLab} encType="multipart/form-data">
-                <h2 className="sheet-title" style={{ margin: 0 }}>
-                  Add a report
-                </h2>
-                <div className="field">
-                  <label htmlFor="lab-file" className="field-label">
-                    Attach the report
-                  </label>
-                  <input id="lab-file" className="sr-only" type="file" name="file" accept="image/png,image/jpeg,application/pdf" />
-                  <label htmlFor="lab-file" className="btn btn--secondary btn--block">
-                    Choose photo or PDF
-                  </label>
-                  <span className="form-help">PNG, JPEG or PDF. The original file is stored unchanged.</span>
-                </div>
-                <button className="btn btn--primary" type="submit" name="action" value="upload">
-                  Upload &amp; extract
-                </button>
-                <button className="btn btn--secondary" type="submit" name="useSample" value="1" formNoValidate>
-                  Use sample report
-                </button>
-                <p className="tiny">
-                  The demo extractor always returns the sample values (TSH 3.2, FT4 14.2, T3 1.1, sampled 28 Nov). Nothing leaves this device. The
-                  original file never changes; a correction adds a new version.
-                </p>
-              </form>
+
             </>
           )}
 
@@ -516,20 +496,19 @@ export default async function Records({
               </p>
             </section>
           )}
+          <details className="sheet-safety safety safety--quiet" open={recentAlert}>
+            <summary className="sheet-title">When to get help now</summary>
+            <p className="small" style={{ marginTop: 6 }}>
+              Chest pain, fainting or severe breathlessness: call your local emergency number now.
+            </p>
+            <p className="small">
+              On thiamazole or carbimazole, fever, sore throat or mouth ulcers need a same-day call to your clinician.
+            </p>
+            <p className="tiny" style={{ marginTop: 8 }}>
+              ThyroCare records what you enter. It does not contact anyone for you.
+            </p>
+          </details>
         </article>
-
-        <details className="card safety safety--quiet" open={recentAlert}>
-          <summary className="card-title">When to get help now</summary>
-          <p className="small" style={{ marginTop: 6 }}>
-            Chest pain, fainting or severe breathlessness: call your local emergency number now.
-          </p>
-          <p className="small">
-            On thiamazole or carbimazole, fever, sore throat or mouth ulcers need a same-day call to your clinician.
-          </p>
-          <p className="tiny" style={{ marginTop: 8 }}>
-            ThyroCare records what you enter. It does not contact anyone for you.
-          </p>
-        </details>
       </div>
     </main>
   );

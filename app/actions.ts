@@ -98,6 +98,21 @@ type AuthUser = {
   is_demo: number | null;
 };
 
+const CLINICIAN_RECORD_TABS = new Set(["overview", "checkins", "labs", "medication", "messages", "visits", "notes"]);
+
+function clinicianRecordHref(
+  patientId: number,
+  opts: { tab?: string | null; toast?: string; error?: string } = {}
+): string {
+  const params = new URLSearchParams();
+  const tab = opts.tab && CLINICIAN_RECORD_TABS.has(opts.tab) ? opts.tab : "overview";
+  if (tab !== "overview") params.set("tab", tab);
+  if (opts.toast) params.set("toast", opts.toast);
+  if (opts.error) params.set("error", opts.error);
+  const query = params.toString();
+  return `/clinician/patients/${patientId}${query ? `?${query}` : ""}`;
+}
+
 /** Shared tail of both sign-in paths: MFA step when enrolled, otherwise a full session. */
 async function completeSignIn(u: AuthUser): Promise<never> {
   const staff = db.prepare("SELECT account_status FROM clinician_profiles WHERE user_id = ?").get(u.id) as
@@ -459,10 +474,12 @@ export async function amendMedication(formData: FormData) {
   const patientId = Number(formData.get("patientId"));
   if (!Number.isInteger(patientId) || !canReadPatient(u.id, patientId, "amend")) return;
   const input = readMedication(formData);
-  if (!input) redirect(`/clinician/patients/${patientId}?toast=` + encodeURIComponent("Check the medication details"));
+  if (!input)
+    redirect(clinicianRecordHref(patientId, { tab: "medication", error: "Check the medication details" }));
   applyMedication(patientId, u.id, input, "medication.clinician_amended");
   revalidatePath(`/clinician/patients/${patientId}`);
-  redirect(`/clinician/patients/${patientId}?toast=` + encodeURIComponent("Schedule amended"));
+  revalidatePath("/clinician");
+  redirect(clinicianRecordHref(patientId, { tab: "medication", toast: "Schedule amended" }));
 }
 
 export async function saveCheckIn(payload: unknown) {
@@ -520,7 +537,7 @@ export async function uploadLab(formData: FormData) {
   const u = await requirePatient();
   if (!consume(`upload:${u.id}`, 30, 60 * 60_000).ok) {
     inc("thyrocare_rate_limited_total", "Requests rejected by the in-process limiter", { scope: "upload" });
-    redirect("/records?tab=labs&toast=" + encodeURIComponent("Too many uploads. Try again in a little while."));
+    redirect("/records/labs/new?error=" + encodeURIComponent("Too many uploads. Try again in a little while."));
   }
   const useSample = formData.get("useSample") === "1";
   const file = formData.get("file");
@@ -533,9 +550,11 @@ export async function uploadLab(formData: FormData) {
     bytes = fs.readFileSync(path.join(process.cwd(), "fixtures/labs/thyroid-panel-28-nov.png"));
     filename = "thyroid-panel-28-nov.png";
   } else {
-    if (!file || typeof file === "string" || file.size === 0) redirect("/records?tab=labs&toast=" + encodeURIComponent("Choose a file first"));
+    if (!file || typeof file === "string" || file.size === 0)
+      redirect("/records/labs/new?error=" + encodeURIComponent("Choose a file first"));
     bytes = Buffer.from(await file.arrayBuffer());
-    if (bytes.length > 10 * 1024 * 1024) redirect("/records?tab=labs&toast=" + encodeURIComponent("File is larger than 10 MB"));
+    if (bytes.length > 10 * 1024 * 1024)
+      redirect("/records/labs/new?error=" + encodeURIComponent("File is larger than 10 MB"));
     mime = file.type === "application/pdf" ? "application/pdf" : file.type === "image/jpeg" ? "image/jpeg" : "image/png";
     filename = file.name.replace(/[^\w.-]/g, "_");
   }
@@ -579,6 +598,8 @@ export async function uploadLab(formData: FormData) {
   audit(u.id, u.id, "lab.uploaded", "lab_report", reportId, { result_version: resultVersion, file_version: fileVersion });
   inc("thyrocare_actions_total", "Server actions by outcome", { action: "lab_upload", outcome: "ok" });
   publish(u.id, "lab");
+  revalidatePath("/records/labs/new");
+  revalidatePath("/thyroid");
   revalidatePath("/records");
   redirect(`/records/labs/${reportId}?toast=` + encodeURIComponent("Demo extractor: check each value, then confirm"));
 }
@@ -641,9 +662,10 @@ export async function grantShare(formData: FormData) {
     originalFiles: formData.get("scope_original_files") === "on",
     amend: formData.get("scope_amend") === "on",
   });
-  if (!input) redirect("/prepare/share?error=" + encodeURIComponent("Choose a clinician and an expiry."));
+  if (!input) redirect("/care/access/new?method=direct&error=" + encodeURIComponent("Choose a clinician and an expiry."));
   const clinician = db.prepare("SELECT * FROM users WHERE id = ? AND role = 'clinician'").get(input.clinician) as UserRow | undefined;
-  if (!clinician) redirect("/prepare/share?error=" + encodeURIComponent("That clinician could not be found."));
+  if (!clinician)
+    redirect("/care/access/new?method=direct&error=" + encodeURIComponent("That clinician could not be found."));
   // Summary is always included; everything else, including the right to change
   // the medication schedule, is opt-in.
   const scope: Scope[] = [
@@ -659,14 +681,16 @@ export async function grantShare(formData: FormData) {
     days: input.days,
     actorId: u.id,
   });
-  if (!result.ok) redirect("/prepare/share?error=" + encodeURIComponent(result.error));
+  if (!result.ok) redirect("/care/access/new?method=direct&error=" + encodeURIComponent(result.error));
   await deliverPending(u.id, 2);
   await deliverPending(input.clinician, 2);
   inc("thyrocare_actions_total", "Server actions by outcome", { action: "share_grant", outcome: "ok" });
   publish(u.id, "access");
-  revalidatePath("/prepare/share");
+  revalidatePath("/care/access");
+  revalidatePath("/care/access/new");
+  revalidatePath("/care/updates");
   revalidatePath("/clinician");
-  redirect("/prepare/share?toast=" + encodeURIComponent("Access granted to " + clinician.display_name));
+  redirect("/care/access?toast=" + encodeURIComponent("Access granted to " + clinician.display_name));
 }
 
 export async function revokeGrant(formData: FormData) {
@@ -693,14 +717,17 @@ export async function revokeGrant(formData: FormData) {
     kind: "revoke",
     title: "Access ended",
     body: `You ended ${clinicianName}'s access to your record.`,
-    link: "/prepare/share",
+    link: "/care/access",
     dedupeKey: `grant-revoked:${grantId}:patient`,
   });
   publish(g.patient_id, "access", [g.clinician_id]);
-  revalidatePath("/prepare/share");
+  revalidatePath("/care/access");
+  revalidatePath("/care/messages");
+  revalidatePath("/care/updates");
   revalidatePath("/clinician");
+  revalidatePath("/clinician/notifications");
   revalidatePath("/clinician/patients/" + g.patient_id);
-  redirect("/prepare/share?toast=" + encodeURIComponent(`Access ended. ${clinicianName} was notified.`));
+  redirect("/care/access?toast=" + encodeURIComponent(`Access ended. ${clinicianName} was notified.`));
 }
 
 export async function saveClinicianNote(formData: FormData) {
@@ -715,7 +742,7 @@ export async function saveClinicianNote(formData: FormData) {
     .run(patientId, u.id, g.id, note, new Date().toISOString());
   audit(u.id, patientId, "clinician.note", "clinician_note", Number(r.lastInsertRowid));
   revalidatePath(`/clinician/patients/${patientId}`);
-  redirect(`/clinician/patients/${patientId}?toast=` + encodeURIComponent("Note saved to your own review record"));
+  redirect(clinicianRecordHref(patientId, { tab: "notes", toast: "Note saved to your own review record" }));
 }
 
 /** A clinician's own acknowledgement of a review; it is never shown to the patient. */
@@ -724,9 +751,11 @@ export async function markReviewed(formData: FormData) {
   const input = parse(reviewSchema, { patientId: formData.get("patientId") });
   if (!input) return;
   if (!canReadPatient(u.id, input.patientId, "summary")) return;
+  const requestedTab = String(formData.get("tab") ?? "overview");
   audit(u.id, input.patientId, "clinician.reviewed", "patient_record", input.patientId);
   revalidatePath(`/clinician/patients/${input.patientId}`);
-  redirect(`/clinician/patients/${input.patientId}?toast=` + encodeURIComponent("Marked as reviewed"));
+  revalidatePath("/clinician");
+  redirect(clinicianRecordHref(input.patientId, { tab: requestedTab, toast: "Marked as reviewed" }));
 }
 
 /* ------------------------------------------------------------ care loop actions */
@@ -755,7 +784,8 @@ export async function createPatientInvite(
     ...(input.amend ? (["amend"] as const) : []),
   ];
   const invite = createInvite({ createdBy: u.id, role: "patient", scopes, days: input.days });
-  revalidatePath("/prepare/share");
+  revalidatePath("/care/access");
+  revalidatePath("/care/access/new");
   return { code: invite.code, expiresAt: invite.expiresAt };
 }
 
@@ -780,7 +810,7 @@ export async function createClinicianInvite(
     ...(input.originalFiles ? (["original_files"] as const) : []),
   ];
   const invite = createInvite({ createdBy: u.id, role: "clinician", scopes, days: input.days });
-  revalidatePath("/clinician");
+  revalidatePath("/clinician/invite");
   return { code: invite.code, expiresAt: invite.expiresAt };
 }
 
@@ -797,11 +827,16 @@ export async function claimInviteAction(
   const result = claimInvite(input.code, { id: u.id, role: u.role });
   if (!result.ok) return { error: result.error };
   await deliverPending(u.id, 3);
-  revalidatePath("/prepare/share");
+  revalidatePath("/care/access");
+  revalidatePath("/care/access/new");
+  revalidatePath("/care/updates");
+  revalidatePath("/clinician/invite");
   revalidatePath("/clinician");
   if (u.role === "patient")
-    redirect("/prepare/share?toast=" + encodeURIComponent(`Access granted to ${result.otherName}.`));
-  redirect(`/clinician/patients/${result.patientId}?toast=` + encodeURIComponent(`You can now open ${result.otherName}'s record.`));
+    redirect("/care/access?toast=" + encodeURIComponent(`Access granted to ${result.otherName}.`));
+  redirect(
+    clinicianRecordHref(result.patientId, { toast: `You can now open ${result.otherName}'s record.` })
+  );
 }
 
 export async function cancelShareInvite(formData: FormData) {
@@ -811,8 +846,10 @@ export async function cancelShareInvite(formData: FormData) {
   const input = parse(inviteIdSchema, { inviteId: formData.get("inviteId") });
   if (!input) return;
   cancelInvite(input.inviteId, u.id);
-  revalidatePath(u.role === "patient" ? "/prepare/share" : "/clinician");
-  redirect((u.role === "patient" ? "/prepare/share" : "/clinician") + "?toast=" + encodeURIComponent("Code cancelled"));
+  const destination = u.role === "patient" ? "/care/access" : "/clinician/invite";
+  revalidatePath(destination);
+  if (u.role === "patient") revalidatePath("/care/access/new");
+  redirect(destination + "?toast=" + encodeURIComponent("Code cancelled"));
 }
 
 export async function renewGrant(formData: FormData) {
@@ -820,7 +857,7 @@ export async function renewGrant(formData: FormData) {
   const input = parse(renewSchema, { grantId: formData.get("grantId"), days: formData.get("days") });
   if (!input) return;
   const g = db.prepare("SELECT * FROM share_grants WHERE id = ? AND patient_id = ?").get(input.grantId, u.id) as ShareGrantRow | undefined;
-  if (!g || g.revoked_at) redirect("/prepare/share?error=" + encodeURIComponent("That grant can no longer be renewed."));
+  if (!g || g.revoked_at) redirect("/care/access?error=" + encodeURIComponent("That grant can no longer be renewed."));
   const base = Math.max(Date.now(), Date.parse(g.expires_at));
   const expiresAt = new Date(base + input.days * 864e5).toISOString();
   db.prepare("UPDATE share_grants SET expires_at = ?, renewed_at = ? WHERE id = ?").run(expiresAt, new Date().toISOString(), g.id);
@@ -835,9 +872,11 @@ export async function renewGrant(formData: FormData) {
     dedupeKey: `grant-renewed:${g.id}:${expiresAt}`,
   });
   publish(u.id, "access");
-  revalidatePath("/prepare/share");
+  revalidatePath("/care/access");
+  revalidatePath("/care/updates");
   revalidatePath("/clinician");
-  redirect("/prepare/share?toast=" + encodeURIComponent(`Access extended. ${clinicianName} was notified.`));
+  revalidatePath("/clinician/notifications");
+  redirect("/care/access?toast=" + encodeURIComponent(`Access extended. ${clinicianName} was notified.`));
 }
 
 export async function requestRenewal(formData: FormData) {
@@ -846,43 +885,60 @@ export async function requestRenewal(formData: FormData) {
   if (!input) return;
   const g = db.prepare("SELECT * FROM share_grants WHERE id = ? AND clinician_id = ?").get(input.grantId, u.id) as ShareGrantRow | undefined;
   if (!g || g.revoked_at) return;
+  const requestedTab = String(formData.get("tab") ?? "overview");
   const day = new Date().toISOString().slice(0, 10);
   await notifyNow({
     userId: g.patient_id,
     kind: "renewal",
     title: "Renewal requested",
     body: `${u.display_name} asked you to renew access to the record.`,
-    link: "/prepare/share",
+    link: "/care/access",
     dedupeKey: `renew-request:${g.id}:${day}`,
   });
   audit(u.id, g.patient_id, "share.renewal_requested", "share_grant", g.id);
   revalidatePath(`/clinician/patients/${g.patient_id}`);
-  redirect(`/clinician/patients/${g.patient_id}?toast=` + encodeURIComponent("Renewal request sent to the patient"));
+  revalidatePath("/care/updates");
+  redirect(clinicianRecordHref(g.patient_id, { tab: requestedTab, toast: "Renewal request sent to the patient" }));
 }
 
 export async function sendPatientMessage(formData: FormData) {
   const u = await requireClinician();
+  const rawPatientId = Number(formData.get("patientId"));
   const input = parse(messageSchema, { patientId: formData.get("patientId"), body: formData.get("body") });
-  if (!input) redirect("/clinician?error=" + encodeURIComponent("Write a message first."));
+  const targetId = input?.patientId ?? (Number.isInteger(rawPatientId) ? rawPatientId : null);
+  if (!input) {
+    if (targetId) redirect(clinicianRecordHref(targetId, { tab: "messages", error: "Write a message first." }));
+    redirect("/clinician/messages?error=" + encodeURIComponent("Write a message first."));
+  }
   if (!canReadPatient(u.id, input.patientId, "summary")) return;
   const grant = activeGrant(u.id, input.patientId);
   if (!grant) return;
   sendMessage({ patientId: input.patientId, clinicianId: u.id, grantId: grant.id, body: input.body });
   await deliverPending(input.patientId, 2);
   revalidatePath(`/clinician/patients/${input.patientId}`);
-  redirect(`/clinician/patients/${input.patientId}?toast=` + encodeURIComponent("Message sent to the patient"));
+  revalidatePath("/clinician/messages");
+  redirect(clinicianRecordHref(input.patientId, { tab: "messages", toast: "Message sent to the patient" }));
 }
 
 export async function replyToClinicianAction(formData: FormData) {
   const u = await requirePatient();
   const input = parse(patientReplySchema, { clinicianId: formData.get("clinicianId"), body: formData.get("body") });
-  if (!input) redirect("/prepare/share?error=" + encodeURIComponent("Write a reply first."));
+  if (!input) {
+    const rawClinicianId = Number(formData.get("clinicianId"));
+    const suffix = Number.isInteger(rawClinicianId) && rawClinicianId > 0 ? `?clinician=${rawClinicianId}&error=` : "?error=";
+    redirect(`/care/messages${suffix}` + encodeURIComponent("Write a reply first."));
+  }
   const grant = activeGrant(input.clinicianId, u.id);
-  if (!grant) redirect("/prepare/share?error=" + encodeURIComponent("That clinician no longer has access."));
+  if (!grant)
+    redirect(
+      `/care/messages?clinician=${input.clinicianId}&error=` +
+        encodeURIComponent("That clinician no longer has access.")
+    );
   replyToClinician({ patientId: u.id, clinicianId: input.clinicianId, grantId: grant.id, body: input.body });
   await deliverPending(input.clinicianId, 2);
-  revalidatePath("/prepare/share");
-  redirect("/prepare/share?toast=" + encodeURIComponent("Reply sent"));
+  revalidatePath("/care/messages");
+  revalidatePath("/clinician/messages");
+  redirect(`/care/messages?clinician=${input.clinicianId}&toast=` + encodeURIComponent("Reply sent"));
 }
 
 export async function markClinicianMessagesRead(formData: FormData) {
@@ -893,7 +949,13 @@ export async function markClinicianMessagesRead(formData: FormData) {
   const count = markMessagesReadByClinician(input.patientId, u.id);
   await deliverPending(input.patientId, 2);
   revalidatePath(`/clinician/patients/${input.patientId}`);
-  redirect(`/clinician/patients/${input.patientId}?toast=` + encodeURIComponent(count ? "Replies marked as read" : "Nothing new to read"));
+  revalidatePath("/clinician/messages");
+  redirect(
+    clinicianRecordHref(input.patientId, {
+      tab: "messages",
+      toast: count ? "Replies marked as read" : "Nothing new to read",
+    })
+  );
 }
 
 export async function setGrantRoleAction(formData: FormData) {
@@ -901,18 +963,23 @@ export async function setGrantRoleAction(formData: FormData) {
   const input = parse(grantRoleSchema, { grantId: formData.get("grantId"), role: formData.get("role") });
   if (!input) return;
   const changed = setGrantRole(u.id, input.grantId, input.role);
-  if (!changed) redirect("/prepare/share?error=" + encodeURIComponent("That grant is no longer active."));
+  if (!changed) redirect("/care/access?error=" + encodeURIComponent("That grant is no longer active."));
   audit(u.id, u.id, "share.role_changed", "share_grant", input.grantId, { role: input.role });
-  revalidatePath("/prepare/share");
-  redirect("/prepare/share?toast=" + encodeURIComponent("Care-team role saved"));
+  revalidatePath("/care/access");
+  redirect("/care/access?toast=" + encodeURIComponent("Care-team role saved"));
 }
 
-export async function markPatientMessagesRead() {
+export async function markPatientMessagesRead(formData?: FormData) {
   const u = await requirePatient();
-  const result = markMessagesRead(u.id);
+  const rawClinicianId = Number(formData?.get("clinicianId"));
+  const clinicianId = Number.isInteger(rawClinicianId) && rawClinicianId > 0 ? rawClinicianId : undefined;
+  const result = markMessagesRead(u.id, clinicianId);
   for (const clinicianId of result.clinicianIds) await deliverPending(clinicianId, 2);
-  revalidatePath("/prepare/share");
-  redirect("/prepare/share?toast=" + encodeURIComponent(result.count ? "Messages marked as read" : "Nothing new to read"));
+  revalidatePath("/care/messages");
+  const query = new URLSearchParams();
+  if (clinicianId) query.set("clinician", String(clinicianId));
+  query.set("toast", result.count ? "Messages marked as read" : "Nothing new to read");
+  redirect(`/care/messages?${query.toString()}`);
 }
 
 export async function createAppointmentAction(formData: FormData) {
@@ -923,12 +990,12 @@ export async function createAppointmentAction(formData: FormData) {
     time: formData.get("time"),
     note: formData.get("note") ?? "",
   });
-  if (!input) redirect("/prepare?error=" + encodeURIComponent("Pick a date and time for the visit."));
+  if (!input) redirect("/prepare/visits/new?error=" + encodeURIComponent("Pick a date and time for the visit."));
   const at = doseInstantOn(input.date, input.time, patientTimezone(u.id));
   if (!at || at.getTime() < Date.now() - 60_000)
-    redirect("/prepare?error=" + encodeURIComponent("Choose a date and time in the future."));
+    redirect("/prepare/visits/new?error=" + encodeURIComponent("Choose a date and time in the future."));
   if (input.clinician && !activeGrant(input.clinician, u.id))
-    redirect("/prepare?error=" + encodeURIComponent("That clinician does not currently have access."));
+    redirect("/prepare/visits/new?error=" + encodeURIComponent("That clinician does not currently have access."));
   const id = createAppointment({
     patientId: u.id,
     clinicianId: input.clinician,
@@ -937,7 +1004,14 @@ export async function createAppointmentAction(formData: FormData) {
   });
   if (input.clinician) await deliverPending(input.clinician, 2);
   revalidatePath("/prepare");
-  redirect(`/prepare?toast=${encodeURIComponent("Visit added")}&appt=${id}`);
+  revalidatePath("/prepare/visits");
+  revalidatePath("/prepare/visits/new");
+  if (input.clinician) {
+    revalidatePath("/clinician");
+    revalidatePath("/clinician/notifications");
+    revalidatePath(`/clinician/patients/${u.id}`);
+  }
+  redirect(`/prepare/visits?toast=${encodeURIComponent("Visit added")}&appt=${id}`);
 }
 
 export async function completeAppointmentAction(formData: FormData) {
@@ -956,21 +1030,23 @@ export async function completeAppointmentAction(formData: FormData) {
   const result = completeAppointment(input.appointmentId, u.id, input.note);
   if (result) await deliverPending(result.patientId, 2);
   revalidatePath(`/clinician/patients/${appt.patient_id}`);
-  redirect(`/clinician/patients/${appt.patient_id}?toast=` + encodeURIComponent("Visit note saved"));
+  revalidatePath("/clinician");
+  revalidatePath("/care/updates");
+  redirect(clinicianRecordHref(appt.patient_id, { tab: "visits", toast: "Visit note saved" }));
 }
 
 export async function verifyClinician(formData: FormData) {
   const u = await requireClinicAdmin();
   const input = parse(verifyClinicianSchema, { userId: formData.get("userId"), licenseId: formData.get("licenseId") });
-  if (!input) redirect("/clinic-admin?error=fields");
+  if (!input) redirect("/clinic-admin?tab=staff&error=fields");
   const clinic = clinicOf(u.id);
   if (!clinic) redirect("/clinic-admin?error=noclinic");
   const staff = db
     .prepare("SELECT u.display_name FROM clinician_profiles cp JOIN users u ON u.id = cp.user_id WHERE cp.user_id = ? AND cp.clinic_id = ? AND u.role = 'clinician'")
     .get(input.userId, clinic.id) as { display_name: string } | undefined;
-  if (!staff) redirect("/clinic-admin?error=fields");
+  if (!staff) redirect("/clinic-admin?tab=staff&error=fields");
   const check = await verifyRegistration({ name: staff.display_name, licenseId: input.licenseId });
-  if (!check.verified) redirect("/clinic-admin?error=verification");
+  if (!check.verified) redirect("/clinic-admin?tab=staff&error=verification");
   const now = new Date().toISOString();
   // Verification is the clinic's attestation (or the registry's), and it also activates an invited account.
   db.prepare(
@@ -980,16 +1056,19 @@ export async function verifyClinician(formData: FormData) {
   ).run(input.licenseId, now, check.source, check.reference, input.userId, clinic.id);
   audit(u.id, null, "clinician.verified", "user", input.userId, { clinic_id: clinic.id, source: check.source });
   revalidatePath("/clinic-admin");
+  revalidatePath("/clinician");
   const name = (db.prepare("SELECT display_name FROM users WHERE id = ?").get(input.userId) as { display_name: string } | undefined)?.display_name ?? "Clinician";
-  redirect("/clinic-admin?toast=" + encodeURIComponent(`${name} is verified and can now be granted access.`));
+  redirect("/clinic-admin?tab=staff&toast=" + encodeURIComponent(`${name} is verified and can now be granted access.`));
 }
 
 export async function markAllNotificationsRead() {
   const u = await getUser();
   if (!u) redirect("/sign-in");
-  markNotificationsRead(u.id);
+  markNotificationsRead(u.id, { excludeKinds: ["message"] });
+  revalidatePath("/care/updates");
+  revalidatePath("/care/access");
+  revalidatePath("/clinician/notifications");
   revalidatePath("/clinician");
-  revalidatePath("/prepare/share");
 }
 
 type ClinicRow = { id: number; name: string; timezone: string };
@@ -1008,10 +1087,11 @@ export async function inviteStaff(formData: FormData) {
     email: formData.get("email"),
     title: formData.get("title") ?? "",
   });
-  if (!input) redirect("/clinic-admin?error=fields");
+  if (!input) redirect("/clinic-admin?tab=invite&error=fields");
   const clinic = clinicOf(u.id);
   if (!clinic) redirect("/clinic-admin?error=noclinic");
-  if (db.prepare("SELECT 1 FROM users WHERE lower(email) = ?").get(input.email)) redirect("/clinic-admin?error=exists");
+  if (db.prepare("SELECT 1 FROM users WHERE lower(email) = ?").get(input.email))
+    redirect("/clinic-admin?tab=invite&error=exists");
 
   const res = db.prepare("INSERT INTO users (email, role, display_name) VALUES (?, 'clinician', ?)").run(input.email, input.displayName);
   const id = Number(res.lastInsertRowid);
@@ -1024,7 +1104,7 @@ export async function inviteStaff(formData: FormData) {
   const token = await sendResetLink(id, input.email);
   audit(u.id, null, "staff.invited", "user", id, { clinic_id: clinic.id });
   const dev = env.resetWebhookUrl || hasEmailProvider() ? "" : `&dev=${encodeURIComponent(token)}`;
-  redirect(`/clinic-admin?invited=${encodeURIComponent(input.email)}${dev}`);
+  redirect(`/clinic-admin?tab=invite&invited=${encodeURIComponent(input.email)}${dev}`);
 }
 
 export async function setStaffStatus(formData: FormData) {
@@ -1040,13 +1120,17 @@ export async function setStaffStatus(formData: FormData) {
   if (input.status === "suspended") bumpSessionVersion(input.userId);
   audit(u.id, null, `staff.${input.status}`, "user", input.userId, { clinic_id: clinic.id });
   revalidatePath("/clinic-admin");
-  redirect(`/clinic-admin?toast=` + encodeURIComponent(input.status === "suspended" ? "Account suspended" : "Account reactivated"));
+  revalidatePath("/clinician");
+  redirect(
+    "/clinic-admin?tab=staff&toast=" +
+      encodeURIComponent(input.status === "suspended" ? "Account suspended" : "Account reactivated")
+  );
 }
 
 export async function updateClinic(formData: FormData) {
   const u = await requireClinicAdmin();
   const input = parse(clinicSettingsSchema, { name: formData.get("name"), timezone: formData.get("timezone") });
-  if (!input) redirect("/clinic-admin?error=fields");
+  if (!input) redirect("/clinic-admin?tab=clinic&error=fields");
   const clinic = clinicOf(u.id);
   if (!clinic) redirect("/clinic-admin?error=noclinic");
   db.prepare("UPDATE clinics SET name = ?, timezone = ? WHERE id = ?").run(input.name, input.timezone, clinic.id);
@@ -1054,7 +1138,8 @@ export async function updateClinic(formData: FormData) {
   db.prepare("UPDATE clinician_profiles SET clinic = ? WHERE clinic_id = ?").run(input.name, clinic.id);
   audit(u.id, null, "clinic.settings_updated", "clinic", clinic.id, { timezone: input.timezone });
   revalidatePath("/clinic-admin");
-  redirect("/clinic-admin?toast=" + encodeURIComponent("Clinic settings saved"));
+  revalidatePath("/clinician");
+  redirect("/clinic-admin?tab=clinic&toast=" + encodeURIComponent("Clinic settings saved"));
 }
 
 /** System administrators create the account that runs a clinic; the invitee sets their own password. */
@@ -1065,10 +1150,11 @@ export async function createClinicAdmin(formData: FormData) {
     email: formData.get("email"),
     clinicId: formData.get("clinicId"),
   });
-  if (!input) redirect("/system-admin?error=fields");
+  if (!input) redirect("/system-admin?tab=onboarding&error=fields");
   const clinic = db.prepare("SELECT id, name FROM clinics WHERE id = ?").get(input.clinicId) as { id: number; name: string } | undefined;
-  if (!clinic) redirect("/system-admin?error=noclinic");
-  if (db.prepare("SELECT 1 FROM users WHERE lower(email) = ?").get(input.email)) redirect("/system-admin?error=exists");
+  if (!clinic) redirect("/system-admin?tab=onboarding&error=noclinic");
+  if (db.prepare("SELECT 1 FROM users WHERE lower(email) = ?").get(input.email))
+    redirect("/system-admin?tab=onboarding&error=exists");
 
   const res = db.prepare("INSERT INTO users (email, role, display_name) VALUES (?, 'clinic_admin', ?)").run(input.email, input.displayName);
   const id = Number(res.lastInsertRowid);
@@ -1082,17 +1168,20 @@ export async function createClinicAdmin(formData: FormData) {
   audit(u.id, null, "admin.clinic_admin_created", "user", id, { clinic_id: clinic.id });
   revalidatePath("/system-admin");
   const dev = env.resetWebhookUrl || hasEmailProvider() ? "" : `&dev=${encodeURIComponent(token)}`;
-  redirect(`/system-admin?invited=${encodeURIComponent(input.email)}${dev}`);
+  redirect(`/system-admin?tab=onboarding&invited=${encodeURIComponent(input.email)}${dev}`);
 }
 
 /** A hospital or clinic starts here: the system administrator adds it, then creates its administrator. */
 export async function createClinic(formData: FormData) {
   const u = await requireSystemAdmin();
   const input = parse(clinicSettingsSchema, { name: formData.get("name"), timezone: formData.get("timezone") });
-  if (!input) redirect("/system-admin?error=clinicfields");
-  if (db.prepare("SELECT 1 FROM clinics WHERE lower(name) = lower(?)").get(input.name)) redirect("/system-admin?error=clinicexists");
+  if (!input) redirect("/system-admin?tab=onboarding&error=clinicfields");
+  if (db.prepare("SELECT 1 FROM clinics WHERE lower(name) = lower(?)").get(input.name))
+    redirect("/system-admin?tab=onboarding&error=clinicexists");
   const res = db.prepare("INSERT INTO clinics (name, timezone) VALUES (?, ?)").run(input.name, input.timezone);
   audit(u.id, null, "admin.clinic_created", "clinic", Number(res.lastInsertRowid));
   revalidatePath("/system-admin");
-  redirect("/system-admin?toast=" + encodeURIComponent(`${input.name} added. Now create its administrator below.`));
+  redirect(
+    "/system-admin?tab=onboarding&toast=" + encodeURIComponent(`${input.name} added. Now create its administrator below.`)
+  );
 }

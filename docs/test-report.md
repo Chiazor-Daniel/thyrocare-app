@@ -271,3 +271,157 @@ was separately verified to redirect to `/thyroid` with dark shell and layered bo
 - Admin verification/suspension/clinic-edit submissions were not executed after restyling; access
   boundaries and layouts were checked.
 - No 200% text-resize simulation was rerun; 320px phone width was covered.
+
+## Task-first IA restructure — 2026-12-17 (production build)
+
+Direction: preserve the dark ThyroCare identity while separating Access, Messages, Updates,
+Prepare/Visits, lab upload, clinician domains and admin workspaces. `/thyroid` remains the patient
+home; `/today` and `/prepare/share` are redirects only. Working database preserved; all browser
+mutations used disposable SQLite `.backup` copies with `TC_DB_PATH`/`TC_UPLOADS_DIR`.
+
+### Automated
+
+- `npm run check`: **pass** — typegen, `tsc --noEmit`, ESLint, Vitest **24 files / 147 tests**;
+  coverage thresholds met.
+  - Statements: **86.62%** (1114/1286)
+  - Branches: **72.68%** (580/798)
+  - Functions: **87.50%** (238/272)
+  - Lines: **90.28%** (994/1101)
+- `npm run build`: **pass**; all app and API routes build, including `/care/access`,
+  `/care/access/new`, `/care/messages`, `/care/updates`, `/prepare/visits`,
+  `/prepare/visits/new`, `/records/labs/new`, `/clinician/invite`, `/clinician/messages`,
+  `/clinician/notifications`.
+- `git diff --check`: pass (see final command output).
+- New unit coverage: notification ledger filtering (`excludeKinds`, unread non-message count,
+  route targets, kind labels), mark-read exclusion, per-thread patient messages, thread-specific
+  unread/read behaviour, clinician unread reply aggregate.
+
+### Browser route matrix
+
+Production server on port 3100/3101 against a fresh disposable copy. Chromium via Playwright loaded
+**54 role-specific route instances** at widths **320, 390, 768, 900, 1024, 1280** = **324 combos**:
+
+- Public: `/`, `/sign-in`, `/register`, `/forgot-password`, `/status` (5)
+- Patient Amara: home, journal, 4 records tabs, lab upload/detail, 4 care routes, 4 prepare routes,
+  medications, check-in, settings, start (22)
+- Patient Grace: home, labs tab/detail, care access/messages/updates (6)
+- Clinician: worklist, filter, invite/claim methods, messages, updates/filter, 7 patient-record
+  tabs, denied record (15)
+- Clinic admin: staff, invite, clinic tabs (3)
+- System admin: accounts, onboarding, configuration tabs (3)
+
+Result: **324 checks, 0 findings** for horizontal overflow, duplicate IDs, missing image alt,
+unnamed visible controls, unlabeled visible fields, missing H1, dark gradient canvas regression,
+HTTP errors, unexpected auth redirects, or console errors.
+
+### Interaction and permission walkthrough — 74/74 passed
+
+Run against the final production build on a fresh disposable copy; assertions also queried the copy's
+SQLite state.
+
+1. **Guards/boundaries (16):** anonymous protected routes → sign-in; `/today` → `/thyroid`;
+   `/prepare/share` → `/care/access`; patient/clinician/clinic-admin/system-admin cross-role
+   redirects; admin pages contain no patient identity/clinical values; FHIR 403 for unshared
+   patient, 403 for admin roles, 200 for shared clinician.
+2. **Navigation & home (4):** phone tabs exact order; dark gradient; desktop Care group; mobile-only
+   Care tab hidden on desktop.
+3. **Clinical flows (17):** dose first answer and confirmed edit; pending lab withheld from numeric
+   TSH; Grace lab confirmation; routine check-in; emergency gate + acknowledgement; direct grant
+   scopes; amend form vs read-only medication; record two-column/one-column layout; check-in filter
+   stays in tab; message thread/read/reply; clinician inbox/mark-read; Updates separation/mark-all;
+   summary builder; visit add and summary context.
+4. **Access & communication (12):** patient code creation; clinician claim; clinician code creation;
+   patient claim; access revoke; generic denial; worklist removal; FHIR closes immediately.
+5. **Patient records / labs (7):** dedicated upload page/file control; sample upload becomes pending;
+   newer pending lab does not fall back to older confirmed value; confirmation restores confirmed
+   TSH; no stale badges after clearing updates.
+6. **Clinic admin (7):** invite creates unverified staff; verify; suspend; reactivate; settings save.
+7. **System admin (4):** add clinic; create linked clinic administrator; tab separation; no patient
+   data.
+8. **Responsive (2):** desktop Start check-in opens the in-page side sheet and closes back to
+   Thyroid.
+
+### Defects discovered and corrected during verification
+
+1. **Newer pending lab vs older confirmed result:** after re-uploading the 28 Nov sample as
+   unconfirmed, desktop `/thyroid` displayed the older confirmed Sept result as “Latest TSH” and
+   hid the pending-review notice. Fixed with sample-date precedence; desktop row now shows `TSH
+   report · Needs review — not confirmed · Review →`; pending attention is retained when it is
+   not the in-row result.
+2. **Message alert double counting:** Updates included `kind='message'` rows while Messages already
+   counted unread replies. Updates queries/filter/mark-all now exclude message kinds; the ledger
+   stays system/access/view/visit activity.
+3. **Thread read scope:** clicking “Mark read” in one patient conversation cleared all conversations
+   for that patient. Action now narrows by selected `clinicianId`, redirects back to the thread, and
+   unit tests cover isolation.
+4. **Clinician worklist desktop alignment:** CSS specificity kept `.pill` in column 1; corrected so
+   patient, context, access, review pill and arrow align.
+5. **Mobile discoverability:** clinician nav fourth tab clipped at 390px (tightened padding/font);
+   system-admin tab labels shortened to Accounts / Onboarding / Configuration to fit 390px.
+6. **System-admin 404 prefetch:** Next `<Link>` prefetching `/api/metrics` caused console 404 when
+   metrics were unconfigured; probe/metrics links are now plain new-tab links.
+7. **Landing stale image cache:** the Next image optimizer kept serving the old phone captures at
+   the same URLs. New versioned landing assets forced the current Thyroid, Check-in and Shared
+   access screens into the final capture.
+
+### Visual evidence
+
+42 clean viewport captures in `docs/design-review/` covering public/auth, patient home at
+320/390/768/1280, Grace pending-lab home, journal, records, dedicated lab upload/report, Prepare,
+Visits, Add visit, preview, medications, check-in, settings, Care access/share/messages/updates,
+clinician worklist/invite/messages/updates/record tabs/denied, clinic-admin tabs, system-admin
+tabs, and status. Public landing phone images were recaptured at 2× from the current UI.
+
+### Not covered / limits
+
+- No screen-reader (VoiceOver/NVDA), physical-device, keyboard-only full-flow, or moderated
+  usability study.
+- Playwright flows are temporary verification scripts outside the repo; no checked-in E2E suite.
+- React page components are verified through production build, route matrix and walkthrough; Vitest
+  covers library logic.
+- No per-notification read/unread toggle or pagination; history is bounded.
+- No web push, external calendar sync or out-of-app inbox.
+- External email/webhook delivery requires deployment configuration; otherwise in-app only.
+
+## Follow-up navigation and page-composition pass — 2026-12-18
+
+User feedback exposed two remaining problems after the route split:
+
+1. **Sidebar active state:** `BottomTabs` treated every `/care/*` path as active Access, so
+   Messages/Updates appeared to open the same page (Access stayed highlighted). The in-page Care
+   tab bar also duplicated the desktop rail.
+2. **Residual card stacks:** Shared access, Settings, Medications, Prepare, Visit summary, Lab
+   detail, clinician Overview and some admin tabs still placed independent cards/forms vertically.
+
+### Changes
+
+- Route-accurate active state for all rail destinations; mobile Care parent remains only on
+  phone/tablet; desktop in-page Care bar hidden; rail identity links to Profile; Thyroid remains
+  active on Medications, Check-in and Start.
+- One `.sheet` workspace per task: internal sections/dividers instead of stacked cards; pending
+  records review inside the record sheet; next-visit context inside the Prepare builder; collapsed
+  record-view ledger in Shared access; one sheet for Share access methods + active form; one sheet
+  for Visits; one sheet for Medications; one sheet for Profile + Account; one sheet for Lab detail;
+  one sheet for Visit summary; one sheet for clinician Overview with internal two-column grid;
+  one sheet per admin tab.
+- Updated public landing images to versioned `*-20261218.webp` assets.
+
+### Automated / browser results
+
+- `npm run check`: pass — 24 files / 147 tests; statements 86.62%, branches 72.68%, functions
+  87.50%, lines 90.28%.
+- `npm run build`: pass.
+- Browser matrix (54 route instances × 320/390/768/900/1024/1280): **324 checks, 0 findings**.
+- Interaction/permission walkthrough: **84/84 checks passed** on disposable copies; added checks:
+  - desktop sidebar marks only Messages active on Messages;
+  - desktop sidebar marks only Updates active on Updates;
+  - desktop pages do not duplicate the rail with an in-page Care bar;
+  - Access, Prepare, Medications and Profile each use one workspace (no `.card`, at most one `.sheet`);
+  - Medications keeps Thyroid active; desktop rail identity links to Profile and is active there;
+  - all 74 prior checks re-run, including pending-lab safety with a fresh uploaded Grace sample
+    (the preserved working DB now has Grace's earlier sample confirmed).
+
+### Not covered
+
+Same limits as above: no screen-reader/physical-device test, no checked-in E2E suite, bounded
+notification history, no web push/calendar integration.

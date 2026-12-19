@@ -38,7 +38,7 @@ export default function InviteClaim({
           required
         />
       </div>
-      <button className="btn btn--secondary" type="submit" disabled={pending}>
+      <button className="btn btn--primary" type="submit" disabled={pending}>
         {pending ? "Checking…" : cta}
       </button>
       {state.error && (

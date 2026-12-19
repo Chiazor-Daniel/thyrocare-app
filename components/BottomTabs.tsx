@@ -36,22 +36,47 @@ const items = [
       </>
     ),
   },
-];
-
-
-// The care loop lives on its own routes. The phone home carries a two-up
-// control for them; the desktop rail needs the same two doors, or the only
-// place a patient can find their care team is a link at the bottom of a page.
-const careItems = [
   {
-    href: "/prepare/share",
-    label: "Care team",
+    href: "/care/access",
+    label: "Care",
+    mobileOnly: true,
     icon: (
       <>
         <circle cx="9.2" cy="8.8" r="3.1" />
         <path d="M3.6 19c.9-2.7 3-4.1 5.6-4.1s4.7 1.4 5.6 4.1" strokeLinecap="round" />
         <circle cx="16.6" cy="10" r="2.4" />
         <path d="M15.2 15.2c2.4-.2 4.3 1.1 5.2 3.4" strokeLinecap="round" />
+      </>
+    ),
+  },
+];
+
+const careItems = [
+  {
+    href: "/care/access",
+    label: "Access",
+    icon: (
+      <>
+        <path d="M8 11V7a4 4 0 0 1 8 0v4" strokeLinecap="round" />
+        <rect x="5" y="11" width="14" height="9" rx="2" />
+        <path d="M12 15v2" strokeLinecap="round" />
+      </>
+    ),
+  },
+  {
+    href: "/care/messages",
+    label: "Messages",
+    icon: (
+      <path d="M4.5 6.5h15v10h-8l-4.5 3v-3H4.5z" strokeLinejoin="round" />
+    ),
+  },
+  {
+    href: "/care/updates",
+    label: "Updates",
+    icon: (
+      <>
+        <path d="M6 8a6 6 0 1 1 12 0c0 5 2 6 2 6H4s2-1 2-6Z" strokeLinejoin="round" />
+        <path d="M10 19a2 2 0 0 0 4 0" strokeLinecap="round" />
       </>
     ),
   },
@@ -68,10 +93,25 @@ const careItems = [
   },
 ];
 
-export default function BottomTabs({ name, role }: { name: string; role: string }) {
+export default function BottomTabs({
+  name,
+  role,
+  badges = {},
+}: {
+  name: string;
+  role: string;
+  badges?: Record<string, number>;
+}) {
   const path = usePathname();
   const isActive = (href: string) => {
-    if (href === "/prepare") return path === "/prepare" || path === "/prepare/preview";
+    if (href === "/prepare") return path === "/prepare" || path.startsWith("/prepare/");
+    if (href === "/thyroid")
+      return (
+        path === "/thyroid" ||
+        path === "/medications" ||
+        path === "/check-in" ||
+        path === "/start"
+      );
     return path === href || path.startsWith(href + "/");
   };
   const initials = name
@@ -79,20 +119,28 @@ export default function BottomTabs({ name, role }: { name: string; role: string 
     .map((w) => w[0])
     .slice(0, 2)
     .join("");
+  const careMobileBadge = (badges["/care/messages"] ?? 0) + (badges["/care/updates"] ?? 0);
 
   return (
     <nav className="tabs" aria-label="Main">
       <div className="rail-head">
-        <span className="brand">ThyroCare</span>
+        <Link href="/thyroid" className="brand">ThyroCare</Link>
       </div>
       {items.map((it) => {
-        const active = isActive(it.href);
+        const active = it.mobileOnly ? path.startsWith("/care") || path.startsWith("/prepare") : isActive(it.href);
+        const count = it.mobileOnly ? careMobileBadge : (badges[it.href] ?? 0);
         return (
-          <Link key={it.href} href={it.href} replace className={"tab" + (active ? " active" : "")} aria-current={active ? "page" : undefined}>
+          <Link
+            key={it.href}
+            href={it.href}
+            className={"tab" + (active ? " active" : "") + (it.mobileOnly ? " tab--mobile-care" : "")}
+            aria-current={active ? "page" : undefined}
+          >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
               {it.icon}
             </svg>
             <span>{it.label}</span>
+            {count > 0 && <span className="nav-count" aria-label={`${count} unread`}>{count}</span>}
             <span className="dot" />
           </Link>
         );
@@ -101,18 +149,20 @@ export default function BottomTabs({ name, role }: { name: string; role: string 
         <span className="rail-label">Care</span>
         {careItems.map((it) => {
           const active = isActive(it.href);
+          const count = badges[it.href] ?? 0;
           return (
             <Link key={it.href} href={it.href} className={"tab" + (active ? " active" : "")} aria-current={active ? "page" : undefined}>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
                 {it.icon}
               </svg>
               <span>{it.label}</span>
+              {count > 0 && <span className="nav-count" aria-label={`${count} unread`}>{count}</span>}
               <span className="dot" />
             </Link>
           );
         })}
       </div>
-      <Link href="/settings" className="tab tab--account" aria-label="Account and sign out" replace>
+      <Link href="/settings" className={"tab tab--account" + (path === "/settings" ? " active" : "")} aria-label="Account and sign out" aria-current={path === "/settings" ? "page" : undefined}>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
           <circle cx="12" cy="8" r="3.4" />
           <path d="M5.5 19c1.4-3.2 3.9-4.6 6.5-4.6s5.1 1.4 6.5 4.6" strokeLinecap="round" />
@@ -121,17 +171,20 @@ export default function BottomTabs({ name, role }: { name: string; role: string 
         <span className="dot" />
       </Link>
       <div className="rail-foot">
-        <div className="rail-user">
+        <Link
+          href="/settings"
+          className={"rail-user" + (path === "/settings" ? " active" : "")}
+          aria-label="Profile and account settings"
+          aria-current={path === "/settings" ? "page" : undefined}
+        >
           <span className="avatar">{initials}</span>
           <div>
             <div className="n">{name}</div>
-            <div className="r">{role.charAt(0).toUpperCase() + role.slice(1)}</div>
+            <div className="r">{role.charAt(0).toUpperCase() + role.slice(1)} · Profile</div>
           </div>
-        </div>
+        </Link>
         <form action={signOut}>
-          <button className="switch" aria-label="Sign out">
-            Sign out
-          </button>
+          <button className="switch" aria-label="Sign out">Sign out</button>
         </form>
       </div>
     </nav>

@@ -174,7 +174,7 @@ export function claimInvite(code: string, actor: { id: number; role: "patient" |
       kind: "grant",
       title: "Access granted",
       body: `${clinicianName} can now open your record for ${invite.days} day${invite.days === 1 ? "" : "s"}.`,
-      link: "/prepare/share",
+      link: "/care/access",
       dedupeKey: `grant-created:${Number(grant.lastInsertRowid)}`,
     });
 
@@ -237,7 +237,7 @@ export function grantAccess(input: {
       kind: "grant",
       title: "Access granted",
       body: `${clinicianName} can now open your record for ${input.days} day${input.days === 1 ? "" : "s"}.`,
-      link: "/prepare/share",
+      link: "/care/access",
       dedupeKey: `grant-created:${grantId}`,
     });
     return { ok: true as const, grantId };
@@ -284,7 +284,7 @@ function notice(
     kind: "expiry",
     title,
     body: patientBody,
-    link: "/prepare/share",
+    link: "/care/access",
     dedupeKey: `${keyPrefix.startsWith("grant-expiring") ? keyPrefix : `grant-expired:${g.id}`}`,
   });
   queueNotification({
@@ -326,7 +326,7 @@ export function recordGrantView(grant: ShareGrantRow, clinicianId: number, day: 
       kind: "view",
       title: "Your record was opened",
       body: `${nameOf(clinicianId)} opened your shared record today.`,
-      link: "/prepare/share",
+      link: "/care/access",
       dedupeKey: `view:${grant.id}:${day}`,
     });
   }
@@ -359,8 +359,8 @@ export function sendMessage(input: { patientId: number; clinicianId: number; gra
     userId: input.patientId,
     kind: "message",
     title: "New message from your clinician",
-    body: "Open Shared access to read it. The message is not included in this notice.",
-    link: "/prepare/share",
+    body: "Open Messages to read it. The message is not included in this notice.",
+    link: `/care/messages?clinician=${input.clinicianId}`,
     dedupeKey: `message:${Number(r.lastInsertRowid)}`,
   });
   publish(input.patientId, "message");
@@ -382,7 +382,7 @@ export function replyToClinician(input: { patientId: number; clinicianId: number
     kind: "message",
     title: "Patient replied",
     body: "A patient replied in the shared thread. The message is not included in this notice.",
-    link: `/clinician/patients/${input.patientId}`,
+    link: `/clinician/patients/${input.patientId}?tab=messages`,
     dedupeKey: `message:${Number(r.lastInsertRowid)}:reply`,
   });
   publish(input.patientId, "message");
@@ -437,11 +437,58 @@ export function unreadMessages(patientId: number): number {
   ).c;
 }
 
-/** Mark the patient's inbox read and return a receipt to each clinician. */
-export function markMessagesRead(patientId: number): { count: number; clinicianIds: number[] } {
+/** One patient–clinician conversation, oldest first. */
+export function messagesForPatientThread(patientId: number, clinicianId: number, limit = 100): MessageRow[] {
   const rows = db
-    .prepare("SELECT id, clinician_id FROM patient_messages WHERE patient_id = ? AND sender_role = 'clinician' AND read_at IS NULL")
-    .all(patientId) as { id: number; clinician_id: number }[];
+    .prepare(
+      `SELECT m.*, u.display_name AS clinician, cp.title AS clinician_title
+       FROM patient_messages m JOIN users u ON u.id = m.clinician_id
+       LEFT JOIN clinician_profiles cp ON cp.user_id = m.clinician_id
+       WHERE m.patient_id = ? AND m.clinician_id = ? ORDER BY m.id DESC LIMIT ?`
+    )
+    .all(patientId, clinicianId, limit) as MessageRow[];
+  return rows.reverse();
+}
+
+export function unreadMessagesForThread(patientId: number, clinicianId: number): number {
+  return (
+    db
+      .prepare(
+        "SELECT count(*) AS c FROM patient_messages WHERE patient_id = ? AND clinician_id = ? AND sender_role = 'clinician' AND read_at IS NULL"
+      )
+      .get(patientId, clinicianId) as { c: number }
+  ).c;
+}
+
+/** Total unread patient replies across a clinician's active shared records. */
+export function unreadRepliesForClinician(clinicianId: number): number {
+  return (
+    db
+      .prepare(
+        `SELECT count(*) AS c FROM patient_messages m
+         JOIN share_grants g ON g.id = m.grant_id
+         WHERE m.clinician_id = ? AND m.sender_role = 'patient' AND m.read_at IS NULL
+           AND g.revoked_at IS NULL AND g.expires_at > ?`
+      )
+      .get(clinicianId, iso()) as { c: number }
+  ).c;
+}
+
+/** Mark one conversation (or the whole inbox) read and return a receipt to each clinician. */
+export function markMessagesRead(patientId: number, clinicianId?: number): { count: number; clinicianIds: number[] } {
+  const rows = (
+    clinicianId === undefined
+      ? db
+          .prepare(
+            "SELECT id, clinician_id FROM patient_messages WHERE patient_id = ? AND sender_role = 'clinician' AND read_at IS NULL"
+          )
+          .all(patientId)
+      : db
+          .prepare(
+            "SELECT id, clinician_id FROM patient_messages WHERE patient_id = ? AND clinician_id = ? AND sender_role = 'clinician' AND read_at IS NULL"
+          )
+          .all(patientId, clinicianId)
+  ) as { id: number; clinician_id: number }[];
   if (!rows.length) return { count: 0, clinicianIds: [] };
   const now = iso();
   const upd = db.prepare("UPDATE patient_messages SET read_at = ? WHERE id = ?");
@@ -452,7 +499,7 @@ export function markMessagesRead(patientId: number): { count: number; clinicianI
       kind: "message",
       title: "Message read",
       body: "The patient opened your message.",
-      link: `/clinician/patients/${patientId}`,
+      link: `/clinician/patients/${patientId}?tab=messages`,
       dedupeKey: `message-read:${r.id}`,
     });
   }
@@ -476,7 +523,7 @@ export function markMessagesReadByClinician(patientId: number, clinicianId: numb
       kind: "message",
       title: "Reply read",
       body: "Your clinician opened your reply.",
-      link: "/prepare/share",
+      link: `/care/messages?clinician=${clinicianId}`,
       dedupeKey: `message-read:${r.id}:patient`,
     });
   }
@@ -516,7 +563,7 @@ export function createAppointment(input: {
       kind: "appointment",
       title: "Visit scheduled",
       body: `${nameOf(input.patientId)} scheduled a visit.`,
-      link: `/clinician/patients/${input.patientId}`,
+      link: `/clinician/patients/${input.patientId}?tab=visits`,
       dedupeKey: `appointment:${Number(r.lastInsertRowid)}`,
     });
   }
@@ -570,7 +617,7 @@ export function completeAppointment(id: number, clinicianId: number, note: strin
     kind: "appointment",
     title: "Visit note added",
     body: "Your clinician added a note to the visit. It is in Prepare for your visit.",
-    link: "/prepare",
+    link: "/prepare/visits",
     dedupeKey: `appointment-note:${id}`,
   });
   return { patientId: row.patient_id };

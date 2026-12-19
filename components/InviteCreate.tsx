@@ -29,7 +29,7 @@ export default function InviteCreate({
       <p className="small muted">{blurb}</p>
       <div className="field">
         <span className="field-label">The code lets them see</span>
-        <p className="check" style={{ cursor: "default" }}>
+        <p className="check check-static">
           <span>Summary: symptoms, doses and trends (always included)</span>
         </p>
         <label className="check">

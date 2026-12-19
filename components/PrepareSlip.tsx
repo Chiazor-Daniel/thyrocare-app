@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 
 const RANGES = [
@@ -14,7 +15,14 @@ const TYPES = [
   { value: "labs", label: "Lab results, with units and ranges", noun: "lab results" },
 ];
 
-export default function PrepareSlip({ name }: { name: string }) {
+type NextVisit = {
+  dateLabel: string;
+  clinician?: string | null;
+  note?: string | null;
+  summaryHref: string;
+};
+
+export default function PrepareSlip({ name, nextVisit }: { name: string; nextVisit?: NextVisit }) {
   const [days, setDays] = useState(90);
   const [types, setTypes] = useState<string[]>(TYPES.map((t) => t.value));
 
@@ -39,6 +47,33 @@ export default function PrepareSlip({ name }: { name: string }) {
         </div>
         <div className="date">For your next appointment</div>
       </header>
+
+      <div className="sheet-context">
+        <div>
+          <span className="slip-label">Next visit</span>
+          {nextVisit ? (
+            <>
+              <p className="visit-date">{nextVisit.dateLabel}</p>
+              <p className="tiny">
+                {nextVisit.clinician ? `With ${nextVisit.clinician}` : "No clinician selected"}
+                {nextVisit.note ? ` · ${nextVisit.note}` : ""}
+              </p>
+            </>
+          ) : (
+            <p className="small muted">No visit scheduled yet. You can still build and print a summary now.</p>
+          )}
+        </div>
+        <div className="sheet-context-actions">
+          {nextVisit && (
+            <Link className="btn btn--secondary btn--small" href={nextVisit.summaryHref}>
+              Summary for this visit
+            </Link>
+          )}
+          <Link className="btn btn--ghost btn--small" href="/prepare/visits">
+            {nextVisit ? "Manage visits" : "Add a visit"}
+          </Link>
+        </div>
+      </div>
 
       <div className="slip-fields">
         <section className="slip-field">
