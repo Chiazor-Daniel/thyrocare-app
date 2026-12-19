@@ -40,6 +40,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
       "Content-Type": file.mime || "application/octet-stream",
       "Content-Disposition": `inline; filename="${(file.filename || "lab-file").replace(/["\\\r\n]/g, "_")}"`,
       "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff",
+      // A sandbox CSP stops the browser's own PDF viewer, so it is applied to images only.
+      ...(file.mime === "application/pdf" ? {} : { "Content-Security-Policy": "default-src 'none'; sandbox" }),
     },
   });
 }

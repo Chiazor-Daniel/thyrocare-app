@@ -8,9 +8,9 @@ import { withBusyRetry } from "./resilience";
 
 assertProductionEnv();
 const root = process.cwd();
-fs.mkdirSync(path.dirname(env.dbPath), { recursive: true });
+fs.mkdirSync(path.dirname(env.dbPath), { recursive: true, mode: 0o700 });
 export const uploadsDir = env.uploadsDir;
-fs.mkdirSync(uploadsDir, { recursive: true });
+fs.mkdirSync(uploadsDir, { recursive: true, mode: 0o700 });
 
 const g = globalThis as typeof globalThis & { __tcDb?: DatabaseSync; __tcInit?: boolean };
 
@@ -20,6 +20,12 @@ const g = globalThis as typeof globalThis & { __tcDb?: DatabaseSync; __tcInit?: 
  */
 function open(): DatabaseSync {
   const database = (g.__tcDb ??= new DatabaseSync(env.dbPath));
+  // The record is health data: keep the database file private to the app's own user.
+  try {
+    fs.chmodSync(env.dbPath, 0o600);
+  } catch {
+    // A read-only or foreign mount cannot be changed; the operator owns that permission.
+  }
   if (!g.__tcInit) {
     g.__tcInit = true;
     init();
@@ -245,6 +251,7 @@ addColumn("patient_messages", "sender_role", "TEXT DEFAULT 'clinician'");
 addColumn("clinician_profiles", "verification_source", "TEXT");
 addColumn("clinician_profiles", "verification_reference", "TEXT");
 allowAdminRoles();
+addColumn("users", "mfa_last_step", "INTEGER");
 seedIfEmpty();
 ensureBootstrapAdmin();
 ensureClinics();

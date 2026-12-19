@@ -12,6 +12,7 @@ import {
   clearUser,
   getUser,
   homeFor,
+  needsMfaEnrolment,
   pendingMfaUser,
   requireClinicAdmin,
   requireClinician,
@@ -23,7 +24,8 @@ import {
 import type { Role } from "@/lib/session";
 import { env } from "@/lib/env";
 import { hashPassword, verifyPassword } from "@/lib/password";
-import { verifyTotp } from "@/lib/totp";
+import { verifyTotpStep } from "@/lib/totp";
+import { sniffLabFile } from "@/lib/upload-sniff";
 import { encryptBytes } from "@/lib/crypto";
 import { activeGrant, canReadPatient, isGrantableClinician } from "@/lib/access";
 import type { Scope } from "@/lib/access";
@@ -96,6 +98,8 @@ type AuthUser = {
   display_name: string;
   password_hash: string | null;
   mfa_secret: string | null;
+  mfa_enrolled_at: string | null;
+  mfa_last_step: number | null;
   is_demo: number | null;
 };
 
@@ -120,7 +124,9 @@ async function completeSignIn(u: AuthUser): Promise<never> {
     | { account_status: string | null }
     | undefined;
   if (u.role === "clinician" && staff?.account_status === "suspended") redirect("/sign-in?error=suspended");
-  if (env.mfaEnforced && u.mfa_secret) {
+  // A code is asked for only once the authenticator is confirmed. A secret that was generated but
+  // never confirmed must not lock the person out; they are sent back to finish setup instead.
+  if (env.mfaEnforced && u.mfa_secret && (u.mfa_enrolled_at || (u.is_demo && u.mfa_secret === env.demoMfaSecret))) {
     await setPendingMfa(u.id);
     redirect("/mfa");
   }
@@ -162,6 +168,8 @@ async function sendResetLink(id: number, email: string) {
   return token;
 }
 
+let dummyHash: string | undefined;
+
 export async function signIn(formData: FormData) {
   const input = parse(signInSchema, {
     email: formData.get("email"),
@@ -174,8 +182,10 @@ export async function signIn(formData: FormData) {
     redirect("/sign-in?error=throttled");
   }
   const u = db.prepare("SELECT * FROM users WHERE lower(email) = ?").get(input.email) as AuthUser | undefined;
+  // Do the same hashing work for an unknown address so response time does not reveal which accounts exist.
+  const passwordOk = verifyPassword(input.password, u?.password_hash ?? (dummyHash ??= hashPassword(crypto.randomUUID())));
   // A demo-seeded account is not a credential outside demo mode, whatever hash it carries.
-  if (!u || (u.is_demo && !env.demoMode) || !verifyPassword(input.password, u.password_hash)) {
+  if (!u || (u.is_demo && !env.demoMode) || !u.password_hash || !passwordOk) {
     audit(null, u?.id ?? null, "auth.signin_failed", "user", u?.id ?? null, { email: input.email });
     redirect("/sign-in?error=invalid");
   }
@@ -283,7 +293,12 @@ export async function verifyMfa(formData: FormData) {
   }
   const input = parse(mfaCodeSchema, { code: formData.get("code") });
   const u = db.prepare("SELECT * FROM users WHERE id = ?").get(pending) as AuthUser | undefined;
-  if (!input || !u?.mfa_secret || !verifyTotp(input.code, u.mfa_secret)) {
+  const step = input && u?.mfa_secret ? verifyTotpStep(input.code, u.mfa_secret) : null;
+  // The same code cannot be used twice: the step is stored, and only a newer one is accepted.
+  const fresh =
+    step !== null &&
+    db.prepare("UPDATE users SET mfa_last_step = ? WHERE id = ? AND COALESCE(mfa_last_step, -1) < ?").run(step, pending, step).changes === 1;
+  if (!u || !fresh) {
     audit(u?.id ?? pending, null, "auth.mfa_failed", "user", u?.id ?? pending);
     redirect("/mfa?error=code");
   }
@@ -299,8 +314,9 @@ export async function confirmMfaSetup(formData: FormData) {
   if (!u) redirect("/sign-in");
   const input = parse(mfaCodeSchema, { code: formData.get("code") });
   const row = db.prepare("SELECT mfa_secret FROM users WHERE id = ?").get(u.id) as { mfa_secret: string | null } | undefined;
-  if (!input || !row?.mfa_secret || !verifyTotp(input.code, row.mfa_secret)) redirect("/mfa/setup?error=code");
-  db.prepare("UPDATE users SET mfa_enrolled_at = ? WHERE id = ?").run(new Date().toISOString(), u.id);
+  const step = input && row?.mfa_secret ? verifyTotpStep(input.code, row.mfa_secret) : null;
+  if (step === null) redirect("/mfa/setup?error=code");
+  db.prepare("UPDATE users SET mfa_enrolled_at = ?, mfa_last_step = ? WHERE id = ?").run(new Date().toISOString(), step, u.id);
   audit(u.id, u.id, "auth.mfa_enrolled", "user", u.id);
   redirect(await homeFor(u));
 }
@@ -585,7 +601,10 @@ export async function uploadLab(formData: FormData) {
     bytes = Buffer.from(await file.arrayBuffer());
     if (bytes.length > 10 * 1024 * 1024)
       redirect("/records/labs/new?error=" + encodeURIComponent("File is larger than 10 MB"));
-    mime = file.type === "application/pdf" ? "application/pdf" : file.type === "image/jpeg" ? "image/jpeg" : "image/png";
+    // The browser's MIME type is only a hint; the file's own first bytes decide what it is.
+    const sniffed = sniffLabFile(bytes);
+    if (!sniffed) redirect("/records/labs/new?error=" + encodeURIComponent("That file is not a PNG, JPEG or PDF."));
+    mime = sniffed;
     filename = file.name.replace(/[^\w.-]/g, "_");
   }
 
@@ -855,6 +874,7 @@ export async function claimInviteAction(
   const u = await getUser();
   if (!u) redirect("/sign-in");
   if (u.role !== "patient" && u.role !== "clinician") return { error: "This account cannot claim a share code." };
+  if (needsMfaEnrolment(u.id, u.role)) redirect("/mfa/setup");
   if (!consume(`claim:${u.id}`, 10, 15 * 60_000).ok) return { error: "Too many attempts. Wait a few minutes." };
   const input = parse(inviteClaimSchema, { code: formData.get("code") });
   if (!input) return { error: "Enter the code the other person gave you." };

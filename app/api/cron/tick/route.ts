@@ -7,14 +7,12 @@ export const dynamic = "force-dynamic";
 /**
  * External scheduler entry point. Works when the process cannot run timers
  * (serverless, a paused container) and alongside the in-process interval.
- * Auth: `Authorization: Bearer $CRON_SECRET` or `?token=$CRON_SECRET`.
+ * Auth: `Authorization: Bearer $CRON_SECRET` only. A secret in the URL ends up in proxy and access logs.
  */
 function authorized(req: Request): boolean {
   if (!env.cronSecret) return false;
   const header = req.headers.get("authorization") ?? "";
-  const bearer = header.startsWith("Bearer ") ? header.slice(7) : "";
-  const query = new URL(req.url).searchParams.get("token") ?? "";
-  const given = bearer || query;
+  const given = header.startsWith("Bearer ") ? header.slice(7) : "";
   const a = Buffer.from(given);
   const b = Buffer.from(env.cronSecret);
   return a.length === b.length && crypto.timingSafeEqual(a, b);
