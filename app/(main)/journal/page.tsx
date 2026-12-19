@@ -18,6 +18,14 @@ export default async function Journal() {
         .all(...entries.map((e) => e.id)) as SymptomItemRow[])
     : [];
 
+  const since = new Date(new Date().getTime() - 30 * 864e5).toISOString();
+  const recent = entries.filter((e) => e.captured_at >= since);
+  const recentIds = new Set(recent.map((e) => e.id));
+  const tally = new Map<string, number>();
+  for (const i of items) if (recentIds.has(i.entry_id) && i.label) tally.set(i.label, (tally.get(i.label) ?? 0) + 1);
+  const top = [...tally.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4);
+  const flagged = recent.filter((e) => e.red_flag_level && e.red_flag_level !== "none").length;
+
   return (
     <main className="page">
       <header className="topbar">
@@ -28,7 +36,8 @@ export default async function Journal() {
       </header>
       <h1 className="page-title">Journal</h1>
       <p className="page-sub">What you recorded, in your own words.</p>
-      <div className="wrap wrap--read">
+      <div className="wrap wrap--read wrap--aside">
+        <div>
         {entries.length === 0 ? (
           <p className="j-empty">
             Nothing here yet. <Link href="/check-in">Start your first check-in</Link> and it will appear on this page.
@@ -90,6 +99,30 @@ export default async function Journal() {
             })}
           </ol>
         )}
+        </div>
+        <aside className="aside aside--desktop" aria-label="Journal summary">
+          <div className="aside-block">
+            <h2>Last 30 days</h2>
+            <div className="aside-stat"><span>Check-ins</span><b>{recent.length}</b></div>
+            <div className="aside-stat"><span>With warning signs</span><b>{flagged}</b></div>
+            {top.length > 0 && (
+              <>
+                <h2 style={{ marginTop: 16 }}>Reported most</h2>
+                {top.map(([label, n]) => (
+                  <div className="aside-stat" key={label}>
+                    <span>{label.charAt(0).toUpperCase() + label.slice(1)}</span>
+                    <b>{n}×</b>
+                  </div>
+                ))}
+              </>
+            )}
+          </div>
+          <div className="aside-block">
+            <h2>Who sees this</h2>
+            <p>Only you, until you share. Your clinician sees check-ins only if you include them.</p>
+            <Link className="link link--inline" href="/care/access">Manage shared access →</Link>
+          </div>
+        </aside>
       </div>
     </main>
   );

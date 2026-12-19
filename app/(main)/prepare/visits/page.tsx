@@ -34,7 +34,7 @@ export default async function Visits({
       </header>
       <h1 className="page-title">Visits</h1>
       <p className="page-sub">Appointments you plan to discuss and notes your clinician left afterwards.</p>
-      <div className="wrap wrap--read">
+      <div className="wrap wrap--read wrap--aside">
         <Toast msg={sp.toast} />
         {sp.error && <div className="toast toast--error" role="alert">{sp.error}</div>}
         <article className="sheet">
@@ -102,6 +102,17 @@ export default async function Visits({
             )}
           </section>
         </article>
+        <aside className="aside" aria-label="About visits">
+          <div className="aside-block">
+            <h2>Before a visit</h2>
+            <p>Build a one-page summary of your check-ins, doses and labs to hand to your clinician.</p>
+            <Link className="btn btn--secondary btn--small" href="/prepare">Prepare a summary</Link>
+          </div>
+          <div className="aside-block">
+            <h2>Notes from your clinician</h2>
+            <p>If a clinician you share with leaves a note after a visit, it appears under that visit.</p>
+          </div>
+        </aside>
       </div>
     </main>
   );

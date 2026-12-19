@@ -120,9 +120,9 @@ export default async function Preview({
       )}
 
       <div className="wrap wrap--read">
-        <div className="stack no-print">
+        <div className="stack stack--row no-print">
           <PrintButton />
-          <Link className="btn btn--secondary btn--block" href="/care/access/new">
+          <Link className="btn btn--secondary" href="/care/access/new">
             Share with a clinician
           </Link>
         </div>
