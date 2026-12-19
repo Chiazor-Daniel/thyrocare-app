@@ -33,7 +33,6 @@ export default async function NewShareAccess({
     <main className="page">
       <header className="topbar">
         <Link className="back" href="/care/access">← Shared access</Link>
-        <span className="tiny">Share access</span>
       </header>
       <h1 className="page-title">Share your record</h1>
       <p className="page-sub">Choose one way to connect. Summary information is always included; you control everything else.</p>

@@ -15,7 +15,6 @@ export default async function NewLabReport({
     <main className="page" style={{ maxWidth: 560, margin: "0 auto", width: "100%" }}>
       <header className="topbar">
         <Link className="back" href="/records?tab=labs">← Labs</Link>
-        <span className="tiny">Upload report</span>
       </header>
       <h1 className="page-title">{env.demoMode ? "Upload a lab report" : "Add a lab report"}</h1>
       <p className="page-sub">

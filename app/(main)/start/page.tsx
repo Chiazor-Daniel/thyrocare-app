@@ -17,7 +17,6 @@ export default async function Start() {
         <Link className="back" href="/thyroid">
           ← Thyroid
         </Link>
-        <span className="tiny">Getting started</span>
       </header>
       <h1 className="page-title">{done === 0 ? `Welcome, ${u.display_name.split(" ")[0]}` : done === steps.length ? "You're all set" : "Getting started"}</h1>
       <p className="page-sub">

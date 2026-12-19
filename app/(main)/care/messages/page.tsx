@@ -12,6 +12,7 @@ import {
   type MessageRow,
 } from "@/lib/care";
 import { unreadNonMessageNotificationCount } from "@/lib/notify";
+import Thread from "@/components/Thread";
 import CareNav from "@/components/CareNav";
 import Toast from "@/components/Toast";
 import type { ShareGrantRow } from "@/lib/types";
@@ -98,10 +99,9 @@ export default async function CareMessages({
     <main className="page">
       <header className="topbar">
         <Link className="back" href="/thyroid">← Thyroid</Link>
-        <span className="tiny">Care</span>
       </header>
       <h1 className="page-title">Messages</h1>
-      <p className="page-sub">Conversations with your care team. Record access changes and system activity live in Updates.</p>
+      <p className="page-sub">Private notes with the clinicians you share with. Not for emergencies.</p>
       <div className="wrap wrap--read">
         <CareNav messages={totalUnread} updates={updatesUnread} />
         <Toast msg={sp.toast} />
@@ -153,7 +153,7 @@ export default async function CareMessages({
                   )}
                 </header>
 
-                <div className="thread" role="log" aria-label={`Conversation with ${selected.name}`}>
+                <Thread label={`Conversation with ${selected.name}`}>
                   {selectedMessages.length === 0 && (
                     <p className="empty-state small muted">No messages yet. Write the first note below.</p>
                   )}
@@ -168,7 +168,7 @@ export default async function CareMessages({
                       <p className="message-body">{m.body}</p>
                     </article>
                   ))}
-                </div>
+                </Thread>
 
                 {selected.active ? (
                   <form action={replyToClinicianAction} className="form-grid reply-form">
@@ -179,12 +179,12 @@ export default async function CareMessages({
                         id="reply-body"
                         className="input"
                         name="body"
-                        rows={3}
+                        rows={2}
                         maxLength={2000}
                         required
                         placeholder="Ask a question or add context…"
                       />
-                      <span className="form-help">Messages are private to this conversation. Urgent symptoms need direct clinical or emergency care.</span>
+                      <span className="form-help">Only you and this clinician can read this conversation.</span>
                     </div>
                     <div className="form-actions">
                       <button className="btn btn--primary" type="submit">Send reply</button>

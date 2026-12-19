@@ -22,6 +22,7 @@ import AdherenceRing from "@/components/AdherenceRing";
 import Toast from "@/components/Toast";
 import ClinicianHeader from "@/components/ClinicianHeader";
 import type { ClinicianNoteRow, LabFileRow, LabReportRow, LabResultRow, UserRow } from "@/lib/types";
+import Thread from "@/components/Thread";
 
 const TABS = [
   ["overview", "Overview"],
@@ -388,7 +389,7 @@ export default async function PatientRecord({
                 </form>
               )}
             </div>
-            <div className="thread" role="log" aria-label={`Conversation with ${patient.display_name}`}>
+            <Thread label={`Conversation with ${patient.display_name}`}>
               {thread.length === 0 && <p className="empty-state small muted">No messages yet. Start the conversation below.</p>}
               {thread.map((m) => (
                 <article key={m.id} className={`message ${m.sender_role === "clinician" ? "outgoing" : "incoming"}`}>
@@ -401,12 +402,12 @@ export default async function PatientRecord({
                   <p className="message-body">{m.body}</p>
                 </article>
               ))}
-            </div>
+            </Thread>
             <form action={sendPatientMessage} className="form-grid reply-form">
               <input type="hidden" name="patientId" value={patientId} />
               <div className="field">
                 <label htmlFor="clinician-message">Reply to {patient.display_name}</label>
-                <textarea id="clinician-message" className="input" name="body" rows={3} maxLength={2000} required placeholder="A short note the patient can read…" />
+                <textarea id="clinician-message" className="input" name="body" rows={2} maxLength={2000} required placeholder="A short note the patient can read…" />
                 <span className="form-help">This sends a message to the patient. Private clinical notes belong in Private notes.</span>
               </div>
               <div className="form-actions"><button className="btn btn--primary btn--small" type="submit">Send message</button></div>

@@ -42,7 +42,6 @@ export default async function CareUpdates({
     <main className="page">
       <header className="topbar">
         <Link className="back" href="/thyroid">← Thyroid</Link>
-        <span className="tiny">Care</span>
       </header>
       <h1 className="page-title">Updates</h1>
       <p className="page-sub">Access changes, record views, visit notes and system alerts. Conversations live in Messages.</p>

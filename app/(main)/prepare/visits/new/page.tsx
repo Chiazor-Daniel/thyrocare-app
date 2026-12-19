@@ -27,7 +27,6 @@ export default async function NewVisit({ searchParams }: { searchParams: Promise
     <main className="page" style={{ maxWidth: 560, margin: "0 auto", width: "100%" }}>
       <header className="topbar">
         <Link className="back" href="/prepare/visits">← Visits</Link>
-        <span className="tiny">New visit</span>
       </header>
       <h1 className="page-title">Add a visit</h1>
       <p className="page-sub">Only the date is required. Naming a clinician helps link the summary to the right person.</p>

@@ -80,7 +80,6 @@ export default async function CareAccess({ searchParams }: { searchParams: Promi
     <main className="page">
       <header className="topbar">
         <Link className="back" href="/thyroid">← Thyroid</Link>
-        <span className="tiny">Care</span>
       </header>
       <h1 className="page-title">Shared access</h1>
       <p className="page-sub">Choose who can open your record, what they can see, and for how long. You stay in control.</p>

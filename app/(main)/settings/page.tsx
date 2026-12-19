@@ -17,7 +17,6 @@ export default async function Settings({ searchParams }: { searchParams: Promise
         <Link className="back" href="/thyroid">
           ← Thyroid
         </Link>
-        <span className="tiny">Profile</span>
       </header>
       <h1 className="page-title">Profile</h1>
       <p className="page-sub">Your name, condition and time zone. Dose times and check-in dates follow the zone you choose.</p>

@@ -29,7 +29,6 @@ export default async function Prepare({
     <main className="page">
       <header className="topbar">
         <Link className="back" href="/thyroid">← Thyroid</Link>
-        <span className="tiny">Prepare</span>
       </header>
       <h1 className="page-title">Prepare for your visit</h1>
       <p className="page-sub">Build one page your clinician can read in a minute. Choose the period and what goes on it.</p>

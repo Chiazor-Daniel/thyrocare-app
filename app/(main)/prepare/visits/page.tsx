@@ -31,7 +31,6 @@ export default async function Visits({
     <main className="page">
       <header className="topbar">
         <Link className="back" href="/prepare">← Prepare</Link>
-        <span className="tiny">Visits</span>
       </header>
       <h1 className="page-title">Visits</h1>
       <p className="page-sub">Appointments you plan to discuss and notes your clinician left afterwards.</p>

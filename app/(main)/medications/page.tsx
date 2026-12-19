@@ -81,7 +81,6 @@ export default async function Medications({ searchParams }: { searchParams: Prom
         <Link className="back" href="/thyroid">
           ← Thyroid
         </Link>
-        <span className="tiny">Medication</span>
       </header>
       <h1 className="page-title">{med ? med.name : "Add your medication"}</h1>
       <p className="page-sub">

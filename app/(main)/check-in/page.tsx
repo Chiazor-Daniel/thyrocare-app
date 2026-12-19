@@ -18,7 +18,6 @@ export default async function CheckIn() {
         <Link className="back" href="/thyroid">
           ← Thyroid
         </Link>
-        <span className="tiny">Check-in</span>
       </header>
       <h1 className="page-title">How are you feeling?</h1>
       <p className="page-sub">Tap what applies. One sentence is enough.</p>
