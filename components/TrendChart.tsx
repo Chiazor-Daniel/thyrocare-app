@@ -126,7 +126,7 @@ export default function TrendChart({
         <g key={p.date}>
           <circle cx={x(i)} cy={y(p.value)} r={active === i ? 5.5 : 3.5} fill="var(--apricot)" />
           {n <= 4 && active === null && (
-            <text x={x(i)} y={y(p.value) - 10} fontSize="10" textAnchor="middle" fill="currentColor">
+            <text x={i === 0 ? x(i) + 6 : x(i)} y={y(p.value) - 10} fontSize="10" textAnchor={i === 0 ? "start" : "middle"} fill="currentColor">
               {p.valueText}
             </text>
           )}

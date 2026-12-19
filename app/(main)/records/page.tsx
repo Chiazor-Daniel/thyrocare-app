@@ -3,13 +3,14 @@ import { demoSensorReading } from "@/app/actions";
 import { requirePatient } from "@/lib/session";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
-import { fmtDate, getMedication, labTrends, localDateIn, patientTimezone, type Trend } from "@/lib/queries";
+import { fmtDate, getMedication, labTrends, localDateIn, patientTimezone } from "@/lib/queries";
 import { HEART_RATE, recentReadings } from "@/lib/sensor";
 import { STATUS_LABEL } from "@/lib/rules";
 import { RED_FLAG_LABEL } from "@/lib/red-flags";
 import LabTable from "@/components/LabTable";
 import SensorSpark from "@/components/SensorSpark";
-import TrendChart from "@/components/TrendChart";
+import TrendList from "@/components/TrendList";
+import DoseStrip from "@/components/DoseStrip";
 import Toast from "@/components/Toast";
 import type { DoseEventRow, LabFileRow, LabReportRow, LabResultRow, ShareGrantRow, SymptomEntryRow, SymptomItemRow } from "@/lib/types";
 
@@ -66,8 +67,6 @@ export default async function Records({
     : [];
 
   const trends = labTrends(u.id);
-  const trendByCode = new Map<string, Trend[]>();
-  for (const t of trends) trendByCode.set(t.code, [...(trendByCode.get(t.code) ?? []), t]);
 
   const entries = db
     .prepare("SELECT * FROM symptom_entries WHERE patient_id = ? ORDER BY captured_at DESC LIMIT 200")
@@ -203,6 +202,7 @@ export default async function Records({
                   <p className="sheet-empty">No doses logged.</p>
                 ) : (
                   <>
+                    <DoseStrip doses={doses} />
                     <p className="sheet-note" style={{ marginTop: 0 }}>
                       Last {doses.length} doses: {doses.filter((d) => d.response_status === "taken").length} taken
                       {doses.some((d) => d.response_status === "unanswered") &&
@@ -331,6 +331,8 @@ export default async function Records({
 
           {tab === "labs" && (
             <>
+              <TrendList trends={trends} />
+
               <div className="sheet-actions">
                 <p className="tiny">Reports stay separate from trends. Uploading opens a review screen first.</p>
                 <Link className="btn btn--secondary btn--small" href="/records/labs/new">Upload report</Link>
@@ -341,11 +343,11 @@ export default async function Records({
                 </section>
               )}
 
-              {reports.map((r) => {
+              {reports.map((r, idx) => {
                 const rows = results.filter((x) => x.report_id === r.id);
                 const file = files.find((f) => f.report_id === r.id);
                 const ok = r.extraction_status === "confirmed";
-                return (
+                const section = (
                   <section className="sheet-sec" key={r.id}>
                     <div className="sheet-headline">
                       <h2 className="sheet-figure">Sample {fmtDate(r.sample_date)}</h2>
@@ -375,71 +377,19 @@ export default async function Records({
                     <LabTable rows={rows} />
                   </section>
                 );
+                // The newest report, and any still waiting for the patient, stay open; older confirmed ones fold away.
+                return idx === 0 || !ok ? (
+                  section
+                ) : (
+                  <details className="report-fold" key={r.id}>
+                    <summary className="link">
+                      Earlier report: sample {fmtDate(r.sample_date)} · {rows.length} tests
+                    </summary>
+                    {section}
+                  </details>
+                );
               })}
 
-              {trendByCode.size > 0 && (
-                <section className="sheet-sec">
-                  <h2 className="sheet-title">Trends</h2>
-                  <p className="tiny">Grouped by test and unit. Only confirmed results are plotted; each chart has a table.</p>
-                  {[...trendByCode.entries()].map(([code, groups]) => {
-                    const units = [...new Set(groups.map((g) => g.unit))];
-                    const all = groups
-                      .flatMap((g) => g.points.map((p) => ({ ...p, unit: g.unit })))
-                      .sort((a, b) => (a.date < b.date ? -1 : 1));
-                    const table = (
-                      <table className="data" style={{ marginTop: 8 }}>
-                        <thead>
-                          <tr>
-                            <th>Date</th>
-                            <th>Result</th>
-                            <th>Unit</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {all.map((p) => (
-                            <tr key={`${p.date}-${p.unit}`}>
-                              <td>{fmtDate(p.date)}</td>
-                              <td className="num">
-                                <b>{p.valueText}</b>
-                              </td>
-                              <td className="num">{p.unit}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    );
-                    return (
-                      <div key={code} style={{ marginTop: 14 }}>
-                        <h3 className="sheet-sub">
-                          {code}
-                          {units.length === 1 ? ` · ${units[0]}` : ""}
-                        </h3>
-                        {units.length > 1 ? (
-                          <>
-                            <p className="tiny">More than one unit reported ({units.join(", ")}). Not plotted together; table only.</p>
-                            {table}
-                          </>
-                        ) : groups[0].points.length < 2 ? (
-                          <>
-                            <p className="small muted">
-                              One confirmed result so far ({groups[0].points[0]?.valueText} {groups[0].unit}). A trend needs at least two.
-                            </p>
-                            {table}
-                          </>
-                        ) : (
-                          <>
-                            <TrendChart code={code} unit={units[0]} points={groups[0].points} refLow={groups[0].refLow} refHigh={groups[0].refHigh} />
-                            <details>
-                              <summary className="link">View as table</summary>
-                              {table}
-                            </details>
-                          </>
-                        )}
-                      </div>
-                    );
-                  })}
-                </section>
-              )}
 
 
             </>

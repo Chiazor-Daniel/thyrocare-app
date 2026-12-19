@@ -258,6 +258,9 @@ ensureClinics();
 backfillDemoAuth();
 backfillCare();
 backfillDemoLabs();
+fixDemoFt4Unit();
+backfillDemoTrend();
+backfillDemoVitals();
 backfillDemoCare();
 lockDisabledDemoAccounts();
 }
@@ -387,7 +390,7 @@ function seed() {
   // lab reports: older (Sep) + current (28 Nov)
   db.prepare("INSERT INTO lab_reports VALUES (1,1,'Lagos Diagnostics','2026-09-28',?,'confirmed',1)").run(iso(new Date("2026-09-29T10:00:00+01:00")));
   db.prepare("INSERT INTO lab_results (report_id,version,test_code,value_text,value_num,unit,ref_low,ref_high,ref_text,confirmed_at,is_current) VALUES (1,1,'TSH','3.8',3.8,'mIU/L',0.4,4.0,'0.4–4.0',?,1)").run(iso(new Date("2026-09-29T10:00:00+01:00")));
-  db.prepare("INSERT INTO lab_results (report_id,version,test_code,value_text,value_num,unit,ref_low,ref_high,ref_text,confirmed_at,is_current) VALUES (1,1,'FT4','1.1',1.1,'ng/dL',0.8,1.8,'0.8–1.8',?,1)").run(iso(new Date("2026-09-29T10:00:00+01:00")));
+  db.prepare("INSERT INTO lab_results (report_id,version,test_code,value_text,value_num,unit,ref_low,ref_high,ref_text,confirmed_at,is_current) VALUES (1,1,'FT4','13.5',13.5,'pmol/L',9,19,'9–19',?,1)").run(iso(new Date("2026-09-29T10:00:00+01:00")));
 
   db.prepare("INSERT INTO lab_reports VALUES (2,1,'Lagos Diagnostics','2026-11-28',?,'confirmed',1)").run(iso(new Date("2026-11-29T09:30:00+01:00")));
   const res = [
@@ -504,6 +507,97 @@ function backfillDemoLabs() {
     );
     for (const row of rows) ins.run(reportId, ...row, at);
   });
+}
+
+/**
+ * A trend needs history. The demo patients have one or two lab reports, so every lab screen is a
+ * plain table. Give each demo patient three earlier, confirmed panels that tell a believable
+ * story for their condition, scaled from their latest values so units always match. Demo mode
+ * only, once per patient (it stops when a patient already has three or more reports).
+ */
+function backfillDemoTrend() {
+  if (!env.demoMode) return;
+  const factors = {
+    hypo: { TSH: [3.4, 2.6, 1.7], FT4: [0.55, 0.7, 0.85], T3: [0.6, 0.75, 0.9] },
+    hyper: { TSH: [0.12, 0.3, 0.55], FT4: [1.6, 1.4, 1.2], T3: [2.4, 2.0, 1.5] },
+  } as const;
+  const people = db
+    .prepare(
+      `SELECT u.id, COALESCE(pp.condition, 'hypo') AS condition FROM users u
+       LEFT JOIN patient_profiles pp ON pp.user_id = u.id WHERE u.email IN ('amara@demo.local','grace@demo.local')`
+    )
+    .all() as { id: number; condition: string }[];
+  for (const p of people) {
+    const count = (db.prepare("SELECT count(*) AS c FROM lab_reports WHERE patient_id = ?").get(p.id) as { c: number }).c;
+    if (count === 0 || count >= 3) continue;
+    const latest = db
+      .prepare("SELECT id, sample_date FROM lab_reports WHERE patient_id = ? ORDER BY sample_date DESC, id DESC LIMIT 1")
+      .get(p.id) as { id: number; sample_date: string };
+    const rows = db
+      .prepare("SELECT test_code, value_num, unit, ref_low, ref_high, ref_text FROM lab_results WHERE report_id = ? AND is_current = 1 AND value_num IS NOT NULL")
+      .all(latest.id) as { test_code: string; value_num: number; unit: string; ref_low: number | null; ref_high: number | null; ref_text: string | null }[];
+    const set = factors[p.condition === "hyper" ? "hyper" : "hypo"];
+    const at = iso(new Date());
+    tx(() => {
+      [196, 140, 84].forEach((back, k) => {
+        const date = new Date(Date.parse(latest.sample_date + "T09:00:00Z") - back * 864e5).toISOString().slice(0, 10);
+        const report = db
+          .prepare(
+            `INSERT INTO lab_reports (patient_id, laboratory_name, sample_date, uploaded_at, extraction_status, current_result_version)
+             VALUES (?,?,?,?,'confirmed',1)`
+          )
+          .run(p.id, "Lagos Diagnostics", date, at);
+        for (const r of rows) {
+          const f = (set as Record<string, readonly number[]>)[r.test_code]?.[k];
+          if (!f) continue;
+          const v = Number((r.value_num * f).toFixed(r.value_num * f < 1 ? 2 : 1));
+          db.prepare(
+            `INSERT INTO lab_results (report_id, version, test_code, value_text, value_num, unit, ref_low, ref_high, ref_text, confirmed_at, is_current)
+             VALUES (?,1,?,?,?,?,?,?,?,?,1)`
+          ).run(Number(report.lastInsertRowid), r.test_code, String(v), v, r.unit, r.ref_low, r.ref_high, r.ref_text, at);
+        }
+      });
+    });
+  }
+}
+
+/**
+ * Early demo databases stored the demo patient's September FT4 in ng/dL beside a November result in
+ * pmol/L, so the two could never be charted together. Restate it in pmol/L (about 1.1 ng/dL x 12.9).
+ * Demo account only, and only that exact seeded row.
+ */
+function fixDemoFt4Unit() {
+  if (!env.demoMode) return;
+  db.prepare(
+    `UPDATE lab_results SET value_text = '13.5', value_num = 13.5, unit = 'pmol/L', ref_low = 9, ref_high = 19, ref_text = '9–19'
+     WHERE test_code = 'FT4' AND unit = 'ng/dL' AND value_text = '1.1'
+       AND report_id IN (SELECT lr.id FROM lab_reports lr JOIN users u ON u.id = lr.patient_id WHERE u.email = 'amara@demo.local')`
+  ).run();
+}
+
+/** Two weeks of resting heart rate so Vitals is not empty on a demo. Demo mode only, and only for a patient with no readings. */
+function backfillDemoVitals() {
+  if (!env.demoMode) return;
+  const people = db
+    .prepare(
+      `SELECT u.id, COALESCE(pp.condition, 'hypo') AS condition FROM users u
+       LEFT JOIN patient_profiles pp ON pp.user_id = u.id WHERE u.email IN ('amara@demo.local','grace@demo.local')`
+    )
+    .all() as { id: number; condition: string }[];
+  for (const p of people) {
+    const have = (db.prepare("SELECT count(*) AS c FROM sensor_readings WHERE patient_id = ?").get(p.id) as { c: number }).c;
+    if (have > 0) continue;
+    const base = p.condition === "hyper" ? 88 : 64;
+    const drift = p.condition === "hyper" ? -0.5 : 0;
+    tx(() => {
+      for (let d = 13; d >= 0; d--) {
+        const value = Math.round(base + drift * (13 - d) + Math.sin(d * 1.7) * 3);
+        db.prepare(
+          "INSERT INTO sensor_readings (patient_id, metric, value, unit, recorded_at, source, created_at) VALUES (?,?,?,?,?,?,?)"
+        ).run(p.id, "heart_rate", value, "bpm", iso(day(-d, 7, 30)), "Demo watch", iso(new Date()));
+      }
+    });
+  }
 }
 
 /**

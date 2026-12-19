@@ -3,6 +3,7 @@ import { saveMedication } from "@/app/actions";
 import Toast from "@/components/Toast";
 import { requirePatient } from "@/lib/session";
 import { db } from "@/lib/db";
+import DoseStrip from "@/components/DoseStrip";
 import { fmtDate, fmtTime, getMedication } from "@/lib/queries";
 
 const UNITS = ["mcg", "mg", "g", "ml", "IU"];
@@ -17,6 +18,9 @@ export default async function Medications({ searchParams }: { searchParams: Prom
     .prepare("SELECT response_status AS s, count(*) AS n FROM (SELECT response_status FROM dose_events WHERE patient_id = ? ORDER BY scheduled_at DESC LIMIT 14) GROUP BY response_status")
     .all(u.id) as { s: string; n: number }[];
   const count = (k: string) => recent.find((r) => r.s === k)?.n ?? 0;
+  const strip = db
+    .prepare("SELECT response_status, scheduled_at FROM dose_events WHERE patient_id = ? ORDER BY scheduled_at DESC LIMIT 14")
+    .all(u.id) as { response_status: string; scheduled_at: string }[];
 
   const form = (
     <form action={saveMedication} className="form-grid">
@@ -135,6 +139,7 @@ export default async function Medications({ searchParams }: { searchParams: Prom
           {med && (
             <div className="aside-block">
               <h2>Last 14 doses</h2>
+              <DoseStrip doses={strip} />
               <div className="aside-stat"><span>Taken</span><b>{count("taken")}</b></div>
               <div className="aside-stat"><span>Delayed</span><b>{count("delayed")}</b></div>
               <div className="aside-stat"><span>Skipped or missed</span><b>{count("skipped") + count("missed")}</b></div>

@@ -76,8 +76,11 @@ describe("FHIR authorization and audit", () => {
     expect(granted.status).toBe(200);
     const bundle = await json(granted);
     expect(bundle.type).toBe("searchset");
-    // The seeded grant covers patient 2's demo panel: access is allowed and the set is theirs.
-    expect(bundle.total).toBe(3);
+    // The seeded grant covers patient 2's record: access is allowed and every entry is theirs
+    // (four lab panels of three tests, plus two weeks of heart-rate readings).
+    const entries = bundle.entry as { resource: { subject?: { reference?: string } } }[];
+    expect(bundle.total).toBe(12 + 14);
+    expect(entries.every((e) => e.resource.subject?.reference === "Patient/2")).toBe(true);
 
     expect(fhirGet(get("/api/fhir/Observation?patient=1", 3), "Observation").status).toBe(403);
     expect(fhirGet(get("/api/fhir/MedicationRequest?patient=2", 3), "MedicationRequest").status).toBe(200);

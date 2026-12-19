@@ -1951,3 +1951,43 @@ a.activity-row:hover { background: rgba(255, 255, 255, 0.035); }
   .reply-form textarea { min-height: 52px; }
 }
 @media (max-width: 1099.98px) { .aside--desktop { display: none; } }
+
+/* ---------- range bar and dose strip ---------- */
+.range { display: inline-flex; align-items: center; gap: 10px; white-space: nowrap; }
+.range b { font-size: 12px; font-weight: 600; }
+.range-track { position: relative; display: inline-block; width: 96px; height: 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.12); }
+.range-zone { position: absolute; top: 0; bottom: 0; border-radius: 999px; background: rgba(159, 232, 200, 0.38); }
+.range-dot {
+  position: absolute; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%;
+  background: var(--text); border: 2px solid var(--petrol); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.5);
+}
+.range--ok .range-dot { background: var(--taken); }
+.range--ok b { color: var(--taken); }
+.range--low .range-dot, .range--high .range-dot { background: var(--apricot); }
+.range--low b, .range--high b { color: var(--apricot-bright); }
+.data--stack .range { white-space: normal; }
+
+.dose-strip { margin: 4px 0 12px; }
+.dose-dots { display: flex; gap: 6px; flex-wrap: nowrap; }
+.dose-dot { display: inline-block; flex: 1 1 0; min-width: 8px; max-width: 22px; height: 22px; border-radius: 7px; background: rgba(255, 255, 255, 0.16); }
+.dose-dot--taken { background: var(--taken); }
+.dose-dot--delayed { background: var(--apricot); }
+.dose-dot--skipped, .dose-dot--missed { background: var(--missed); }
+.dose-dot--unanswered { background: transparent; box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.34); }
+.dose-key { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 8px 0 0; font-size: 11.5px; color: var(--muted); }
+.dose-key span { display: inline-flex; align-items: center; gap: 6px; }
+.dose-key .dose-dot { flex: none; width: 10px; min-width: 10px; height: 10px; border-radius: 3px; }
+@media (prefers-reduced-motion: no-preference) {
+  .dose-dots .dose-dot { animation: dot-in 360ms var(--ease) both; }
+  .dose-dots .dose-dot:nth-child(n) { animation-delay: calc(var(--i, 0) * 18ms); }
+}
+@keyframes dot-in { from { opacity: 0; transform: scaleY(0.4); } to { opacity: 1; transform: none; } }
+
+.report-fold { border-top: 1px solid var(--line); }
+.report-fold > summary { cursor: pointer; display: block; padding: 14px 0; list-style: none; }
+.report-fold > summary::-webkit-details-marker { display: none; }
+.report-fold > summary::before { content: "▸ "; color: var(--muted); }
+.report-fold[open] > summary::before { content: "▾ "; }
+.report-fold > .sheet-sec { padding-top: 4px; }
+.lab-block + .lab-block { margin-top: 26px; }
+.lab-block > .tiny:first-child { margin-bottom: 8px; }

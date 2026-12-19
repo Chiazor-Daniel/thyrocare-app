@@ -12,7 +12,9 @@ import {
 import { requireClinician } from "@/lib/session";
 import { db, audit } from "@/lib/db";
 import { activeGrant, canReadPatient, grantScope, scopeLabel } from "@/lib/access";
-import { patientOverview, latestResult, fmtDate, getMedication, localDateIn, patientTimezone } from "@/lib/queries";
+import { patientOverview, latestResult, labTrends, fmtDate, getMedication, localDateIn, patientTimezone } from "@/lib/queries";
+import TrendList from "@/components/TrendList";
+import DoseStrip from "@/components/DoseStrip";
 import { adherenceSummary } from "@/lib/rules";
 import { appointmentsForPatient, daysLeftLabel, daysUntil, messagesForClinician, recordGrantView, unreadForClinician, grantRemainingPct } from "@/lib/care";
 import { deliverPending } from "@/lib/notify";
@@ -92,6 +94,10 @@ export default async function PatientRecord({
         .prepare(`SELECT * FROM lab_results WHERE is_current = 1 AND report_id IN (${reports.map(() => "?").join(",")}) ORDER BY id`)
         .all(...reports.map((r) => r.id)) as LabResultRow[])
     : [];
+  const trends = canSeeLabs ? labTrends(patientId) : [];
+  const recentDoses = db
+    .prepare("SELECT response_status, scheduled_at FROM dose_events WHERE patient_id = ? ORDER BY scheduled_at DESC LIMIT 14")
+    .all(patientId) as { response_status: string; scheduled_at: string }[];
   const files = canSeeFiles
     ? (db
         .prepare(`SELECT f.* FROM lab_files f JOIN lab_reports lr ON lr.id = f.report_id WHERE lr.patient_id = ? AND f.is_original = 1 ORDER BY f.id`)
@@ -203,6 +209,7 @@ export default async function PatientRecord({
                 </div>
                 <AdherenceRing rate={adherence.rate} />
               </div>
+              <DoseStrip doses={recentDoses} />
               <p className="tiny">The rate counts explicit answers only. Unanswered doses are not misses.</p>
             </section>
 
@@ -303,6 +310,7 @@ export default async function PatientRecord({
             <h2 id="labs-heading" className="section-title">Lab results</h2>
             {!canSeeLabs && <p className="small muted">Lab results were not included in this grant.</p>}
             {canSeeLabs && reports.length === 0 && <div className="empty-state small muted">No lab results recorded.</div>}
+            {canSeeLabs && <TrendList trends={trends} title="Trends over time" />}
             {reports.map((r) => {
               const rows = results.filter((x) => x.report_id === r.id);
               const unconfirmed = rows.some((x) => !x.confirmed_at);
