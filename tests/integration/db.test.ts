@@ -24,8 +24,8 @@ describe("database bootstrap", () => {
   });
 
   it("keeps the patient's timezone", () => {
-    expect(patientTimezone(1)).toBe("Africa/Lagos");
-    expect(patientTimezone(999)).toBe("Africa/Lagos");
+    expect(patientTimezone(1)).toBe("Europe/Berlin");
+    expect(patientTimezone(999)).toBe("Europe/Berlin");
   });
 
   it("returns only the current confirmed lab value", () => {

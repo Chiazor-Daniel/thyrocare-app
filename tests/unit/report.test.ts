@@ -3,7 +3,7 @@ import { buildReportPdf } from "@/lib/report";
 
 describe("PDF visit summary", () => {
   it("builds a real PDF for the demo patient", async () => {
-    const pdf = await buildReportPdf({ id: 1, display_name: "Amara Eze" }, 90);
+    const pdf = await buildReportPdf({ id: 1, display_name: "Emma Clarke" }, 90);
     expect(pdf.subarray(0, 5).toString("latin1")).toBe("%PDF-");
     expect(pdf.length).toBeGreaterThan(1500);
   });

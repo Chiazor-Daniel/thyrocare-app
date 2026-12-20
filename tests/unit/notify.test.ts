@@ -108,7 +108,7 @@ describe("notification log and delivery", () => {
       expect(received[0].auth).toBe("Bearer re_test_key");
       expect(received[0].body).toMatchObject({
         from: "care@example.test",
-        to: ["adaeze@demo.local"],
+        to: ["james@demo.local"],
         subject: "[ThyroCare] Expires",
       });
     } finally {

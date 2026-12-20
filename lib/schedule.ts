@@ -71,7 +71,7 @@ export function doseInstantOn(localDate: string, hhmm: string, tz: string): Date
 export type NextDose = { at: Date; hhmm: string; quiet: boolean; minutesUntil: number };
 
 /** Earliest scheduled time strictly after `now`, today or tomorrow. */
-export function nextDoseAt(times: string[], tz = "Africa/Lagos", now = new Date()): NextDose | null {
+export function nextDoseAt(times: string[], tz = "Europe/Berlin", now = new Date()): NextDose | null {
   const scheduled = times
     .map(hhmmToMinutes)
     .filter((m): m is number => m !== null)

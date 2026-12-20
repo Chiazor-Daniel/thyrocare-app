@@ -37,9 +37,9 @@ Sign in with a one-click demo card on `/sign-in`:
 
 | Account | Role |
 |---|---|
-| `amara@demo.local` | Patient with doses, check-ins and labs |
+| `emma@demo.local` | Patient with doses, check-ins and labs |
 | `grace@demo.local` | Patient who has shared a record |
-| `adaeze@demo.local` | Clinician, Lagos Endocrine Clinic |
+| `james@demo.local` | Clinician, Berlin Endocrine Clinic |
 | `admin@demo.local` | Clinic administrator |
 | `ops@demo.local` | System administrator |
 

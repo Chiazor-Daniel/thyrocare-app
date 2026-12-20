@@ -81,7 +81,7 @@ for (const suffix of ["", "-wal", "-shm"]) {
 
 console.log(`Moved the old database to ${path.relative(root, backupDir)}`);
 console.log("Start the app (npm run dev). It seeds a fresh demo with today's dates:");
-console.log("  patients   amara@demo.local, grace@demo.local");
-console.log("  clinician  adaeze@demo.local");
+console.log("  patients   emma@demo.local, grace@demo.local");
+console.log("  clinician  james@demo.local");
 console.log("  admins     admin@demo.local, ops@demo.local");
 console.log(`  password   ${process.env.DEMO_PASSWORD ?? env.DEMO_PASSWORD ?? "thyrocare-demo"}`);

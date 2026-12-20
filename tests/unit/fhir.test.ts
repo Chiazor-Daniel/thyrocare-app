@@ -93,7 +93,7 @@ describe("FHIR authorization and audit", () => {
   });
 
   it("rejects a malformed patient identifier with an OperationOutcome", async () => {
-    const res = fhirGet(get("/api/fhir/Observation?patient=amara", 1), "Observation");
+    const res = fhirGet(get("/api/fhir/Observation?patient=emma", 1), "Observation");
     expect(res.status).toBe(400);
     expect(await json(res)).toMatchObject({ resourceType: "OperationOutcome" });
   });
@@ -111,6 +111,6 @@ describe("FHIR authorization and audit", () => {
   it("publishes a capability statement without patient data", () => {
     const statement = capabilityStatement();
     expect(statement).toMatchObject({ resourceType: "CapabilityStatement", fhirVersion: "4.0.1", status: "active" });
-    expect(JSON.stringify(statement)).not.toContain("Amara");
+    expect(JSON.stringify(statement)).not.toContain("Emma");
   });
 });

@@ -65,7 +65,7 @@ describe("other schemas", () => {
   });
 
   it("normalises sign-in email and demands a password", () => {
-    expect(parse(signInSchema, { email: "  Amara@Demo.Local ", password: "x" })?.email).toBe("amara@demo.local");
+    expect(parse(signInSchema, { email: "  Emma@Demo.Local ", password: "x" })?.email).toBe("emma@demo.local");
     expect(parse(signInSchema, { email: "not-an-email", password: "x" })).toBeNull();
     expect(parse(signInSchema, { email: "a@b.co", password: "" })).toBeNull();
     expect(parse(mfaCodeSchema, { code: "123 456" })).toBeNull();

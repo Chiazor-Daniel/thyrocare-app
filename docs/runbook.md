@@ -59,8 +59,8 @@ npm install
 npm run dev            # http://localhost:3000
 ```
 
-Sign in with the demo cards (`amara@demo.local`, `grace@demo.local`,
-`adaeze@demo.local`) and `DEMO_PASSWORD` (default `thyrocare-demo`).
+Sign in with the demo cards (`emma@demo.local`, `grace@demo.local`,
+`james@demo.local`) and `DEMO_PASSWORD` (default `thyrocare-demo`).
 
 Checks:
 

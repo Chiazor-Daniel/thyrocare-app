@@ -19,8 +19,8 @@ describe("TOTP", () => {
   });
 
   it("builds a scannable otpauth URI", () => {
-    const uri = totpUri(SECRET, "amara@demo.local");
-    expect(uri.startsWith("otpauth://totp/ThyroCare:amara%40demo.local")).toBe(true);
+    const uri = totpUri(SECRET, "emma@demo.local");
+    expect(uri.startsWith("otpauth://totp/ThyroCare:emma%40demo.local")).toBe(true);
     expect(uri).toContain("issuer=ThyroCare");
     expect(uri).toContain("secret=" + SECRET);
   });

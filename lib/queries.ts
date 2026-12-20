@@ -13,12 +13,12 @@ export const localDate = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
 /** Calendar date in the patient's own timezone. */
-export const localDateIn = (d: Date, tz = "Africa/Lagos") =>
+export const localDateIn = (d: Date, tz = "Europe/Berlin") =>
   new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(d);
 
 export function patientTimezone(patientId: number) {
   const row = db.prepare("SELECT timezone FROM patient_profiles WHERE user_id = ?").get(patientId) as { timezone?: string } | undefined;
-  return row?.timezone ?? "Africa/Lagos";
+  return row?.timezone ?? "Europe/Berlin";
 }
 
 export const fmtDate = (iso: string) =>

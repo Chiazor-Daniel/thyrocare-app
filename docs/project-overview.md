@@ -164,13 +164,13 @@ patient data in it.
 
 **A clinician or hospital reviewer (10 minutes)**
 
-1. Open the link. Choose **Grace Adeyemi** on the sign-in page (a one-click
+1. Open the link. Choose **Grace Hartley** on the sign-in page (a one-click
    demo card; no password needed).
 2. Open **Care** in the bottom navigation, then **Access**. Read who can open
    the record, what they can see and when access ends. Use the **Messages** tab
    for the conversation and **Updates** for access/view notices.
 3. Reply to the clinician's note in **Messages**.
-4. Sign out. Sign in as **Dr Adaeze Nwosu**.
+4. Sign out. Sign in as **Dr James Whitmore**.
 5. Open Grace from **Worklist**. Check the tabs: Overview, Check-ins, Labs,
    Medication, Messages, Visits and Private notes; use the header for renewal.
 6. Optional: patient **Prepare** → **Visits** → the printable one-page summary.
@@ -211,9 +211,9 @@ Demo accounts (`DEMO_PASSWORD`, default `thyrocare-demo`):
 
 | Account | Role |
 |---|---|
-| `amara@demo.local` | patient, daily record |
+| `emma@demo.local` | patient, daily record |
 | `grace@demo.local` | patient, has shared a record |
-| `adaeze@demo.local` | clinician, verified (MDCN-0000) |
+| `james@demo.local` | clinician, verified (LAEK-0000) |
 | `admin@demo.local` | clinic administrator |
 | `ops@demo.local` | system administrator |
 

@@ -640,7 +640,7 @@ export async function uploadLab(formData: FormData) {
   // The demo extractor always reads the same synthetic panel. A re-upload for
   // the same sample appends a file version and a result version to that report
   // instead of creating a duplicate report with the same date.
-  const SAMPLE_LAB = manual?.lab ?? "Lagos Diagnostics";
+  const SAMPLE_LAB = manual?.lab ?? "Mitte Diagnostics Berlin";
   const SAMPLE_DATE = manual?.date ?? "2026-11-28";
   const labRows = manual?.results ?? STUB_RESULTS;
   const existing = db

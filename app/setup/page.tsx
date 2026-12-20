@@ -36,7 +36,7 @@ export default async function Setup({ searchParams }: { searchParams: Promise<{ 
           </div>
           <div className="field">
             <label htmlFor="timezone">Time zone</label>
-            <TimezoneField id="timezone" defaultValue={profile?.timezone ?? "Africa/Lagos"} detect={true} />
+            <TimezoneField id="timezone" defaultValue={profile?.timezone ?? "Europe/Berlin"} detect={true} />
             <span className="form-help">Dose times and check-in dates use this zone.</span>
           </div>
           <details className="fold-optional">

@@ -71,21 +71,21 @@ total − unanswered, rate stays in [0, 1].
 Signed in through the demo cards at `localhost:3100` with a fresh
 `DATA_DIR`:
 
-1. **Amara** → `/prepare/share` → "Create a code" returned `TXWM88HP` (7 days,
+1. **Emma** → `/prepare/share` → "Create a code" returned `TXWM88HP` (7 days,
    summary + labs). The open-code row appeared and offered Cancel.
-2. Signed out; **Dr Adaeze** → `/clinician` showed "Verified · registration
-   MDCN-0000". Claiming `TXWM88HP` redirected to Amara's record with the toast
-   "You can now open Amara Eze's record."
+2. Signed out; **Dr James** → `/clinician` showed "Verified · registration
+   LAEK-0000". Claiming `TXWM88HP` redirected to Emma's record with the toast
+   "You can now open Emma Clarke's record."
 3. The record rendered within scope: summary and labs, no amend form, and
    "Medication changes were not included in this grant."
 4. Opening the record created a dated `grant_views` row and a patient notice.
-5. Clinician sent a message; Amara's `/prepare/share` showed it as new, and
+5. Clinician sent a message; Emma's `/prepare/share` showed it as new, and
    "Mark 1 read" produced a read receipt on the clinician side.
-6. Amara added a visit for 12 Dec 09:00 with Dr Adaeze; `/prepare/preview?appt=1`
-   printed "For the visit on Saturday 12 December at 09:00 with Dr Adaeze Nwosu."
-7. Dr Adaeze saved a post-visit note; the appointment became Completed and the
+6. Emma added a visit for 12 Dec 09:00 with Dr James; `/prepare/preview?appt=1`
+   printed "For the visit on Saturday 12 December at 09:00 with Dr James Whitmore."
+7. Dr James saved a post-visit note; the appointment became Completed and the
    note appeared for the patient in Prepare.
-8. Amara ended access; the toast read "Access ended. Dr Adaeze Nwosu was
+8. Emma ended access; the toast read "Access ended. Dr James Whitmore was
    notified.", the row became Revoked with the ended date, and the clinician's
    list no longer offered the record.
 9. `/prepare/share` showed the notification ledger with each delivery state
@@ -195,7 +195,7 @@ working demo data was not modified:
    section with check-in, dose-response, lab-completeness and sharing rows.
 8. `/api/metrics` returns 404 without `METRICS_TOKEN` in production as designed;
    the product gauges are covered by `tests/unit/product-metrics.test.ts`.
-9. `/clinic-admin` renders the clinic's staff (Adaeze Nwosu, Active) and both
+9. `/clinic-admin` renders the clinic's staff (James Nwosu, Active) and both
    forms; `/system-admin` renders role counts and configuration flags. Signed
    out, both redirect to `/sign-in`; a system admin opening `/clinic-admin` is
    redirected to `/system-admin`; both admin roles get 403 from
@@ -242,7 +242,7 @@ SQLite `.backup` copies with `TC_DB_PATH`/`TC_UPLOADS_DIR`.
 ### Browser matrix
 
 Production server on port `3100` against disposable database copies. Chromium/Playwright loaded
-40 route instances (public/auth, patient Amara and Grace, clinician, clinic/system admin) at
+40 route instances (public/auth, patient Emma and Grace, clinician, clinic/system admin) at
 **320, 390, 768, 900, 1024 and 1280 px** = **240 page/viewport combinations**. Result: **0**
 findings for horizontal overflow (excluding intentional horizontal scrollers), duplicate IDs,
 missing image alt, unnamed visible controls, unlabeled visible fields or console errors. `/today`
@@ -264,7 +264,7 @@ was separately verified to redirect to `/thyroid` with dark shell and layered bo
    color-scheme, custom select SVG chevron, `appearance: none`).
 10. Profile save shows “Profile saved”.
 11. Desktop Start check-in opens dark docked side sheet (x≈819, width≈461) and closes.
-12. Amara Thyroid home displays confirmed TSH 3.2 mIU/L.
+12. Emma Thyroid home displays confirmed TSH 3.2 mIU/L.
 13. Clinician read-only grant hides amend form and shows read-only copy.
 14. Clinician FHIR: patient 1 → 403 (no name leak); patient 2 → 200.
 15. Adding `amend` in disposable copy reveals amend form and fits 320 px (scrollWidth 320).
@@ -321,7 +321,7 @@ Production server on port 3100/3101 against a fresh disposable copy. Chromium vi
 **54 role-specific route instances** at widths **320, 390, 768, 900, 1024, 1280** = **324 combos**:
 
 - Public: `/`, `/sign-in`, `/register`, `/forgot-password`, `/status` (5)
-- Patient Amara: home, journal, 4 records tabs, lab upload/detail, 4 care routes, 4 prepare routes,
+- Patient Emma: home, journal, 4 records tabs, lab upload/detail, 4 care routes, 4 prepare routes,
   medications, check-in, settings, start (22)
 - Patient Grace: home, labs tab/detail, care access/messages/updates (6)
 - Clinician: worklist, filter, invite/claim methods, messages, updates/filter, 7 patient-record

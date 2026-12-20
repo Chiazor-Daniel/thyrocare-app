@@ -54,12 +54,12 @@ CREATE TABLE IF NOT EXISTS users (
   display_name TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS clinics (
-  id INTEGER PRIMARY KEY, name TEXT NOT NULL, timezone TEXT DEFAULT 'Africa/Lagos'
+  id INTEGER PRIMARY KEY, name TEXT NOT NULL, timezone TEXT DEFAULT 'Europe/Berlin'
 );
 CREATE TABLE IF NOT EXISTS patient_profiles (
   user_id INTEGER PRIMARY KEY REFERENCES users(id),
   condition TEXT CHECK (condition IN ('hypo','hyper')),
-  condition_source TEXT, timezone TEXT DEFAULT 'Africa/Lagos',
+  condition_source TEXT, timezone TEXT DEFAULT 'Europe/Berlin',
   consent_at TEXT, setup_complete INTEGER DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS clinician_profiles (
@@ -253,6 +253,7 @@ addColumn("clinician_profiles", "verification_source", "TEXT");
 addColumn("clinician_profiles", "verification_reference", "TEXT");
 allowAdminRoles();
 addColumn("users", "mfa_last_step", "INTEGER");
+renameDemoIdentity();
 seedIfEmpty();
 ensureBootstrapAdmin();
 ensureClinics();
@@ -295,22 +296,57 @@ function allowAdminRoles() {
   }
 }
 
+/**
+ * Demo people and places were first Lagos-based; they are now English names in Berlin. A database
+ * created earlier keeps its rows, so rename them in place (ids, passwords and history are untouched).
+ * Safe to run on every boot: once renamed there is nothing left to match.
+ */
+function renameDemoIdentity() {
+  if (!env.demoMode) return;
+  const users: [string, string, string][] = [
+    ["amara@demo.local", "emma@demo.local", "Emma Clarke"],
+    ["grace@demo.local", "grace@demo.local", "Grace Hartley"],
+    ["adaeze@demo.local", "james@demo.local", "Dr James Whitmore"],
+    ["admin@demo.local", "admin@demo.local", "Sarah Bennett"],
+    ["ops@demo.local", "ops@demo.local", "Thomas Reid"],
+  ];
+  for (const [from, to, name] of users) {
+    const exists = db.prepare("SELECT 1 FROM users WHERE email = ?").get(to);
+    if (from !== to && exists) continue;
+    db.prepare("UPDATE users SET email = ?, display_name = ? WHERE email = ?").run(to, name, from);
+  }
+  db.prepare("UPDATE clinics SET name = 'Berlin Endocrine Clinic', timezone = 'Europe/Berlin' WHERE name = 'Lagos Endocrine Clinic'").run();
+  db.prepare("UPDATE clinician_profiles SET clinic = 'Berlin Endocrine Clinic' WHERE clinic = 'Lagos Endocrine Clinic'").run();
+  db.prepare("UPDATE clinician_profiles SET license_id = 'LAEK-0000' WHERE license_id = 'MDCN-0000'").run();
+  db.prepare("UPDATE lab_reports SET laboratory_name = 'Mitte Diagnostics Berlin' WHERE laboratory_name = 'Lagos Diagnostics'").run();
+  // Lagos and Berlin share UTC+1 in winter, so stored dose instants stay correct; later ones follow Berlin's clock.
+  db.prepare(
+    `UPDATE patient_profiles SET timezone = 'Europe/Berlin'
+     WHERE timezone = 'Africa/Lagos' AND user_id IN (SELECT id FROM users WHERE email LIKE '%@demo.local')`
+  ).run();
+  db.prepare(
+    `UPDATE medication_schedules SET timezone = 'Europe/Berlin'
+     WHERE timezone = 'Africa/Lagos'
+       AND medication_id IN (SELECT m.id FROM medications m JOIN users u ON u.id = m.patient_id WHERE u.email LIKE '%@demo.local')`
+  ).run();
+}
+
 /** Existing databases predate clinics and the two admin demo accounts. */
 function ensureClinics() {
   db.prepare("UPDATE clinician_profiles SET account_status = 'active' WHERE account_status IS NULL").run();
   // The demo clinic exists only in demo mode; a real install adds its own clinics.
   if (!env.demoMode) return;
-  db.prepare("INSERT OR IGNORE INTO clinics (id, name, timezone) VALUES (1, 'Lagos Endocrine Clinic', 'Africa/Lagos')").run();
+  db.prepare("INSERT OR IGNORE INTO clinics (id, name, timezone) VALUES (1, 'Berlin Endocrine Clinic', 'Europe/Berlin')").run();
   db.prepare("UPDATE clinician_profiles SET clinic_id = 1 WHERE clinic_id IS NULL").run();
   // Demo admins exist only in demo mode; with DEMO_MODE=0 a deployment must
   // bootstrap its own administrators rather than inherit a known password.
   if (env.demoMode) {
     const addUser = db.prepare(`INSERT INTO users (email, role, display_name)
       SELECT ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM users WHERE email = ?)`);
-    addUser.run("admin@demo.local", "clinic_admin", "Bisi Okonkwo", "admin@demo.local");
-    addUser.run("ops@demo.local", "system_admin", "Tunde Balogun", "ops@demo.local");
+    addUser.run("admin@demo.local", "clinic_admin", "Sarah Bennett", "admin@demo.local");
+    addUser.run("ops@demo.local", "system_admin", "Thomas Reid", "ops@demo.local");
     db.prepare(`INSERT OR IGNORE INTO clinician_profiles (user_id, clinic, title, clinic_id, account_status)
-      SELECT id, 'Lagos Endocrine Clinic', 'Clinic administrator', 1, 'active' FROM users WHERE email = 'admin@demo.local'`).run();
+      SELECT id, 'Berlin Endocrine Clinic', 'Clinic administrator', 1, 'active' FROM users WHERE email = 'admin@demo.local'`).run();
   }
 }
 
@@ -332,29 +368,29 @@ export function audit(actor: number | null, patient: number | null, action: stri
 function seed() {
   const now = new Date();
   const users = [
-    [1, "amara@demo.local", "patient", "Amara Eze"],
-    [2, "grace@demo.local", "patient", "Grace Adeyemi"],
-    [3, "adaeze@demo.local", "clinician", "Dr Adaeze Nwosu"],
-    [4, "admin@demo.local", "clinic_admin", "Bisi Okonkwo"],
-    [5, "ops@demo.local", "system_admin", "Tunde Balogun"],
+    [1, "emma@demo.local", "patient", "Emma Clarke"],
+    [2, "grace@demo.local", "patient", "Grace Hartley"],
+    [3, "james@demo.local", "clinician", "Dr James Whitmore"],
+    [4, "admin@demo.local", "clinic_admin", "Sarah Bennett"],
+    [5, "ops@demo.local", "system_admin", "Thomas Reid"],
   ];
   for (const u of users) db.prepare("INSERT INTO users (id,email,role,display_name) VALUES (?,?,?,?)").run(...u);
 
-  db.prepare("INSERT INTO clinics (id,name,timezone) VALUES (1,'Lagos Endocrine Clinic','Africa/Lagos')").run();
+  db.prepare("INSERT INTO clinics (id,name,timezone) VALUES (1,'Berlin Endocrine Clinic','Europe/Berlin')").run();
   db.prepare(
-    "INSERT INTO patient_profiles (user_id,condition,condition_source,timezone,consent_at,setup_complete) VALUES (1,'hypo','Entered by patient','Africa/Lagos',?,1)"
+    "INSERT INTO patient_profiles (user_id,condition,condition_source,timezone,consent_at,setup_complete) VALUES (1,'hypo','Entered by patient','Europe/Berlin',?,1)"
   ).run(iso(now));
   db.prepare(
-    "INSERT INTO patient_profiles (user_id,condition,condition_source,timezone,consent_at,setup_complete) VALUES (2,'hyper','Entered by patient','Africa/Lagos',?,1)"
+    "INSERT INTO patient_profiles (user_id,condition,condition_source,timezone,consent_at,setup_complete) VALUES (2,'hyper','Entered by patient','Europe/Berlin',?,1)"
   ).run(iso(now));
   db.prepare(
-    "INSERT INTO clinician_profiles (user_id, clinic, title, clinic_id, account_status) VALUES (3,'Lagos Endocrine Clinic','Consultant',1,'active')"
+    "INSERT INTO clinician_profiles (user_id, clinic, title, clinic_id, account_status) VALUES (3,'Berlin Endocrine Clinic','Consultant',1,'active')"
   ).run();
   db.prepare(
-    "INSERT INTO clinician_profiles (user_id, clinic, title, clinic_id, account_status) VALUES (4,'Lagos Endocrine Clinic','Clinic administrator',1,'active')"
+    "INSERT INTO clinician_profiles (user_id, clinic, title, clinic_id, account_status) VALUES (4,'Berlin Endocrine Clinic','Clinic administrator',1,'active')"
   ).run();
   db.prepare(
-    "UPDATE clinician_profiles SET verification_status='verified', license_id='MDCN-0000', verified_at=? WHERE user_id=3"
+    "UPDATE clinician_profiles SET verification_status='verified', license_id='LAEK-0000', verified_at=? WHERE user_id=3"
   ).run(iso(now));
 
   const meds = [
@@ -363,8 +399,8 @@ function seed() {
   ];
   for (const m of meds) db.prepare("INSERT INTO medications VALUES (?,?,?,?,?,?,?,?,?)").run(...m);
 
-  db.prepare("INSERT INTO medication_schedules VALUES (1,1,'[\"07:00\"]','2026-11-01',NULL,'Africa/Lagos',1,1,?)").run(iso(now));
-  db.prepare("INSERT INTO medication_schedules VALUES (2,2,'[\"08:00\"]','2026-11-01',NULL,'Africa/Lagos',1,2,?)").run(iso(now));
+  db.prepare("INSERT INTO medication_schedules VALUES (1,1,'[\"07:00\"]','2026-11-01',NULL,'Europe/Berlin',1,1,?)").run(iso(now));
+  db.prepare("INSERT INTO medication_schedules VALUES (2,2,'[\"08:00\"]','2026-11-01',NULL,'Europe/Berlin',1,2,?)").run(iso(now));
 
   const statuses = ["taken", "taken", "delayed", "taken", "skipped", "unanswered", "unanswered"];
   statuses.forEach((s, i) => {
@@ -389,11 +425,11 @@ function seed() {
   db.prepare("INSERT INTO symptom_items VALUES (3,3,'palpitations','Palpitations','Moderate',NULL,NULL,NULL,NULL)").run();
 
   // lab reports: older (Sep) + current (28 Nov)
-  db.prepare("INSERT INTO lab_reports VALUES (1,1,'Lagos Diagnostics','2026-09-28',?,'confirmed',1)").run(iso(new Date("2026-09-29T10:00:00+01:00")));
+  db.prepare("INSERT INTO lab_reports VALUES (1,1,'Mitte Diagnostics Berlin','2026-09-28',?,'confirmed',1)").run(iso(new Date("2026-09-29T10:00:00+01:00")));
   db.prepare("INSERT INTO lab_results (report_id,version,test_code,value_text,value_num,unit,ref_low,ref_high,ref_text,confirmed_at,is_current) VALUES (1,1,'TSH','3.8',3.8,'mIU/L',0.4,4.0,'0.4–4.0',?,1)").run(iso(new Date("2026-09-29T10:00:00+01:00")));
   db.prepare("INSERT INTO lab_results (report_id,version,test_code,value_text,value_num,unit,ref_low,ref_high,ref_text,confirmed_at,is_current) VALUES (1,1,'FT4','13.5',13.5,'pmol/L',9,19,'9–19',?,1)").run(iso(new Date("2026-09-29T10:00:00+01:00")));
 
-  db.prepare("INSERT INTO lab_reports VALUES (2,1,'Lagos Diagnostics','2026-11-28',?,'confirmed',1)").run(iso(new Date("2026-11-29T09:30:00+01:00")));
+  db.prepare("INSERT INTO lab_reports VALUES (2,1,'Mitte Diagnostics Berlin','2026-11-28',?,'confirmed',1)").run(iso(new Date("2026-11-29T09:30:00+01:00")));
   const res = [
     ["TSH", "3.2", 3.2, "mIU/L", 0.4, 4.0, "0.4–4.0"],
     ["FT4", "14.2", 14.2, "pmol/L", 9, 19, "9–19"],
@@ -407,7 +443,7 @@ function seed() {
   const fixture = path.join(root, "fixtures", "labs", "thyroid-panel-28-nov.png");
   if (fs.existsSync(fixture)) copyLabFile(2, 1, fixture, "thyroid-panel-28-nov.png");
 
-  // Grace shared with Dr Adaeze
+  // Grace shared with Dr James
   const exp = new Date(now.getTime() + 7 * 864e5);
   const grant = db.prepare(
     `INSERT INTO share_grants (patient_id,clinician_id,scope_json,created_at,expires_at,revoked_at)
@@ -464,9 +500,9 @@ function backfillCare() {
   db.prepare("UPDATE clinician_profiles SET verification_status = 'unverified' WHERE verification_status IS NULL").run();
   if (!env.demoMode) return;
   db.prepare(
-    `UPDATE clinician_profiles SET verification_status='verified', license_id=COALESCE(license_id,'MDCN-0000'),
+    `UPDATE clinician_profiles SET verification_status='verified', license_id=COALESCE(license_id,'LAEK-0000'),
        verified_at=COALESCE(verified_at, ?)
-     WHERE user_id IN (SELECT id FROM users WHERE email='adaeze@demo.local')`
+     WHERE user_id IN (SELECT id FROM users WHERE email='james@demo.local')`
   ).run(iso(new Date()));
 }
 
@@ -495,7 +531,7 @@ function backfillDemoLabs() {
         `INSERT INTO lab_reports (patient_id, laboratory_name, sample_date, uploaded_at, extraction_status, current_result_version)
          VALUES (?,?,?,?,'confirmed',1)`
       )
-      .run(grace.id, "Lagos Diagnostics", sampleDate, at);
+      .run(grace.id, "Mitte Diagnostics Berlin", sampleDate, at);
     const reportId = Number(r.lastInsertRowid);
     const rows: [string, string, number, string, number, number, string][] = [
       ["TSH", "0.18", 0.18, "mIU/L", 0.4, 4.0, "0.4–4.0"],
@@ -525,7 +561,7 @@ function backfillDemoTrend() {
   const people = db
     .prepare(
       `SELECT u.id, COALESCE(pp.condition, 'hypo') AS condition FROM users u
-       LEFT JOIN patient_profiles pp ON pp.user_id = u.id WHERE u.email IN ('amara@demo.local','grace@demo.local')`
+       LEFT JOIN patient_profiles pp ON pp.user_id = u.id WHERE u.email IN ('emma@demo.local','grace@demo.local')`
     )
     .all() as { id: number; condition: string }[];
   for (const p of people) {
@@ -547,7 +583,7 @@ function backfillDemoTrend() {
             `INSERT INTO lab_reports (patient_id, laboratory_name, sample_date, uploaded_at, extraction_status, current_result_version)
              VALUES (?,?,?,?,'confirmed',1)`
           )
-          .run(p.id, "Lagos Diagnostics", date, at);
+          .run(p.id, "Mitte Diagnostics Berlin", date, at);
         for (const r of rows) {
           const f = (set as Record<string, readonly number[]>)[r.test_code]?.[k];
           if (!f) continue;
@@ -572,7 +608,7 @@ function fixDemoFt4Unit() {
   db.prepare(
     `UPDATE lab_results SET value_text = '13.5', value_num = 13.5, unit = 'pmol/L', ref_low = 9, ref_high = 19, ref_text = '9–19'
      WHERE test_code = 'FT4' AND unit = 'ng/dL' AND value_text = '1.1'
-       AND report_id IN (SELECT lr.id FROM lab_reports lr JOIN users u ON u.id = lr.patient_id WHERE u.email = 'amara@demo.local')`
+       AND report_id IN (SELECT lr.id FROM lab_reports lr JOIN users u ON u.id = lr.patient_id WHERE u.email = 'emma@demo.local')`
   ).run();
 }
 
@@ -582,7 +618,7 @@ function backfillDemoVitals() {
   const people = db
     .prepare(
       `SELECT u.id, COALESCE(pp.condition, 'hypo') AS condition FROM users u
-       LEFT JOIN patient_profiles pp ON pp.user_id = u.id WHERE u.email IN ('amara@demo.local','grace@demo.local')`
+       LEFT JOIN patient_profiles pp ON pp.user_id = u.id WHERE u.email IN ('emma@demo.local','grace@demo.local')`
     )
     .all() as { id: number; condition: string }[];
   for (const p of people) {
@@ -614,7 +650,7 @@ function backfillDemoCare() {
     .prepare("SELECT id FROM users WHERE email = 'grace@demo.local' AND role = 'patient'")
     .get() as { id: number } | undefined;
   const clinician = db
-    .prepare("SELECT id FROM users WHERE email = 'adaeze@demo.local' AND role = 'clinician'")
+    .prepare("SELECT id FROM users WHERE email = 'james@demo.local' AND role = 'clinician'")
     .get() as { id: number } | undefined;
   if (!patient || !clinician) return;
 

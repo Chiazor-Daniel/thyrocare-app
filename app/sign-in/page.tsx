@@ -98,7 +98,7 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<{
                     </span>
                     <span className="r">
                       {p.role === "clinician"
-                        ? "Clinician · Lagos Endocrine Clinic"
+                        ? "Clinician · Berlin Endocrine Clinic"
                         : p.role === "clinic_admin"
                           ? "Clinic administrator · staff and settings"
                           : p.role === "system_admin"

@@ -79,7 +79,7 @@ export default async function SystemAdmin({
       </div>
       <div className="field">
         <label htmlFor="clinic-tz">Time zone</label>
-        <TimezoneField id="clinic-tz" defaultValue="Africa/Lagos" detect />
+        <TimezoneField id="clinic-tz" defaultValue="Europe/Berlin" detect />
       </div>
       <div className="form-actions">
         <button className="btn btn--primary" type="submit">Add clinic</button>

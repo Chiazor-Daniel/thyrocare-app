@@ -40,9 +40,9 @@ describe("date helpers", () => {
 });
 
 describe("patient data", () => {
-  it("falls back to Lagos when no timezone is stored", () => {
-    expect(patientTimezone(1)).toBe("Africa/Lagos");
-    expect(patientTimezone(9999)).toBe("Africa/Lagos");
+  it("falls back to Berlin when no timezone is stored", () => {
+    expect(patientTimezone(1)).toBe("Europe/Berlin");
+    expect(patientTimezone(9999)).toBe("Europe/Berlin");
   });
 
   it("returns the first medication with its schedule", () => {
