@@ -1,6 +1,9 @@
 "use client";
 
+import { useSyncExternalStore } from "react";
 import Link from "next/link";
+import Logo from "@/components/Logo";
+import IconButton from "@/components/IconButton";
 import { usePathname } from "next/navigation";
 import { signOut } from "@/app/actions";
 
@@ -83,6 +86,23 @@ const careItems = [
   },
 ];
 
+const RAIL_KEY = "tc-rail-collapsed";
+const subscribeRail = (cb: () => void) => {
+  window.addEventListener("storage", cb);
+  window.addEventListener("tc-rail", cb);
+  return () => {
+    window.removeEventListener("storage", cb);
+    window.removeEventListener("tc-rail", cb);
+  };
+};
+const railCollapsed = () => {
+  try {
+    return localStorage.getItem(RAIL_KEY) === "1";
+  } catch {
+    return false;
+  }
+};
+
 export default function BottomTabs({
   name,
   role,
@@ -93,6 +113,13 @@ export default function BottomTabs({
   badges?: Record<string, number>;
 }) {
   const path = usePathname();
+  const collapsed = useSyncExternalStore(subscribeRail, railCollapsed, () => false);
+  const toggleRail = () => {
+    try {
+      localStorage.setItem(RAIL_KEY, collapsed ? "0" : "1");
+    } catch {}
+    window.dispatchEvent(new Event("tc-rail"));
+  };
   const isActive = (href: string) => {
     if (href === "/prepare") return path === "/prepare" || path.startsWith("/prepare/");
     if (href === "/thyroid")
@@ -112,9 +139,19 @@ export default function BottomTabs({
   const careMobileBadge = (badges["/care/messages"] ?? 0) + (badges["/care/updates"] ?? 0);
 
   return (
-    <nav className="tabs" aria-label="Main">
+    <nav className="tabs" aria-label="Main" data-collapsed={collapsed}>
       <div className="rail-head">
-        <Link href="/thyroid" className="brand">ThyroCare</Link>
+        <Link href="/thyroid" className="brand" aria-label="ThyroCare home" title="ThyroCare">
+          <Logo size={30} />
+          <span className="brand-word">ThyroCare</span>
+        </Link>
+        <IconButton
+          icon={collapsed ? "chevronRight" : "chevronLeft"}
+          label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          className="rail-toggle"
+          aria-expanded={!collapsed}
+          onClick={toggleRail}
+        />
       </div>
       {items.map((it) => {
         const active = it.mobileOnly ? path.startsWith("/care") || path.startsWith("/prepare") : isActive(it.href);
@@ -123,6 +160,7 @@ export default function BottomTabs({
           <Link
             key={it.href}
             href={it.href}
+            title={it.label}
             className={"tab" + (active ? " active" : "") + (it.mobileOnly ? " tab--mobile-care" : "")}
             aria-current={active ? "page" : undefined}
           >
@@ -141,7 +179,7 @@ export default function BottomTabs({
           const active = isActive(it.href);
           const count = badges[it.href] ?? 0;
           return (
-            <Link key={it.href} href={it.href} className={"tab" + (active ? " active" : "")} aria-current={active ? "page" : undefined}>
+            <Link key={it.href} href={it.href} title={it.label} className={"tab" + (active ? " active" : "")} aria-current={active ? "page" : undefined}>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
                 {it.icon}
               </svg>

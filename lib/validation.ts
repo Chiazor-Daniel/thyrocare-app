@@ -29,6 +29,8 @@ export const checkInSchema = z
     medRelationship: medRelationshipSchema.nullish().default(null),
     /** Emergency card must be acknowledged before the entry is saved. */
     acknowledged: z.boolean().default(false),
+    /** Entry began as a spoken note that the patient reviewed and corrected. */
+    voice: z.boolean().default(false),
   })
   .refine((d) => d.items.length > 0 || d.noneReported, { message: "Choose at least one symptom, or say none." });
 
@@ -36,7 +38,14 @@ export type CheckInInput = z.infer<typeof checkInSchema>;
 
 const email = z.string().trim().toLowerCase().pipe(z.email().max(254));
 const password = z.string().min(10, "Use at least 10 characters").max(200);
-const timezone = z.enum(["Africa/Lagos", "Europe/London", "America/New_York"]);
+const timezone = z.string().refine((tz) => {
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+}, "Unknown time zone");
 const optionalDate = z
   .string()
   .trim()

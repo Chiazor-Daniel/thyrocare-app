@@ -24,6 +24,8 @@ import AdherenceRing from "@/components/AdherenceRing";
 import Toast from "@/components/Toast";
 import ClinicianHeader from "@/components/ClinicianHeader";
 import type { ClinicianNoteRow, LabFileRow, LabReportRow, LabResultRow, UserRow } from "@/lib/types";
+import MessageComposer from "@/components/MessageComposer";
+import IconButton from "@/components/IconButton";
 import Thread from "@/components/Thread";
 
 const TABS = [
@@ -157,13 +159,13 @@ export default async function PatientRecord({
           <form action={markReviewed}>
             <input type="hidden" name="patientId" value={patientId} />
             <input type="hidden" name="tab" value={tab} />
-            <button className="btn btn--secondary btn--small" type="submit">Mark reviewed</button>
+            <button className="btn btn--primary btn--small" type="submit">Mark reviewed</button>
           </form>
-          {daysLeft <= 7 && (
+          {daysLeft <= 3 && (
             <form action={requestRenewal}>
               <input type="hidden" name="grantId" value={grant.id} />
               <input type="hidden" name="tab" value={tab} />
-              <button className="btn btn--primary btn--small" type="submit">Request renewal · {daysLeftLabel(grant.expires_at)}</button>
+              <button className="btn btn--secondary btn--small" type="submit">Request renewal · {daysLeftLabel(grant.expires_at)}</button>
             </form>
           )}
         </div>
@@ -197,7 +199,7 @@ export default async function PatientRecord({
                 <div className="t">
                   <div className="l">Latest TSH</div>
                   <div className="s">
-                    {!canSeeLabs ? "Lab results were not included in this grant" : tsh ? `Sample ${fmtDate(tsh.sample_date)} · ref ${tsh.ref_text}` : "No confirmed result"}
+                    {!canSeeLabs ? "Lab results were not included in this grant" : tsh ? `Sample ${fmtDate(tsh.sample_date)} ${tsh.ref_text ? ` · ref ${tsh.ref_text}` : ""}` : "No confirmed result"}
                   </div>
                 </div>
                 <span>{canSeeLabs && tsh ? `${tsh.value_text} ${tsh.unit}` : "—"}</span>
@@ -249,11 +251,13 @@ export default async function PatientRecord({
             <div className="section-head">
               <div>
                 <h2 id="checkins-heading" className="section-title">Check-ins</h2>
-                <p className="tiny">Filter by symptom, severity or date range.</p>
+                <p className="tiny">Newest first.</p>
               </div>
               {filtering && <Link className="link" href={tabHref("checkins")}>Clear filters</Link>}
             </div>
-            <form method="get" className="form-grid" style={{ marginTop: 6 }}>
+            <details className="filter-fold" open={filtering}>
+            <summary className="btn btn--secondary btn--small">Filter check-ins</summary>
+            <form method="get" className="form-grid" style={{ marginTop: 10 }}>
               <input type="hidden" name="tab" value="checkins" />
               <div className="filter-grid">
                 <label className="field">
@@ -279,8 +283,9 @@ export default async function PatientRecord({
                   <input className="input" type="date" name="to" defaultValue={toDate} />
                 </label>
               </div>
-              <div className="form-actions"><button className="btn btn--secondary btn--small" type="submit">Apply filters</button></div>
+              <div className="form-actions"><button className="btn btn--primary btn--small" type="submit">Apply filters</button></div>
             </form>
+            </details>
             {overview.entries.length === 0 && <div className="empty-state small muted">No check-ins recorded.</div>}
             {overview.entries.length > 0 && shownEntries.length === 0 && <div className="empty-state small muted">No check-ins match these filters.</div>}
             {shownEntries.map((e) => (
@@ -393,7 +398,7 @@ export default async function PatientRecord({
               {unreadReplies > 0 && (
                 <form action={markClinicianMessagesRead}>
                   <input type="hidden" name="patientId" value={patientId} />
-                  <button className="btn btn--secondary btn--small" type="submit">Mark {unreadReplies} read</button>
+                  <IconButton icon="checkAll" label="Mark all as read" type="submit" />
                 </form>
               )}
             </div>
@@ -405,21 +410,22 @@ export default async function PatientRecord({
                     <span>{m.sender_role === "patient" ? patient.display_name : "You"}</span>
                     <time dateTime={m.created_at}>{fmtDate(m.created_at)}</time>
                     {m.sender_role === "patient" && !m.read_at && <span className="pill pill--info">New</span>}
-                    <span>{m.read_at ? "read" : "not read yet"}</span>
+                    {m.sender_role === "clinician" && <span>{m.read_at ? "Seen" : "Sent"}</span>}
                   </div>
                   <p className="message-body">{m.body}</p>
                 </article>
               ))}
             </Thread>
-            <form action={sendPatientMessage} className="form-grid reply-form">
-              <input type="hidden" name="patientId" value={patientId} />
-              <div className="field">
-                <label htmlFor="clinician-message">Reply to {patient.display_name}</label>
-                <textarea id="clinician-message" className="input" name="body" rows={2} maxLength={2000} required placeholder="A short note the patient can read…" />
-                <span className="form-help">This sends a message to the patient. Private clinical notes belong in Private notes.</span>
-              </div>
-              <div className="form-actions"><button className="btn btn--primary btn--small" type="submit">Send message</button></div>
-            </form>
+            <MessageComposer
+              action={sendPatientMessage}
+              hidden={{ name: "patientId", value: patientId }}
+              id="clinician-message"
+              label={`Reply to ${patient.display_name}`}
+              placeholder="A short note the patient can read…"
+              help="This sends a message to the patient. Private clinical notes belong in Private notes."
+              submitLabel="Send message"
+              small
+            />
           </section>
         )}
 

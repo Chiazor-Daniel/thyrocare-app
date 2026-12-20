@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { markAllNotificationsRead } from "@/app/actions";
 import { requirePatient } from "@/lib/session";
-import { ensureGrantNotices, unreadMessages } from "@/lib/care";
+import { ensureGrantNotices } from "@/lib/care";
 import {
   deliverPending,
   notificationHref,
@@ -10,7 +10,6 @@ import {
   unreadNonMessageNotificationCount,
 } from "@/lib/notify";
 import { env } from "@/lib/env";
-import CareNav from "@/components/CareNav";
 import Toast from "@/components/Toast";
 
 const dateTime = (iso: string) =>
@@ -29,8 +28,6 @@ export default async function CareUpdates({
   const unreadOnly = sp.filter === "unread";
   const notices = notificationsForUser(u.id, { limit: 60, unreadOnly, excludeKinds: ["message"] });
   const totalUnread = unreadNonMessageNotificationCount(u.id);
-  const careUpdates = totalUnread;
-  const messagesUnread = unreadMessages(u.id);
   const deliveryNote =
     env.resendApiKey && env.notifyFrom
       ? "Email delivery is connected for new notices."
@@ -46,7 +43,6 @@ export default async function CareUpdates({
       <h1 className="page-title">Updates</h1>
       <p className="page-sub">Access changes, record views, visit notes and system alerts. Conversations live in Messages.</p>
       <div className="wrap wrap--read">
-        <CareNav messages={messagesUnread} updates={careUpdates} />
         <Toast msg={sp.toast} />
 
         <div className="list-toolbar">

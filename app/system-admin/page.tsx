@@ -1,3 +1,4 @@
+import TimezoneField from "@/components/TimezoneField";
 import Link from "next/link";
 import { createClinicAdmin, signOut, createClinic, markRequestHandled } from "@/app/actions";
 import Toast from "@/components/Toast";
@@ -70,6 +71,22 @@ export default async function SystemAdmin({
     ["Database size", size === null ? "unknown" : `${(size / 1024).toFixed(0)} KiB`],
   ];
 
+  const addClinicForm = (
+    <form action={createClinic} className="form-grid">
+      <div className="field">
+        <label htmlFor="clinic-name">Clinic or hospital name</label>
+        <input id="clinic-name" className="input" name="name" maxLength={120} required />
+      </div>
+      <div className="field">
+        <label htmlFor="clinic-tz">Time zone</label>
+        <TimezoneField id="clinic-tz" defaultValue="Africa/Lagos" detect />
+      </div>
+      <div className="form-actions">
+        <button className="btn btn--primary" type="submit">Add clinic</button>
+      </div>
+    </form>
+  );
+
   return (
     <main className="page">
       <header className="topbar">
@@ -98,7 +115,7 @@ export default async function SystemAdmin({
           <div className="toast" role="status">
             {devLink && !env.resetWebhookUrl ? (
               <>
-                Account created for {sp.invited}. Email is not set up, so nothing was sent. Give them this one-time link (valid for an hour):
+                Account created for {sp.invited}. Email is not set up, so nothing was sent. Give them this one-time link (valid for 3 days):
                 <input className="input" readOnly value={`${env.appBaseUrl.replace(/\/$/, "")}${devLink}`} aria-label="One-time setup link" style={{ marginTop: 8 }} />
               </>
             ) : (
@@ -228,72 +245,58 @@ export default async function SystemAdmin({
             <div className="section-head">
               <div>
                 <h2 id="onboarding-heading" className="section-title">Onboard a clinic</h2>
-                <p className="tiny">Two steps. The clinic administrator takes over staff invitations and verification after that.</p>
+                <p className="tiny">{clinicList.length === 0 ? "Step 1 of 2: add the clinic. Then you create its administrator, who takes over staff invitations and verification." : "Clinic added. Now create its administrator, who takes over staff invitations and verification."}</p>
               </div>
             </div>
 
-            <div className="workflow-step">
-              <span className="step-number" aria-hidden="true">1</span>
-              <div className="step-body">
-                <h3>Add the clinic or hospital</h3>
-                <form action={createClinic} className="form-grid">
-                  <div className="field">
-                    <label htmlFor="clinic-name">Clinic or hospital name</label>
-                    <input id="clinic-name" className="input" name="name" maxLength={120} required />
-                  </div>
-                  <div className="field">
-                    <label htmlFor="clinic-tz">Time zone</label>
-                    <select id="clinic-tz" className="input" name="timezone" defaultValue="Africa/Lagos">
-                      <option value="Africa/Lagos">Africa/Lagos (WAT)</option>
-                      <option value="Europe/London">Europe/London</option>
-                      <option value="America/New_York">America/New_York</option>
-                    </select>
-                  </div>
-                  <div className="form-actions">
-                    <button className={`btn ${clinicList.length === 0 ? "btn--primary" : "btn--secondary"}`} type="submit">
-                      Add clinic
-                    </button>
-                  </div>
-                </form>
+            {clinicList.length === 0 ? (
+              <div className="workflow-step">
+                <span className="step-number" aria-hidden="true">1</span>
+                <div className="step-body">
+                  <h3>Add the clinic or hospital</h3>
+                  {addClinicForm}
+                </div>
               </div>
-            </div>
-
-            <hr className="sep" />
-
-            <div className="workflow-step">
-              <span className="step-number" aria-hidden="true">2</span>
-              <div className="step-body">
-                <h3>Create a clinic administrator</h3>
-                {clinicList.length === 0 ? (
-                  <p className="notice-strip small muted">Add a clinic first. It will then be available to assign to its administrator.</p>
-                ) : (
-                  <form action={createClinicAdmin} className="form-grid">
-                    <div className="field">
-                      <label htmlFor="adminName">Name</label>
-                      <input id="adminName" className="input" name="displayName" maxLength={80} required />
-                    </div>
-                    <div className="field">
-                      <label htmlFor="adminEmail">Work email</label>
-                      <input id="adminEmail" className="input" name="email" type="email" autoComplete="off" maxLength={254} required />
-                    </div>
-                    <div className="field">
-                      <label htmlFor="adminClinic">Clinic</label>
-                      <select id="adminClinic" className="input" name="clinicId" required>
-                        {clinicList.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.name}
-                          </option>
-                        ))}
-                      </select>
-                      <span className="form-help">They receive a one-time link to set their own password.</span>
-                    </div>
-                    <div className="form-actions">
-                      <button className="btn btn--primary" type="submit">Create account</button>
-                    </div>
-                  </form>
-                )}
-              </div>
-            </div>
+            ) : (
+              <>
+                <div className="workflow-step">
+                  <span className="step-number" aria-hidden="true">2</span>
+                  <div className="step-body">
+                    <h3>Create the administrator for a clinic</h3>
+                    <form action={createClinicAdmin} className="form-grid">
+                      <div className="field">
+                        <label htmlFor="adminName">Name</label>
+                        <input id="adminName" className="input" name="displayName" maxLength={80} required />
+                      </div>
+                      <div className="field">
+                        <label htmlFor="adminEmail">Work email</label>
+                        <input id="adminEmail" className="input" name="email" type="email" autoComplete="off" maxLength={254} required />
+                      </div>
+                      <div className="field">
+                        <label htmlFor="adminClinic">Clinic</label>
+                        <select id="adminClinic" className="input" name="clinicId" required>
+                          {clinicList.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.name}
+                            </option>
+                          ))}
+                        </select>
+                        <span className="form-help">They receive a one-time link to set their own password.</span>
+                      </div>
+                      <div className="form-actions">
+                        <button className="btn btn--primary" type="submit">Create account</button>
+                      </div>
+                    </form>
+                  </div>
+                </div>
+                <hr className="sep" />
+                <details className="filter-fold">
+                  <summary className="btn btn--secondary btn--small">Add another clinic</summary>
+                  <div style={{ marginTop: 12 }}>{addClinicForm}</div>
+                </details>
+                <p className="tiny" style={{ marginTop: 10 }}>Clinics so far: {clinicList.map((c) => c.name).join(", ")}</p>
+              </>
+            )}
           </section>
         )}
 
@@ -323,7 +326,7 @@ export default async function SystemAdmin({
             <p className={`notice-strip small ${hardened ? "" : "muted"}`} style={{ marginTop: 14 }}>
               {hardened
                 ? "Hardened profile: demo sign-in off, secure cookies, MFA enforced and a metrics token required."
-                : "Public demo profile. The hardened profile is documented in docs/runbook.md (Hardened deployment)."}
+                : "Relaxed profile for trying the product. The hardened profile is documented in docs/runbook.md (Hardened deployment)."}
             </p>
           </section>
         )}

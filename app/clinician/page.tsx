@@ -114,7 +114,7 @@ export default async function ClinicianHome({
               Needs review <span className="tab-count">{needsReviewCount}</span>
             </Link>
           </div>
-          <Link className="btn btn--primary btn--small" href="/clinician/invite">Invite or claim a record</Link>
+          {shown.length > 0 && <Link className="btn btn--primary btn--small" href="/clinician/invite">Invite or claim a record</Link>}
         </div>
 
         <section className="sheet worklist" aria-labelledby="worklist-heading">
@@ -124,12 +124,12 @@ export default async function ClinicianHome({
               <p className="small">A clinic administrator must verify your registration before you can invite patients. Records already shared with you remain available.</p>
             </div>
           )}
-          <div className="worklist-head">
+          {shown.length > 0 && <div className="worklist-head">
             <span>Patient</span>
             <span>Record context</span>
             <span>Access</span>
             <span>Review</span>
-          </div>
+          </div>}
           {shown.length === 0 && (
             <div className="empty-state">
               <h2 id="worklist-heading" className="section-title">

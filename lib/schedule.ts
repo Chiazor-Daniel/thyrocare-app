@@ -109,3 +109,14 @@ export function formatCountdown(minutesUntil: number): string {
   if (minutes === 0) return `in ${hours} h`;
   return `in ${hours} h ${minutes} m`;
 }
+
+/** How today's reminder looks: nothing set, snoozed for a short while, or dismissed for the day. */
+export function snoozeView(snoozedUntil: string | null, tz: string, now = Date.now()) {
+  const t = snoozedUntil ? new Date(snoozedUntil).getTime() : 0;
+  if (t <= now) return { state: "none" as const, until: null };
+  if (t - now > 6 * 3_600_000) return { state: "dismissed" as const, until: null };
+  return {
+    state: "snoozed" as const,
+    until: new Date(t).toLocaleTimeString("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit" }),
+  };
+}

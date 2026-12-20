@@ -1,5 +1,6 @@
+import TimezoneField from "@/components/TimezoneField";
 import Link from "next/link";
-import { inviteStaff, setStaffStatus, signOut, updateClinic, verifyClinician } from "@/app/actions";
+import { inviteStaff, resendStaffLink, setStaffStatus, signOut, updateClinic, verifyClinician } from "@/app/actions";
 import Toast from "@/components/Toast";
 import ConfirmSubmit from "@/components/ConfirmSubmit";
 import { requireClinicAdmin } from "@/lib/session";
@@ -85,7 +86,7 @@ export default async function ClinicAdmin({
           <div className="toast" role="status">
             {sp.dev && !env.resetWebhookUrl ? (
               <>
-                Account created for {sp.invited}. Email is not set up, so nothing was sent. Give them this one-time link (valid for an hour):
+                Account created for {sp.invited}. Email is not set up, so nothing was sent. Give them this one-time link (valid for 3 days):
                 <input className="input" readOnly value={`${env.appBaseUrl.replace(/\/$/, "")}/reset-password?token=${encodeURIComponent(sp.dev)}`} aria-label="One-time setup link" style={{ marginTop: 8 }} />
               </>
             ) : (
@@ -169,6 +170,12 @@ export default async function ClinicAdmin({
                               </button>
                             </form>
                           )}
+                          {status === "invited" && (
+                            <form action={resendStaffLink}>
+                              <input type="hidden" name="userId" value={s.id} />
+                              <button className="btn btn--secondary btn--small" type="submit">New setup link</button>
+                            </form>
+                          )}
                           {status !== "suspended" ? (
                             <ConfirmSubmit
                               action={setStaffStatus}
@@ -241,11 +248,7 @@ export default async function ClinicAdmin({
                   </div>
                   <div className="field">
                     <label htmlFor="timezone">Clinic time zone</label>
-                    <select id="timezone" className="input" name="timezone" defaultValue={clinic.timezone}>
-                      <option value="Africa/Lagos">Africa/Lagos (WAT)</option>
-                      <option value="Europe/London">Europe/London</option>
-                      <option value="America/New_York">America/New_York</option>
-                    </select>
+                    <TimezoneField defaultValue={clinic.timezone} />
                   </div>
                   <div className="form-actions">
                     <button className="btn btn--primary" type="submit">Save settings</button>

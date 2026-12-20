@@ -1,4 +1,6 @@
 import TrendChart from "@/components/TrendChart";
+import TrendTabs from "@/components/TrendTabs";
+import RangeBar from "@/components/RangeBar";
 import { fmtDate, type Trend } from "@/lib/queries";
 
 /** One chart per test (with its table), grouped by unit. Only confirmed results are plotted. */
@@ -10,7 +12,8 @@ export default function TrendList({ trends, title = "Trends" }: { trends: Trend[
     <section className="sheet-sec">
       <h2 className="sheet-title">{title}</h2>
       <p className="tiny">Only confirmed results are plotted. The grey band is the reference range; each chart has a table.</p>
-      {[...byCode.entries()].map(([code, groups]) => {
+      {(() => {
+        const panels = [...byCode.entries()].map(([code, groups]) => {
         const units = [...new Set(groups.map((g) => g.unit))];
         const all = groups.flatMap((g) => g.points.map((p) => ({ ...p, unit: g.unit }))).sort((a, b) => (a.date < b.date ? -1 : 1));
         const table = (
@@ -48,10 +51,11 @@ export default function TrendList({ trends, title = "Trends" }: { trends: Trend[
               </>
             ) : groups[0].points.length < 2 ? (
               <>
-                <p className="small muted">
-                  One confirmed result so far ({groups[0].points[0]?.valueText} {groups[0].unit}). A trend needs at least two.
+                <p className="small">
+                  <b>{groups[0].points[0]?.valueText} {groups[0].unit}</b>{" "}
+                  <RangeBar value={groups[0].points[0]?.value ?? 0} low={groups[0].refLow} high={groups[0].refHigh} />
                 </p>
-                {table}
+                <p className="tiny">Your first confirmed result. The chart appears after your next one.</p>
               </>
             ) : (
               <>
@@ -64,7 +68,9 @@ export default function TrendList({ trends, title = "Trends" }: { trends: Trend[
             )}
           </div>
         );
-      })}
+        });
+        return panels.length > 1 ? <TrendTabs tabs={[...byCode.keys()]} panels={panels} /> : panels;
+      })()}
     </section>
   );
 }

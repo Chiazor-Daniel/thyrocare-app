@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { markPatientMessagesRead, replyToClinicianAction } from "@/app/actions";
+import MessageComposer from "@/components/MessageComposer";
+import IconButton from "@/components/IconButton";
 import { requirePatient } from "@/lib/session";
 import { db } from "@/lib/db";
 import {
@@ -146,9 +148,7 @@ export default async function CareMessages({
                   {selected.unread > 0 && (
                     <form action={markPatientMessagesRead}>
                       <input type="hidden" name="clinicianId" value={selected.clinicianId} />
-                      <button className="btn btn--secondary btn--small" type="submit">
-                        Mark {selected.unread} read
-                      </button>
+                      <IconButton icon="checkAll" label="Mark all as read" type="submit" />
                     </form>
                   )}
                 </header>
@@ -162,7 +162,7 @@ export default async function CareMessages({
                       <div className="message-meta">
                         <span>{m.sender_role === "patient" ? "You" : selected.name}</span>
                         <time dateTime={m.created_at} title={fmtDay(m.created_at)}>{fmtDateTime(m.created_at)}</time>
-                        {m.sender_role === "patient" && <span>{m.read_at ? "read" : "sent"}</span>}
+                        {m.sender_role === "patient" && <span>{m.read_at ? "Seen" : "Sent"}</span>}
                         {m.sender_role === "clinician" && !m.read_at && <span className="pill pill--info">New</span>}
                       </div>
                       <p className="message-body">{m.body}</p>
@@ -171,25 +171,15 @@ export default async function CareMessages({
                 </Thread>
 
                 {selected.active ? (
-                  <form action={replyToClinicianAction} className="form-grid reply-form">
-                    <input type="hidden" name="clinicianId" value={selected.clinicianId} />
-                    <div className="field">
-                      <label htmlFor="reply-body">Reply to {selected.name}</label>
-                      <textarea
-                        id="reply-body"
-                        className="input"
-                        name="body"
-                        rows={2}
-                        maxLength={2000}
-                        required
-                        placeholder="Ask a question or add context…"
-                      />
-                      <span className="form-help">Only you and this clinician can read this conversation.</span>
-                    </div>
-                    <div className="form-actions">
-                      <button className="btn btn--primary" type="submit">Send reply</button>
-                    </div>
-                  </form>
+                  <MessageComposer
+                    action={replyToClinicianAction}
+                    hidden={{ name: "clinicianId", value: selected.clinicianId }}
+                    id="reply-body"
+                    label={`Reply to ${selected.name}`}
+                    placeholder="Ask a question or add context…"
+                    help="Only you and this clinician can read this conversation."
+                    submitLabel="Send reply"
+                  />
                 ) : (
                   <p className="closed-note">Replies are closed because this grant has ended. <Link className="link link--inline" href="/care/access/new">Share access again</Link> to reopen messaging.</p>
                 )}

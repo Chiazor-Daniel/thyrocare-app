@@ -39,7 +39,7 @@ export default async function Start() {
                 <p>{s.why}</p>
               </div>
               <Link className={`btn btn--small ${s === next ? "btn--primary" : "btn--secondary"}`} href={s.href}>
-                {s.done ? "Open" : s.cta}
+                {s.done ? "View" : s.cta}
               </Link>
             </li>
           ))}

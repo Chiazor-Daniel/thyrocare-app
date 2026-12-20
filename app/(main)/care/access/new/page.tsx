@@ -4,6 +4,7 @@ import { requirePatient } from "@/lib/session";
 import { grantableClinicians } from "@/lib/access";
 import InviteCreate from "@/components/InviteCreate";
 import InviteClaim from "@/components/InviteClaim";
+import MethodPicker from "@/components/MethodPicker";
 
 type Method = "direct" | "code" | "claim";
 
@@ -15,13 +16,7 @@ export default async function NewShareAccess({
   await requirePatient();
   const sp = await searchParams;
   const clinicians = grantableClinicians();
-  const requested = sp.method;
-  const method: Method =
-    requested === "code" || requested === "claim" || requested === "direct"
-      ? requested
-      : clinicians.length > 0
-        ? "direct"
-        : "code";
+  const method: Method | null = sp.method === "code" || sp.method === "claim" || sp.method === "direct" ? sp.method : null;
 
   const methods: { key: Method; label: string; hint: string }[] = [
     { key: "direct", label: "Choose a clinician", hint: "Grant access to a verified clinician already in ThyroCare." },
@@ -35,25 +30,21 @@ export default async function NewShareAccess({
         <Link className="back" href="/care/access">← Shared access</Link>
       </header>
       <h1 className="page-title">Share your record</h1>
-      <p className="page-sub">Choose one way to connect. Summary information is always included; you control everything else.</p>
+      <p className="page-sub">
+        {method
+          ? "Summary information is always included; you control everything else."
+          : "How would you like to connect with your clinician?"}
+      </p>
       <div className="wrap wrap--read">
         {sp.error && <div className="toast toast--error" role="alert">{sp.error}</div>}
 
-        <article className="sheet access-new-sheet">
-          <div className="method-list method-list--sheet" role="navigation" aria-label="Ways to share access">
-            {methods.map((m) => (
-              <Link
-                key={m.key}
-                href={`/care/access/new?method=${m.key}`}
-                className={method === m.key ? "method active" : "method"}
-                aria-current={method === m.key ? "page" : undefined}
-              >
-                <span className="method-title">{m.label}</span>
-                <span className="method-hint">{m.hint}</span>
-              </Link>
-            ))}
-          </div>
+        {!method && <MethodPicker base="/care/access/new" label="Ways to share access" methods={methods} />}
 
+        {method && (
+        <article className="sheet access-new-sheet">
+          <p className="small" style={{ margin: "0 0 10px" }}>
+            <Link className="link" href="/care/access/new">← Choose a different way</Link>
+          </p>
           <section className="sheet-sec workflow-body">
           {method === "direct" && (
             <>
@@ -136,6 +127,7 @@ export default async function NewShareAccess({
           )}
           </section>
         </article>
+        )}
 
         <p className="small muted page-footnote">
           You can change the role, renew access or end it at any time in <Link className="link link--inline" href="/care/access">Shared access</Link>.

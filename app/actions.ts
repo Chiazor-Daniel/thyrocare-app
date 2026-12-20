@@ -140,10 +140,10 @@ async function completeSignIn(u: AuthUser): Promise<never> {
  * webhook, or Resend when configured. Neither configured: log and return the
  * token so the local dev flow can show it.
  */
-async function sendResetLink(id: number, email: string) {
+async function sendResetLink(id: number, email: string, hours = 1) {
   const token = crypto.randomBytes(32).toString("base64url");
   const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
-  const expires = new Date(Date.now() + 60 * 60_000).toISOString();
+  const expires = new Date(Date.now() + hours * 60 * 60_000).toISOString();
   db.prepare("UPDATE users SET reset_token_hash = ?, reset_expires_at = ? WHERE id = ?").run(tokenHash, expires, id);
   const link = `${env.appBaseUrl.replace(/\/$/, "")}/reset-password?token=${encodeURIComponent(token)}`;
   if (env.resetWebhookUrl) {
@@ -160,7 +160,7 @@ async function sendResetLink(id: number, email: string) {
     await sendEmail({
       to: email,
       subject: "Reset your ThyroCare password",
-      text: `Use this one-time link within an hour:\n\n${link}\n\nIf you did not ask for this, ignore the message.`,
+      text: `Use this one-time link before it expires:\n\n${link}\n\nIf you did not ask for this, ignore the message.`,
     });
   } else {
     console.info(`[thyrocare] password reset link for ${email}: ${link}`);
@@ -409,6 +409,27 @@ export async function logDose(formData: FormData) {
   revalidatePath("/journal");
 }
 
+/** Snooze or dismiss today's reminder. The dose stays "no response"; it is never recorded as missed. */
+export async function snoozeDose(formData: FormData) {
+  const u = await requirePatient();
+  const eventId = Number(formData.get("eventId"));
+  const mode = String(formData.get("mode"));
+  if (!Number.isInteger(eventId) || !["snooze", "dismiss", "clear"].includes(mode)) return;
+  const ev = db.prepare("SELECT id, scheduled_at, response_status FROM dose_events WHERE id = ? AND patient_id = ?").get(eventId, u.id) as
+    | { id: number; scheduled_at: string; response_status: string }
+    | undefined;
+  if (!ev || ev.response_status !== "unanswered") return;
+  const until =
+    mode === "snooze"
+      ? new Date(Date.now() + 30 * 60_000).toISOString()
+      : mode === "dismiss"
+        ? new Date(new Date(ev.scheduled_at).getTime() + 24 * 3_600_000).toISOString()
+        : null;
+  db.prepare("UPDATE dose_events SET snoozed_until = ? WHERE id = ?").run(until, eventId);
+  audit(u.id, u.id, `dose.reminder_${mode}`, "dose_event", eventId);
+  revalidatePath("/thyroid");
+}
+
 type MedicationInput = { name: string; doseValue: number; doseUnit: string; instructions: string; times: string[] };
 
 function readMedication(formData: FormData) {
@@ -527,7 +548,7 @@ export async function saveCheckIn(payload: unknown) {
       u.id,
       now.toISOString(),
       localDateIn(now, patientTimezone(u.id)),
-      "check-in",
+      input.voice ? "voice transcription" : "check-in",
       input.note,
       screening.level === "none" ? null : screening.level,
       input.context || null
@@ -549,6 +570,13 @@ export async function saveCheckIn(payload: unknown) {
 
 type LabRow = { code: string; text: string; value: number; unit: string; low: number | null; high: number | null; ref: string | null };
 
+/** Used when the patient types only the value: typical adult ranges, labelled as such. Their lab's own range may differ. */
+const TYPICAL_RANGE = {
+  TSH: { low: 0.4, high: 4.0, ref: "0.4–4.0 (typical adult)" },
+  FT4: { low: 9, high: 19, ref: "9–19 (typical adult)" },
+  T3: { low: 0.9, high: 2.5, ref: "0.9–2.5 (typical adult)" },
+} as const;
+
 const STUB_RESULTS: LabRow[] = [
   { code: "TSH", text: "3.2", value: 3.2, unit: "mIU/L", low: 0.4, high: 4.0, ref: "0.4–4.0" },
   { code: "FT4", text: "14.2", value: 14.2, unit: "pmol/L", low: 9, high: 19, ref: "9–19" },
@@ -569,7 +597,8 @@ function manualLab(formData: FormData): { date: string; lab: string; results: La
     if (!raw) continue;
     const value = Number(raw);
     if (!Number.isFinite(value) || value <= 0 || value > 1000) return null;
-    results.push({ code, text: String(value), value, unit: units[code], low: null, high: null, ref: null });
+    const t = TYPICAL_RANGE[code];
+    results.push({ code, text: String(value), value, unit: units[code], low: t.low, high: t.high, ref: t.ref });
   }
   if (results.length === 0) return null;
   const lab = String(formData.get("laboratory") ?? "").trim().slice(0, 80) || "Not stated";
@@ -955,44 +984,32 @@ export async function requestRenewal(formData: FormData) {
   redirect(clinicianRecordHref(g.patient_id, { tab: requestedTab, toast: "Renewal request sent to the patient" }));
 }
 
-export async function sendPatientMessage(formData: FormData) {
+export type SendResult = { ok?: true; error?: string };
+
+export async function sendPatientMessage(_prev: SendResult | null, formData: FormData): Promise<SendResult> {
   const u = await requireClinician();
-  const rawPatientId = Number(formData.get("patientId"));
   const input = parse(messageSchema, { patientId: formData.get("patientId"), body: formData.get("body") });
-  const targetId = input?.patientId ?? (Number.isInteger(rawPatientId) ? rawPatientId : null);
-  if (!input) {
-    if (targetId) redirect(clinicianRecordHref(targetId, { tab: "messages", error: "Write a message first." }));
-    redirect("/clinician/messages?error=" + encodeURIComponent("Write a message first."));
-  }
-  if (!canReadPatient(u.id, input.patientId, "summary")) return;
-  const grant = activeGrant(u.id, input.patientId);
-  if (!grant) return;
+  if (!input) return { error: "Write a message first." };
+  const grant = canReadPatient(u.id, input.patientId, "summary") ? activeGrant(u.id, input.patientId) : null;
+  if (!grant) return { error: "You no longer have access to this patient." };
   sendMessage({ patientId: input.patientId, clinicianId: u.id, grantId: grant.id, body: input.body });
   await deliverPending(input.patientId, 2);
   revalidatePath(`/clinician/patients/${input.patientId}`);
   revalidatePath("/clinician/messages");
-  redirect(clinicianRecordHref(input.patientId, { tab: "messages", toast: "Message sent to the patient" }));
+  return { ok: true };
 }
 
-export async function replyToClinicianAction(formData: FormData) {
+export async function replyToClinicianAction(_prev: SendResult | null, formData: FormData): Promise<SendResult> {
   const u = await requirePatient();
   const input = parse(patientReplySchema, { clinicianId: formData.get("clinicianId"), body: formData.get("body") });
-  if (!input) {
-    const rawClinicianId = Number(formData.get("clinicianId"));
-    const suffix = Number.isInteger(rawClinicianId) && rawClinicianId > 0 ? `?clinician=${rawClinicianId}&error=` : "?error=";
-    redirect(`/care/messages${suffix}` + encodeURIComponent("Write a reply first."));
-  }
+  if (!input) return { error: "Write a reply first." };
   const grant = activeGrant(input.clinicianId, u.id);
-  if (!grant)
-    redirect(
-      `/care/messages?clinician=${input.clinicianId}&error=` +
-        encodeURIComponent("That clinician no longer has access.")
-    );
+  if (!grant) return { error: "That clinician no longer has access." };
   replyToClinician({ patientId: u.id, clinicianId: input.clinicianId, grantId: grant.id, body: input.body });
   await deliverPending(input.clinicianId, 2);
   revalidatePath("/care/messages");
   revalidatePath("/clinician/messages");
-  redirect(`/care/messages?clinician=${input.clinicianId}&toast=` + encodeURIComponent("Reply sent"));
+  return { ok: true };
 }
 
 export async function markClinicianMessagesRead(formData: FormData) {
@@ -1004,12 +1021,7 @@ export async function markClinicianMessagesRead(formData: FormData) {
   await deliverPending(input.patientId, 2);
   revalidatePath(`/clinician/patients/${input.patientId}`);
   revalidatePath("/clinician/messages");
-  redirect(
-    clinicianRecordHref(input.patientId, {
-      tab: "messages",
-      toast: count ? "Replies marked as read" : "Nothing new to read",
-    })
-  );
+  void count;
 }
 
 export async function setGrantRoleAction(formData: FormData) {
@@ -1030,10 +1042,6 @@ export async function markPatientMessagesRead(formData?: FormData) {
   const result = markMessagesRead(u.id, clinicianId);
   for (const clinicianId of result.clinicianIds) await deliverPending(clinicianId, 2);
   revalidatePath("/care/messages");
-  const query = new URLSearchParams();
-  if (clinicianId) query.set("clinician", String(clinicianId));
-  query.set("toast", result.count ? "Messages marked as read" : "Nothing new to read");
-  redirect(`/care/messages?${query.toString()}`);
 }
 
 export async function createAppointmentAction(formData: FormData) {
@@ -1155,7 +1163,7 @@ export async function inviteStaff(formData: FormData) {
     input.title,
     clinic.id
   );
-  const token = await sendResetLink(id, input.email);
+  const token = await sendResetLink(id, input.email, 72);
   audit(u.id, null, "staff.invited", "user", id, { clinic_id: clinic.id });
   const dev = env.resetWebhookUrl || hasEmailProvider() ? "" : `&dev=${encodeURIComponent(token)}`;
   redirect(`/clinic-admin?tab=invite&invited=${encodeURIComponent(input.email)}${dev}`);
@@ -1218,7 +1226,7 @@ export async function createClinicAdmin(formData: FormData) {
     "Clinic administrator",
     clinic.id
   );
-  const token = await sendResetLink(id, input.email);
+  const token = await sendResetLink(id, input.email, 72);
   audit(u.id, null, "admin.clinic_admin_created", "user", id, { clinic_id: clinic.id });
   revalidatePath("/system-admin");
   const dev = env.resetWebhookUrl || hasEmailProvider() ? "" : `&dev=${encodeURIComponent(token)}`;
@@ -1273,4 +1281,21 @@ export async function createClinic(formData: FormData) {
   redirect(
     "/system-admin?tab=onboarding&toast=" + encodeURIComponent(`${input.name} added. Now create its administrator below.`)
   );
+}
+
+/** A clinic administrator issues a fresh setup link for a clinician who has not set a password yet. */
+export async function resendStaffLink(formData: FormData) {
+  const u = await requireClinicAdmin();
+  const clinic = clinicOf(u.id);
+  const userId = Number(formData.get("userId"));
+  const row = db
+    .prepare(
+      "SELECT u.id, u.email FROM users u JOIN clinician_profiles p ON p.user_id = u.id WHERE u.id = ? AND p.clinic_id = ? AND u.role = 'clinician' AND p.account_status = 'invited'"
+    )
+    .get(userId, clinic?.id ?? -1) as { id: number; email: string } | undefined;
+  if (!row) redirect("/clinic-admin?tab=staff&error=fields");
+  const token = await sendResetLink(row.id, row.email, 72);
+  audit(u.id, null, "staff.link_reissued", "user", row.id, { clinic_id: clinic?.id });
+  const dev = env.resetWebhookUrl || hasEmailProvider() ? "" : `&dev=${encodeURIComponent(token)}`;
+  redirect(`/clinic-admin?tab=staff&invited=${encodeURIComponent(row.email)}${dev}`);
 }

@@ -7,6 +7,9 @@ import { appointmentForPatient } from "@/lib/care";
 import { adherenceSummary, STATUS_LABEL } from "@/lib/rules";
 import LabTable from "@/components/LabTable";
 import PrintButton from "@/components/PrintButton";
+import AiAssist from "@/components/AiAssist";
+import { summariseVisit } from "@/app/ai-actions";
+import { aiAvailable } from "@/lib/ai";
 import type { DoseEventRow, LabReportRow, LabResultRow, SymptomEntryRow, SymptomItemRow } from "@/lib/types";
 
 export default async function Preview({
@@ -122,10 +125,13 @@ export default async function Preview({
       <div className="wrap wrap--read">
         <div className="stack stack--row no-print">
           <PrintButton />
+          <a className="btn btn--secondary" href={`/api/report?days=${days}`}>Download PDF</a>
           <Link className="btn btn--secondary" href="/care/access/new">
             Share with a clinician
           </Link>
         </div>
+
+        {await aiAvailable() && <AiAssist label="Write a short summary" action={summariseVisit.bind(null, days)} />}
 
         <article className="sheet preview-sheet">
         {med && (

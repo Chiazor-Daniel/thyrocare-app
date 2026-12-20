@@ -41,7 +41,7 @@ export default async function NewLabReport({
             <>
               <div className="field">
                 <label htmlFor="lab-date">Sample date</label>
-                <input id="lab-date" className="input" type="date" name="sampleDate" required />
+                <input id="lab-date" className="input" type="date" name="sampleDate" max={new Date().toISOString().slice(0, 10)} defaultValue={new Date().toISOString().slice(0, 10)} required />
               </div>
               <div className="field">
                 <label htmlFor="lab-name">Laboratory <span className="muted">(optional)</span></label>

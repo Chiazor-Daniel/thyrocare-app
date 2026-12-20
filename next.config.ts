@@ -6,7 +6,7 @@ const nextConfig: NextConfig = {
   // Demo lab images are read at runtime, not imported, so tracing cannot see them.
   outputFileTracingIncludes: { "/**": ["./fixtures/**/*"] },
   // pino ships its own transport workers; bundling it breaks them.
-  serverExternalPackages: ["pino"],
+  serverExternalPackages: ["pino", "pdfkit"],
   // Every route reads the session and a live SQLite file; there is no static shell to cache.
   cacheComponents: false,
   partialPrefetching: false,

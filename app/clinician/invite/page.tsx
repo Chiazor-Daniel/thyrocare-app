@@ -7,6 +7,7 @@ import ClinicianHeader from "@/components/ClinicianHeader";
 import InviteCreate from "@/components/InviteCreate";
 import InviteClaim from "@/components/InviteClaim";
 import Toast from "@/components/Toast";
+import MethodPicker from "@/components/MethodPicker";
 
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 
@@ -19,7 +20,7 @@ export default async function ClinicianInvite({
   const sp = await searchParams;
   const canInvite = isGrantableClinician(u.id);
   const invites = openInvites(u.id);
-  const method = sp.method === "claim" || !canInvite ? "claim" : "invite";
+  const method = sp.method === "claim" || (sp.method === "invite" && canInvite) ? sp.method : null;
 
   return (
     <main className="page">
@@ -28,27 +29,26 @@ export default async function ClinicianInvite({
       <p className="page-sub">Connect with a patient using a one-time code. The patient sets the scope and expiry.</p>
       <div className="wrap wrap--read">
         <Toast msg={sp.toast} />
-        <article className="sheet">
-        <div className="method-list method-list--sheet" role="navigation" aria-label="Connection methods">
-          <Link
-            href="/clinician/invite?method=invite"
-            className={method === "invite" ? "method active" : "method"}
-            aria-current={method === "invite" ? "page" : undefined}
-            aria-disabled={!canInvite}
-          >
-            <span className="method-title">Invite a patient</span>
-            <span className="method-hint">Create a code the patient claims to share their record with you.</span>
-          </Link>
-          <Link
-            href="/clinician/invite?method=claim"
-            className={method === "claim" ? "method active" : "method"}
-            aria-current={method === "claim" ? "page" : undefined}
-          >
-            <span className="method-title">Claim a patient code</span>
-            <span className="method-hint">Enter a code the patient gave you.</span>
-          </Link>
-        </div>
+        {!method && (
+          <MethodPicker
+            base="/clinician/invite"
+            label="Connection methods"
+            methods={[
+              { key: "invite", label: "Invite a patient", hint: canInvite ? "Create a code the patient claims to share their record with you." : "Needs clinic verification first.", disabled: !canInvite },
+              { key: "claim", label: "Claim a patient code", hint: "Enter a code the patient gave you." },
+            ]}
+          />
+        )}
 
+        {(method || invites.length > 0) && (
+        <article className="sheet">
+        {method && (
+          <p className="small" style={{ margin: "0 0 10px" }}>
+            <Link className="link" href="/clinician/invite">← Choose a different way</Link>
+          </p>
+        )}
+
+        {method && (
         <section className="sheet-sec workflow-body">
           {method === "invite" ? (
             canInvite ? (
@@ -74,6 +74,7 @@ export default async function ClinicianInvite({
             />
           )}
         </section>
+        )}
 
         {invites.length > 0 && (
           <section className="sheet-sec" aria-labelledby="unclaimed-codes-heading">
@@ -99,6 +100,7 @@ export default async function ClinicianInvite({
           </section>
         )}
         </article>
+        )}
       </div>
     </main>
   );

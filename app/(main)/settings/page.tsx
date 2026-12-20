@@ -1,3 +1,5 @@
+import { LANGS } from "@/lib/i18n";
+import TimezoneField from "@/components/TimezoneField";
 import Link from "next/link";
 import { signOut, updateProfile } from "@/app/actions";
 import Toast from "@/components/Toast";
@@ -56,20 +58,25 @@ export default async function Settings({ searchParams }: { searchParams: Promise
               <span className="form-help">Shown on your visit summary. You still choose which clinician sees your record.</span>
             </div>
             <div className="field">
+              <label htmlFor="language">Language</label>
+              <select id="language" className="input" name="language" defaultValue={profile?.language ?? "en"}>
+                {Object.entries(LANGS).map(([code, name]) => (
+                  <option key={code} value={code}>{name}</option>
+                ))}
+              </select>
+              <span className="form-help">Check-in screens are available in German; more screens are being added.</span>
+            </div>
+            <div className="field">
               <label htmlFor="contactPref">Contact preference</label>
               <select id="contactPref" className="input" name="contactPref" defaultValue={profile?.contact_pref ?? "in_app"}>
                 <option value="in_app">In-app only</option>
                 <option value="email">Email</option>
               </select>
-              <span className="form-help">Reminders appear in the app. Nothing is sent by push or email in this demo.</span>
+              <span className="form-help">Reminders appear in the app. Nothing is sent by push or email yet.</span>
             </div>
             <div className="field">
               <label htmlFor="timezone">Time zone</label>
-              <select id="timezone" className="input" name="timezone" defaultValue={profile?.timezone ?? "Africa/Lagos"}>
-                <option value="Africa/Lagos">Africa/Lagos (WAT)</option>
-                <option value="Europe/London">Europe/London</option>
-                <option value="America/New_York">America/New_York</option>
-              </select>
+              <TimezoneField id="timezone" defaultValue={profile?.timezone ?? "Africa/Lagos"} detect={false} />
               <span className="form-help">Dose times and check-in dates use this zone.</span>
             </div>
             <div className="form-actions">

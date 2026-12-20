@@ -1,3 +1,4 @@
+import TimezoneField from "@/components/TimezoneField";
 import { redirect } from "next/navigation";
 import { completeSetup } from "@/app/actions";
 import { requirePatient } from "@/lib/session";
@@ -35,11 +36,7 @@ export default async function Setup({ searchParams }: { searchParams: Promise<{ 
           </div>
           <div className="field">
             <label htmlFor="timezone">Time zone</label>
-            <select id="timezone" className="input" name="timezone" defaultValue={profile?.timezone ?? "Africa/Lagos"}>
-              <option value="Africa/Lagos">Africa/Lagos (WAT)</option>
-              <option value="Europe/London">Europe/London</option>
-              <option value="America/New_York">America/New_York</option>
-            </select>
+            <TimezoneField id="timezone" defaultValue={profile?.timezone ?? "Africa/Lagos"} detect={true} />
             <span className="form-help">Dose times and check-in dates use this zone.</span>
           </div>
           <details className="fold-optional">
@@ -61,7 +58,7 @@ export default async function Setup({ searchParams }: { searchParams: Promise<{ 
               <option value="in_app">In-app only</option>
               <option value="email">Email</option>
             </select>
-            <span className="form-help">Reminders appear in the app. Nothing is sent by push or email in this demo.</span>
+            <span className="form-help">Reminders appear in the app. Nothing is sent by push or email yet.</span>
           </div>
             </div>
           </details>

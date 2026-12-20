@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
+import IconButton from "@/components/IconButton";
 
 const STATUSES = ["taken", "delayed", "skipped", "missed"] as const;
 const LABEL: Record<string, string> = { taken: "Taken", delayed: "Delayed", skipped: "Skipped", missed: "Missed" };
@@ -63,9 +64,7 @@ export default function DoseResponse({ eventId, current, recordedAt, action }: P
             ))}
           </div>
           {answered && (
-            <button className="dose-cancel" type="button" onClick={() => setEditing(false)}>
-              Cancel
-            </button>
+            <IconButton icon="x" label="Cancel" className="dose-cancel" onClick={() => setEditing(false)} />
           )}
         </div>
       ) : (

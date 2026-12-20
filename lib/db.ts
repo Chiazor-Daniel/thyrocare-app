@@ -223,6 +223,7 @@ function addColumn(table: string, column: string, type: string) {
   const cols = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
   if (!cols.some((c) => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
 }
+addColumn("dose_events", "snoozed_until", "TEXT");
 addColumn("symptom_entries", "red_flag_level", "TEXT");
 addColumn("symptom_entries", "context_text", "TEXT");
 addColumn("patient_profiles", "date_of_birth", "TEXT");
@@ -590,8 +591,8 @@ function backfillDemoVitals() {
     const base = p.condition === "hyper" ? 88 : 64;
     const drift = p.condition === "hyper" ? -0.5 : 0;
     tx(() => {
-      for (let d = 13; d >= 0; d--) {
-        const value = Math.round(base + drift * (13 - d) + Math.sin(d * 1.7) * 3);
+      for (let d = 14; d >= 1; d--) {
+        const value = Math.round(base + drift * (14 - d) + Math.sin(d * 1.7) * 3);
         db.prepare(
           "INSERT INTO sensor_readings (patient_id, metric, value, unit, recorded_at, source, created_at) VALUES (?,?,?,?,?,?,?)"
         ).run(p.id, "heart_rate", value, "bpm", iso(day(-d, 7, 30)), "Demo watch", iso(new Date()));

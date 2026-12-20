@@ -34,6 +34,10 @@ const schema = z.object({
   // setup link is written to the server log; see lib/db.ts ensureBootstrapAdmin.
   BOOTSTRAP_ADMIN_EMAIL: z.email().optional(),
   BOOTSTRAP_ADMIN_NAME: z.string().min(2).max(80).default("Administrator"),
+  DEEPGRAM_API_KEY: z.string().min(16).optional(),
+  AI_ENABLED: flag.default("1"),
+  OLLAMA_URL: z.url().default("http://127.0.0.1:11434"),
+  AI_MODEL: z.string().min(1).default("deepseek-v4.1-flash:cloud"),
   LOG_LEVEL: z.enum(["trace", "debug", "info", "warn", "error", "fatal"]).default("info"),
 });
 
@@ -89,6 +93,10 @@ export const env = {
   appBaseUrl: raw.APP_BASE_URL,
   bootstrapAdminEmail: raw.BOOTSTRAP_ADMIN_EMAIL?.toLowerCase(),
   bootstrapAdminName: raw.BOOTSTRAP_ADMIN_NAME,
+  deepgramKey: raw.DEEPGRAM_API_KEY,
+  aiEnabled: raw.AI_ENABLED === "1",
+  ollamaUrl: raw.OLLAMA_URL.replace(/\/$/, ""),
+  aiModel: raw.AI_MODEL,
   logLevel: raw.LOG_LEVEL,
 };
 

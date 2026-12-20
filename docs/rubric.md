@@ -21,6 +21,13 @@ Each row is checkable: open the file, run the test file, or run the command.
 | Care history filters by event type and date range (§4.6) | `app/(main)/records/page.tsx` history tab | manual: `/records?tab=history&event=lab&from=…` |
 | Visit report includes symptoms, dose answers, labs, medication schedule, generated time and disclaimer (§4.6) | `app/(main)/prepare/preview/page.tsx`, `components/PrintButton.tsx` | manual: Prepare → Preview → Print |
 | Clinician symptom list filters by severity and date, flags new/worsening | `app/clinician/patients/[id]/page.tsx` | manual: open a patient with a grant |
+| Voice check-in (§4.2): record, Deepgram transcript, patient corrects it, AI suggests tick-boxes, patient confirms; source saved as "voice transcription" | `components/VoiceCapture.tsx`, `app/api/transcribe/route.ts`, `lib/deepgram.ts`, `lib/voice.ts`, `suggestFromVoice` | `tests/unit/ai.test.ts`; manual: Check-in → Speak instead |
+| AI helper: plain-language lab explainer and visit summary; blocks dose, stop-medicine and diagnosis wording; sends no identity or free text (§5.3, §7, §14) | `lib/ai.ts`, `app/ai-actions.ts`, `components/AiAssist.tsx` | `tests/unit/ai.test.ts` |
+| Reminder snooze and dismiss; unanswered never counted as missed (§4.3, §6.3) | `snoozeDose`, `components/DoseResponse.tsx`, `snoozeView` | `tests/unit/dst.test.ts` |
+| Reminder times hold across daylight saving and time-zone changes (§14) | `lib/schedule.ts#doseInstantOn` | `tests/unit/dst.test.ts` |
+| Downloadable PDF visit summary with generated-on time and disclaimer (§4.6) | `lib/report.ts`, `app/api/report/route.ts` | `tests/unit/report.test.ts`; manual: Prepare → Preview → Download PDF |
+| German-ready text resources and a language setting (§4.1) | `lib/i18n.ts`, `app/(main)/settings/page.tsx` | `tests/unit/i18n.test.ts` |
+| Fuzz and property tests over every input boundary (zod, upload sniffing, FHIR, red flags, voice, AI screen) | `tests/property/fuzz.test.ts` | `npm run test:ci` |
 | §12 usage metrics as aggregates, never clinical outcomes | `lib/product-metrics.ts` | `tests/unit/product-metrics.test.ts`; `/status` |
 
 ## Architecture and code quality
@@ -74,6 +81,7 @@ Each row is checkable: open the file, run the test file, or run the command.
 
 | Claim | Code | Where |
 |---|---|---|
+| Pre-commit gate (typecheck, lint, tests) installed by `npm install` | `.githooks/pre-commit`, `package.json#prepare` | `git commit` |
 | Pipeline: install → typegen → typecheck → lint → tests+coverage → build | `.github/workflows/ci.yml` | GitHub Actions |
 | Docker image build in CI | same workflow, `docker` job | GitHub Actions |
 | Multi-stage image, non-root, healthcheck, volume | `Dockerfile` | `docker build .` |

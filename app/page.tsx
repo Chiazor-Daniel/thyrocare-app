@@ -62,8 +62,8 @@ const FAQ = [
     a: "No. It is a student prototype. It records what you report and does not diagnose, advise on doses or verify prescriptions.",
   },
   {
-    q: "Is the data real?",
-    a: "No. Every name, medicine, symptom and lab value in the demo is made up.",
+    q: "Whose data is in it?",
+    a: "Only what you or your clinic enter. Nothing is pre-filled, and nobody sees your record until you share it.",
   },
   {
     q: "What happens if I report something serious?",
@@ -79,7 +79,7 @@ const FAQ = [
   },
   {
     q: "Does it cost anything?",
-    a: "There is no paid plan. It is a prototype you can try with the demo accounts.",
+    a: "There is no paid plan. It is a prototype you can try today.",
   },
 ];
 
@@ -98,8 +98,8 @@ export default async function Home() {
           <a href="#trust">Trust</a>
           <a href="#faq">FAQ</a>
         </nav>
-        <Link className="btn btn--primary landing-nav-cta" href="/sign-in?demo=1">
-          Open the demo
+        <Link className="btn btn--primary landing-nav-cta" href={env.demoMode ? "/sign-in?demo=1" : "/sign-in"}>
+          Sign in
         </Link>
       </header>
 
@@ -113,14 +113,27 @@ export default async function Home() {
               clinician at the next appointment.
             </p>
             <div className="landing-actions">
-              <Link className="btn btn--primary" href="/sign-in?demo=1">
-                Try the live demo
-              </Link>
-              <Link className="btn btn--secondary" href="/register">
-                Create an account
-              </Link>
+              {env.demoMode ? (
+                <>
+                  <Link className="btn btn--primary" href="/sign-in?demo=1">
+                    Explore ThyroCare
+                  </Link>
+                  <Link className="btn btn--secondary" href="/register">
+                    Create an account
+                  </Link>
+                </>
+              ) : (
+                <>
+                  <Link className="btn btn--primary" href="/register">
+                    Create an account
+                  </Link>
+                  <Link className="btn btn--secondary" href="/sign-in">
+                    Sign in
+                  </Link>
+                </>
+              )}
             </div>
-            <p className="landing-fine">{env.demoMode ? "Demo with synthetic data · not a medical device" : "Not a medical device · you choose who sees your record"}</p>
+            <p className="landing-fine">Not a medical device · you choose who sees your record</p>
           </div>
           <div className="landing-phones">
             <figure className="phone phone--a">
@@ -210,8 +223,8 @@ export default async function Home() {
               <Link className="btn btn--primary" href="/request-access">
                 Request clinic access
               </Link>
-              <Link className="btn btn--secondary" href="/sign-in?demo=1">
-                Explore as a clinician or administrator
+              <Link className="btn btn--secondary" href={env.demoMode ? "/sign-in?demo=1" : "/sign-in"}>
+                {env.demoMode ? "Clinic staff sign in" : "Clinic staff sign in"}
               </Link>
             </div>
           </div>
@@ -244,17 +257,29 @@ export default async function Home() {
         </section>
 
         <section className="landing-close" aria-labelledby="close-heading">
-          <h2 id="close-heading">See it with demo data.</h2>
-          <p>One click each for two patients, a clinician, a clinic administrator and a system administrator.</p>
-          <Link className="btn btn--primary" href="/sign-in?demo=1">
-            Open the demo
-          </Link>
+          {env.demoMode ? (
+            <>
+              <h2 id="close-heading">See how it works.</h2>
+              <p>One click each for two patients, a clinician, a clinic administrator and a system administrator.</p>
+              <Link className="btn btn--primary" href="/sign-in?demo=1">
+                Explore ThyroCare
+              </Link>
+            </>
+          ) : (
+            <>
+              <h2 id="close-heading">Start your record today.</h2>
+              <p>Create an account in a minute. You decide who ever sees it.</p>
+              <Link className="btn btn--primary" href="/register">
+                Create an account
+              </Link>
+            </>
+          )}
         </section>
       </main>
 
       <footer className="landing-foot">
         <BrandMark />
-        <p>{env.demoMode ? "ThyroCare · demo with synthetic data · not a medical device" : "ThyroCare · not a medical device"}</p>
+        <p>ThyroCare · not a medical device</p>
         <p className="landing-foot-links">
           <Link href="/sign-in">Sign in</Link>
           <Link href="/register">Create an account</Link>

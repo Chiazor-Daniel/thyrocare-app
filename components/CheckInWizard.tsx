@@ -3,6 +3,10 @@
 import { useEffect, useState, useTransition } from "react";
 import { saveCheckIn } from "@/app/actions";
 import { SEVERITIES } from "@/lib/symptoms";
+import { t } from "@/lib/i18n";
+import IconButton from "@/components/IconButton";
+import VoiceCapture from "@/components/VoiceCapture";
+import type { VoiceSuggestion } from "@/lib/voice";
 import { assessRedFlags, RED_FLAG_LABEL } from "@/lib/red-flags";
 
 type Symptom = { code: string; label: string; side: string };
@@ -23,6 +27,7 @@ type Draft = {
   trend: Record<string, string>;
   context: string;
   medRelationship: string;
+  voice: boolean;
 };
 
 const EMPTY: Draft = {
@@ -35,22 +40,28 @@ const EMPTY: Draft = {
   trend: {},
   context: "",
   medRelationship: "",
+  voice: false,
 };
 
-export default function CheckInWizard({ symptoms, medication }: { symptoms: Symptom[]; medication: string | null }) {
+export default function CheckInWizard({ symptoms, medication, voice, lang = "en" }: { symptoms: Symptom[]; medication: string | null; voice: boolean; lang?: string }) {
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [note, setNote] = useState("");
   const [ack, setAck] = useState(false);
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
   const [ready, setReady] = useState(false);
+  const [mode, setMode] = useState<"choose" | "voice" | "list">("choose");
+  const [voiceNote, setVoiceNote] = useState(false);
 
   // Draft survives accidental navigation; cleared once the save is accepted.
   useEffect(() => {
     try {
       const d = JSON.parse(sessionStorage.getItem(DRAFT) ?? "null");
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- client-only storage
-      if (d?.picked && typeof d.picked === "object") setDraft({ ...EMPTY, ...d });
+      if (d?.picked && typeof d.picked === "object") {
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- client-only storage
+        setDraft({ ...EMPTY, ...d });
+        if (Object.keys(d.picked).length || d.none || d.voice) setMode("list");
+      }
       if (typeof d?.note === "string") setNote(d.note);
     } catch {}
     setReady(true);
@@ -78,6 +89,23 @@ export default function CheckInWizard({ symptoms, medication }: { symptoms: Symp
   const openOther = () => {
     setAck(false);
     setDraft((d) => ({ ...d, picked: { ...d.picked, other: d.picked.other ?? "" }, none: false }));
+  };
+
+  const applyVoice = (s: VoiceSuggestion, transcript: string) => {
+    setAck(false);
+    setNote(transcript);
+    setDraft((d) => {
+      const picked: Record<string, string> = {};
+      const onset = { ...d.onset };
+      for (const x of s.symptoms) {
+        picked[x.code] = x.severity ?? "";
+        if (x.onset) onset[x.code] = x.onset;
+      }
+      if (s.other) picked.other = "";
+      return { ...d, picked, onset, otherText: s.other ?? "", none: false, voice: true };
+    });
+    setVoiceNote(true);
+    setMode("list");
   };
 
   const labelFor = (code: string) =>
@@ -112,6 +140,7 @@ export default function CheckInWizard({ symptoms, medication }: { symptoms: Symp
         context: draft.context,
         medRelationship: draft.medRelationship || null,
         acknowledged: ack,
+        voice: draft.voice,
       });
       if (res?.error) setError(res.error);
     });
@@ -121,8 +150,8 @@ export default function CheckInWizard({ symptoms, medication }: { symptoms: Symp
 
   return (
     <div className="checkin">
-      <ol className="ci-steps" aria-label="Check-in progress">
-        {[["Symptoms", 1], ["Details", 2], ["Review", 3]].map(([label, n]) => (
+      <ol className="ci-steps" aria-label={t(lang, "progress")}>
+        {[[t(lang, "stepSymptoms"), 1], [t(lang, "stepDetails"), 2], [t(lang, "stepReview"), 3]].map(([label, n]) => (
           <li key={n} aria-current={step === n ? "step" : undefined}>
             <b>{n}</b> {label}
           </li>
@@ -131,6 +160,27 @@ export default function CheckInWizard({ symptoms, medication }: { symptoms: Symp
 
       {step === 1 && (
         <>
+          {voice && mode === "choose" && (
+            <div className="ci-modes">
+              <button type="button" className="ci-mode" onClick={() => setMode("voice")}>
+                <b>{t(lang, "speak")}</b>
+                <span>{t(lang, "speakHint")}</span>
+              </button>
+              <button type="button" className="ci-mode" onClick={() => setMode("list")}>
+                <b>{t(lang, "chooseList")}</b>
+                <span>{t(lang, "chooseListHint")}</span>
+              </button>
+            </div>
+          )}
+          {voice && mode === "voice" && <VoiceCapture onApply={applyVoice} onCancel={() => setMode("list")} />}
+          {voice && mode === "list" && voiceNote && (
+            <p className="ci-voice-note" role="status">
+              Filled in from what you said. Check each symptom and its severity — nothing is saved yet.{" "}
+              <IconButton icon="mic" label="Speak again" onClick={() => setMode("voice")} />
+            </p>
+          )}
+          {(!voice || mode === "list") && (
+            <>
           <section className="ci-compose">
             <h2 className="ci-scaffold">Lately I&apos;ve had</h2>
             {selected.length === 0 && !draft.none && <p className="ci-nothing">— nothing to add yet. Pick from the words below.</p>}
@@ -200,13 +250,13 @@ export default function CheckInWizard({ symptoms, medication }: { symptoms: Symp
                 ))}
               {!("other" in draft.picked) && (
                 <button type="button" className="ci-word" onClick={openOther}>
-                  Something else
+                  {t(lang, "somethingElse")}
                 </button>
               )}
             </div>
             <div className="ci-actions">
               <button type="button" className="ci-opt ci-none" aria-pressed={draft.none} onClick={toggleNone}>
-                None of these
+                {t(lang, "noneOfThese")}
               </button>
             </div>
           </section>
@@ -231,9 +281,11 @@ export default function CheckInWizard({ symptoms, medication }: { symptoms: Symp
               disabled={!step1Ok || otherIncomplete}
               onClick={() => set("step", 2)}
             >
-              Continue
+              {t(lang, "cont")}
             </button>
           </div>
+            </>
+          )}
         </>
       )}
 
@@ -307,10 +359,10 @@ export default function CheckInWizard({ symptoms, medication }: { symptoms: Symp
 
           <div className="ci-actions">
             <button className="btn btn--secondary" type="button" onClick={back}>
-              Back
+              {t(lang, "back")}
             </button>
             <button className="btn btn--primary" type="button" onClick={() => set("step", 3)}>
-              Review
+              {t(lang, "review")}
             </button>
           </div>
         </>
@@ -364,7 +416,7 @@ export default function CheckInWizard({ symptoms, medication }: { symptoms: Symp
 
           <div className="ci-actions">
             <button className="btn btn--secondary" type="button" onClick={back}>
-              Back
+              {t(lang, "back")}
             </button>
             <button
               className="btn btn--primary"
@@ -372,7 +424,7 @@ export default function CheckInWizard({ symptoms, medication }: { symptoms: Symp
               disabled={pending || (screening.level === "emergency" && !ack)}
               onClick={save}
             >
-              {pending ? "Saving…" : "Save check-in"}
+              {pending ? t(lang, "saving") : t(lang, "save")}
             </button>
           </div>
         </>

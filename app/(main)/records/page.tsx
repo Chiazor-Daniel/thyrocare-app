@@ -8,6 +8,9 @@ import { HEART_RATE, recentReadings } from "@/lib/sensor";
 import { STATUS_LABEL } from "@/lib/rules";
 import { RED_FLAG_LABEL } from "@/lib/red-flags";
 import LabTable from "@/components/LabTable";
+import AiAssist from "@/components/AiAssist";
+import { explainLabs } from "@/app/ai-actions";
+import { aiAvailable } from "@/lib/ai";
 import SensorSpark from "@/components/SensorSpark";
 import TrendList from "@/components/TrendList";
 import DoseStrip from "@/components/DoseStrip";
@@ -34,6 +37,7 @@ export default async function Records({
   searchParams: Promise<{ tab?: string; toast?: string; event?: string; from?: string; to?: string }>;
 }) {
   const u = await requirePatient();
+  const aiOn = await aiAvailable();
   const sp = await searchParams;
   const tab = TABS.some(([k]) => k === sp.tab) ? sp.tab! : "medication";
 
@@ -135,12 +139,12 @@ export default async function Records({
       <Toast msg={sp.toast} />
 
       <div className="wrap wrap--read">
-        <div className="sheet-links" style={{ marginBottom: 12 }}>
-          <Link className="link" href="/prepare">
-            Prepare for a visit →
-          </Link>{" "}
-          <a className="link" href={`/api/fhir/Bundle?patient=${u.id}`} download={`thyrocare-${u.id}.fhir.json`}>
-            Export my data (FHIR) →
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginBottom: 14 }}>
+          <Link className="btn btn--primary btn--small" href="/prepare">
+            Prepare for a visit
+          </Link>
+          <a className="btn btn--secondary btn--small" href={`/api/fhir/Bundle?patient=${u.id}`} download={`thyrocare-${u.id}.fhir.json`}>
+            Download my data
           </a>
         </div>
         <article className="sheet">
@@ -204,7 +208,7 @@ export default async function Records({
                   <>
                     <DoseStrip doses={doses} />
                     <p className="sheet-note" style={{ marginTop: 0 }}>
-                      Last {doses.length} doses: {doses.filter((d) => d.response_status === "taken").length} taken
+                      {doses.length === 1 ? "Last dose" : `Last ${doses.length} doses`}: {doses.filter((d) => d.response_status === "taken").length} taken
                       {doses.some((d) => d.response_status === "unanswered") &&
                         `, ${doses.filter((d) => d.response_status === "unanswered").length} not answered`}
                       .
@@ -375,6 +379,7 @@ export default async function Records({
                       )}
                     </div>
                     <LabTable rows={rows} />
+                    {ok && aiOn && <AiAssist label="Explain in plain words" action={explainLabs.bind(null, r.id)} />}
                   </section>
                 );
                 // The newest report, and any still waiting for the patient, stay open; older confirmed ones fold away.

@@ -2,8 +2,11 @@ import Link from "next/link";
 import ThyroidBust from "@/components/ThyroidBust";
 import Toast from "@/components/Toast";
 import StartCheckIn from "@/components/StartCheckIn";
+import { voiceAvailable } from "@/lib/deepgram";
 import NextDose from "@/components/NextDose";
-import { logDose } from "@/app/actions";
+import ReminderBell from "@/components/ReminderBell";
+import { snoozeView } from "@/lib/schedule";
+import { logDose, snoozeDose } from "@/app/actions";
 import { requirePatient } from "@/lib/session";
 import { db } from "@/lib/db";
 import { ensureDoseToday, fmtDate, fmtTime, getDoseToday, getMedication, latestResult, pendingResult, localDateIn, patientTimezone } from "@/lib/queries";
@@ -113,6 +116,9 @@ export default async function Thyroid({ searchParams }: { searchParams: Promise<
                 </div>
               </Link>
               <div className="v">{time || "—"}</div>
+              {med && dose && dose.response_status === "unanswered" && (
+                <ReminderBell eventId={dose.id} action={snoozeDose} {...snoozeView(dose.snoozed_until, tz)} />
+              )}
 
               {med && dose && (
                 <DoseResponse
@@ -144,7 +150,7 @@ export default async function Thyroid({ searchParams }: { searchParams: Promise<
             </Link>
           </div>
 
-          <StartCheckIn condition={condition} medication={med?.name ?? null} />
+          <StartCheckIn condition={condition} medication={med?.name ?? null} voice={voiceAvailable()} />
 
           <div className="thy-links">
             <Link href="/care/messages">

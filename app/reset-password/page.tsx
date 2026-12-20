@@ -8,7 +8,7 @@ const ERRORS: Record<string, string> = {
   invalid: "This reset link has expired or was already used. Request a new one.",
 };
 
-export const metadata: Metadata = { title: "Choose a new password · ThyroCare" };
+export const metadata: Metadata = { title: "Set your password · ThyroCare" };
 
 export default async function ResetPassword({ searchParams }: { searchParams: Promise<{ token?: string; error?: string }> }) {
   const sp = await searchParams;
@@ -16,7 +16,7 @@ export default async function ResetPassword({ searchParams }: { searchParams: Pr
   return (
     <div className="signin">
       <BrandMark />
-      <h1>Choose a new password</h1>
+      <h1>Set your password</h1>
       {!token ? (
         <p className="sub">
           This reset link is incomplete.{" "}
