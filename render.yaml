@@ -32,3 +32,9 @@ services:
         value: "1"
       - key: DEEPGRAM_API_KEY
         sync: false          # you paste this in the dashboard; it is never stored in git
+      - key: OLLAMA_URL
+        value: https://ollama.com   # hosted Ollama API instead of a local daemon
+      - key: AI_MODEL
+        value: deepseek-v4.1-flash
+      - key: OLLAMA_API_KEY
+        sync: false          # paste your Ollama API key in the dashboard

@@ -73,14 +73,14 @@ Everything is an environment variable, validated at boot (`lib/env.ts`). See `.e
 | `DEMO_MODE` | `1` shows the synthetic demo accounts; `0` is a clean install. |
 | `MFA_ENFORCED` | `1` requires an authenticator code for clinicians and administrators. |
 | `DEEPGRAM_API_KEY` | Turns on voice check-in. Audio is sent to Deepgram and never stored. |
-| `OLLAMA_URL`, `AI_MODEL`, `AI_ENABLED` | The AI helper. It hides itself if Ollama is not reachable. |
+| `OLLAMA_URL`, `AI_MODEL`, `OLLAMA_API_KEY`, `AI_ENABLED` | The AI helper. Local daemon by default; for a host without Ollama use `OLLAMA_URL=https://ollama.com`, `AI_MODEL=deepseek-v4.1-flash` and an API key. It hides itself if unreachable. |
 | `RESEND_API_KEY`, `NOTIFY_WEBHOOK_URL` | Optional outbound notices. Otherwise notices stay in the app. |
 
 ## Deploy
 
 **Render (one click).** `render.yaml` describes a Docker web service in the Frankfurt region with a
 persistent disk at `/data` for the database and uploads. In Render choose *New, Blueprint*, pick this
-repository, and paste `DEEPGRAM_API_KEY` when asked. `SESSION_SECRET` and `UPLOAD_KEY` are generated for
+repository, and paste `DEEPGRAM_API_KEY` and `OLLAMA_API_KEY` when asked. `SESSION_SECRET` and `UPLOAD_KEY` are generated for
 you. A persistent disk needs a paid plan, because free instances lose their data on restart.
 
 **Docker.**

@@ -50,6 +50,9 @@ export function summaryPrompt(i: SummaryInput) {
   ].join("\n");
 }
 
+// Ollama's hosted API (OLLAMA_URL=https://ollama.com) needs a key; a local daemon does not.
+const authHeaders = (): Record<string, string> => (env.ollamaKey ? { authorization: `Bearer ${env.ollamaKey}` } : {});
+
 let probe = { at: 0, ok: false };
 
 /** True when the local Ollama answers. Cached for 30 s so pages stay fast when it is off. */
@@ -57,7 +60,7 @@ export async function aiAvailable() {
   if (!env.aiEnabled) return false;
   if (Date.now() - probe.at < 30_000) return probe.ok;
   try {
-    const r = await fetch(`${env.ollamaUrl}/api/tags`, { signal: AbortSignal.timeout(1500) });
+    const r = await fetch(`${env.ollamaUrl}/api/tags`, { headers: authHeaders(), signal: AbortSignal.timeout(3000) });
     probe = { at: Date.now(), ok: r.ok };
   } catch {
     probe = { at: Date.now(), ok: false };
@@ -72,7 +75,7 @@ export async function askAi(user: string, opts: { system?: string; raw?: boolean
       `${env.ollamaUrl}/api/chat`,
       {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", ...authHeaders() },
         body: JSON.stringify({
           model: env.aiModel,
           stream: false,

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { labPrompt, screenAi, summaryPrompt } from "@/lib/ai";
 
 describe("AI safety screen", () => {
@@ -78,5 +78,22 @@ describe("severity stays the patient's choice", () => {
   it("drops a model-suggested severity the patient never said", () => {
     const g = groundSeverity(s, "I am very tired and my hands shake, it is moderate");
     expect(g.symptoms.map((x) => x.severity)).toEqual([null, "Moderate"]);
+  });
+});
+
+describe("hosted Ollama key", () => {
+  it("sends the key as a bearer token only when one is set", async () => {
+    vi.resetModules();
+    vi.stubEnv("OLLAMA_API_KEY", "test-key-12345");
+    const seen: Record<string, string>[] = [];
+    vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+      seen.push(init.headers as Record<string, string>);
+      return new Response(JSON.stringify({ message: { content: "ok" } }));
+    });
+    const ai = await import("@/lib/ai");
+    await ai.askAi("hi", { raw: true });
+    expect(seen[0].authorization).toBe("Bearer test-key-12345");
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
   });
 });
