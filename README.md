@@ -1,199 +1,158 @@
 # ThyroCare
 
-A patient-held thyroid record for people on levothyroxine or antithyroid
-medication, and the clinician view they explicitly share it with. Mobile-first
-web app: 3D-feel thyroid scene, daily dose and check-in, lab upload with
-confirmation, printable visit summary, FHIR export, and an audited sharing
-model.
+A patient-held thyroid record for people on levothyroxine or antithyroid medicine, and the
+clinician view they choose to share it with. Mobile-first web app built to the
+*ThyroCare Web Application Developer Specification* (v1.0).
 
-All names, medicines, symptoms and lab values in the demo are made up. This is
-a student prototype, **not a medical device**.
+> **Prototype, not a medical device.** It records what patients report. It does not diagnose,
+> prescribe, or monitor anyone in real time, and it is not an emergency service. All demo
+> names, medicines, symptoms and lab values are synthetic.
 
-## Run it
+## What it does
+
+| Area | Highlights |
+|---|---|
+| **Check-in** | Pick symptoms (with *None of these* and *Other*), severity, onset, duration, trend and context. Or **speak**: record, see your words appear live, correct them, then confirm the symptoms we suggest. Urgent and emergency red flags interrupt with a "get help now" card. |
+| **Medication** | Clinician-prescribed schedule with versioned changes, dose answers (taken / delayed / skipped / missed), next-dose countdown, and a bell to snooze or dismiss a reminder. No answer is never counted as missed. |
+| **Labs** | Upload a PDF or photo (encrypted at rest), enter TSH / FT4 / T3, confirm each value, correct as a new version. One chart per test with the lab's reference range. |
+| **Visit summary** | Printable page and a **downloadable PDF** with symptoms, dose answers, labs, a generated-on time and a "not a diagnosis" line. |
+| **Sharing** | Patient-controlled grants: choose a clinician or exchange a one-time code, pick the scope and expiry, revoke any time. A "who looked" ledger for the patient. |
+| **Clinician** | Sees only patients who shared with them. Review queue, symptom filters, new and worsening flags, adherence ring, private notes, "mark reviewed", two-way messages. |
+| **Admin roles** | Clinic administrator (staff, verification, settings) and system administrator (clinics, requests, configuration). Neither can open patient health records. |
+| **AI helper** | Plain-language lab explainer and visit summary. Blocks dose, stop-medicine and diagnosis wording, sends no name or notes, and is labelled *AI-written*. |
+| **Standards** | Read-only FHIR R4 subset (Patient, Observation, DiagnosticReport, MedicationRequest, MedicationAdministration, Bundle), OpenAPI contract, audit log of every read and write. |
+| **Languages** | English, with German-ready text resources and a language setting. |
+
+## Quick start
+
+Requires Node 22.22 (see `.nvmrc`). The database is the built-in `node:sqlite`; nothing else to install.
 
 ```sh
 cp .env.example .env.local
-npm install
+npm install            # also installs the pre-commit check
 npm run dev            # http://localhost:3000
 ```
-
-The demo dataset carries dates: a seven-day grant, a visit three days out,
-message timestamps. A demo boot renews an expired grant, but a database that has
-been clicked through for weeks carries old grants and test visits. To start from
-a clean demo, stop the server and run:
-
-```sh
-npm run demo:reset     # moves the old database to data/backups/<time>/
-npm run dev            # seeds a fresh one with today's dates
-```
-
-The reset refuses to run when the file holds real (non-demo) accounts unless you
-pass `-- --yes`, and it never deletes: the previous database is moved aside.
-
-## Starting a real install (no demo data)
-
-```sh
-DEMO_MODE=0 \
-NODE_ENV=production SESSION_SECRET=<32+ chars> UPLOAD_KEY=<32 bytes base64> \
-APP_BASE_URL=https://your.domain COOKIE_SECURE=1 MFA_ENFORCED=1 \
-BOOTSTRAP_ADMIN_EMAIL=you@yourcompany.com BOOTSTRAP_ADMIN_NAME="Your Name" \
-npm start
-```
-
-A real install starts empty: no demo people, clinic or data. With `BOOTSTRAP_ADMIN_EMAIL` set, the first
-start creates that system administrator without a password and writes a one-time setup link (valid 24 h)
-to the server log. Open it, choose a password, sign in, then follow the prompt on the admin page:
-
-1. System administrator adds the clinic or hospital, then creates its clinic administrator.
-2. The clinic administrator invites clinicians and records their registration numbers (verification).
-3. Patients register at `/register` and share with a verified clinician by choice or one-time code.
-
-Clinics that want access use `/request-access`; requests appear under System administration, Requests.
-Without `RESEND_API_KEY` or `RESET_WEBHOOK_URL` no email is sent. Administrators are shown a one-time
-link to hand over themselves, and reset links are never shown on screen to the public.
 
 Sign in with a one-click demo card on `/sign-in`:
 
 | Account | Role |
 |---|---|
-| `amara@demo.local` | Patient, daily doses and check-ins |
-| `grace@demo.local` | Patient, has shared a record |
+| `amara@demo.local` | Patient with doses, check-ins and labs |
+| `grace@demo.local` | Patient who has shared a record |
 | `adaeze@demo.local` | Clinician, Lagos Endocrine Clinic |
-| `admin@demo.local` | Clinic administrator, staff and clinic settings |
-| `ops@demo.local` | System administrator, read-only operations |
+| `admin@demo.local` | Clinic administrator |
+| `ops@demo.local` | System administrator |
 
-Patients grant record access; a clinician sees only patients who shared with
-them. Administrators have no default access to patient health data: the clinic
-administrator manages staff and settings, the system administrator sees
-aggregate counts and configuration only.
+Demo password is `DEMO_PASSWORD` (default `thyrocare-demo`). To start the demo over with fresh dates:
+`npm run demo:reset` (moves the old database aside, never deletes it).
 
-Password: `DEMO_PASSWORD` (default `thyrocare-demo`). MFA is off locally by
-default; to exercise it set `DEMO_MFA_SECRET` and `MFA_ENFORCED=1`, then run
-`npm run demo:totp`.
+### Start a real, empty install
 
-Requires Node 22.22.2 (`.nvmrc`). SQLite is the built-in `node:sqlite` module —
-no external database.
+```sh
+DEMO_MODE=0 NODE_ENV=production \
+SESSION_SECRET=<32+ chars> UPLOAD_KEY=<32 bytes, base64> \
+APP_BASE_URL=https://your.domain COOKIE_SECURE=1 MFA_ENFORCED=1 \
+BOOTSTRAP_ADMIN_EMAIL=you@example.com BOOTSTRAP_ADMIN_NAME="Your Name" \
+npm start
+```
 
-## What it does
+No demo people exist. The first boot creates the system administrator and writes a one-time setup
+link to the server log. Then: the system administrator adds a clinic and its administrator, the clinic
+administrator invites and verifies clinicians, and patients register at `/register` and share with a
+verified clinician.
 
-- **Thyroid screen** — the whole gland is visible at phone and desktop sizes,
-  with today's dose, next-dose countdown, latest TSH and a check-in action.
-- **Check-in** — three steps: symptoms (including "None of these" and
-  "Other"), onset/duration/trend/context, review. Emergency and
-  antithyroid-related red flags interrupt with a "get help now" card and are
-  stored on the entry.
-- **Labs** — upload a photo or PDF (10 MB limit), confirm the values, correct
-  them as a new version. The bundled extractor is a clearly labelled synthetic
-  demo, not OCR. Originals are encrypted at rest and never rewritten.
-- **Sensors** — a wearable gateway posts heart rate to
-  `/api/sensor/readings`; the Vitals tab shows the latest value and a live d3
-  sparkline, updated over SSE, and every reading is exported as a FHIR
-  `Observation` (LOINC 8867-4). The bundled demo source is
-  `scripts/sensor-sim.mjs`; any gateway that can POST to the endpoint with the
-  ingest key works the same way. No physical device is bundled.
-- **Records** — dose log, lab results, trends (d3 chart plus table), care
-  history filtered by event type and date range, FHIR bundle download, and a
-  safety card.
-- **Prepare for a visit** — printable summary for a 30/90/365-day window with
-  symptoms, dose answers, labs, the medication schedule, a generated
-  timestamp, a "not a diagnosis" line, and a deterministic content digest;
-  shareable with a clinician for a fixed period and scope.
-- **Clinician view** — only verified clinicians with an active grant, review
-  queue, symptom filters, new/worsening flags, adherence ring, private notes,
-  and "mark reviewed".
-- **Care connection** — a one-time code in either direction (clinician→patient
-  or patient→clinician), verified clinician identity (clinic attestation or a
-  registry adapter), an in-app notification log delivered through Resend email
-  or a webhook, a patient-visible "who has looked" ledger, two-way messages with
-  read receipts, care-team roles, visit scheduling with a post-visit note,
-  scheduler-driven expiry/visit reminders (in-process or `/api/cron/tick`),
-  renewal requests, and an explicit end-of-access receipt. See
-  [`docs/care-loop.md`](docs/care-loop.md).
-- **Real-time** — SSE pushes dose, check-in, lab, access, message and appointment
-  events. Every frame is also written to `live_events`, so the route can tail a
-  cursor across a restart or a second process; the client falls back to polling
-  when the stream is unavailable.
+## Configuration
+
+Everything is an environment variable, validated at boot (`lib/env.ts`). See `.env.example`.
+
+| Variable | Purpose |
+|---|---|
+| `SESSION_SECRET`, `UPLOAD_KEY` | Required in production. Sign sessions and encrypt lab files. |
+| `DATA_DIR` | Where the SQLite file and uploads live (a persistent disk in production). |
+| `APP_BASE_URL`, `COOKIE_SECURE` | Public address and secure cookies. |
+| `DEMO_MODE` | `1` shows the synthetic demo accounts; `0` is a clean install. |
+| `MFA_ENFORCED` | `1` requires an authenticator code for clinicians and administrators. |
+| `DEEPGRAM_API_KEY` | Turns on voice check-in. Audio is sent to Deepgram and never stored. |
+| `OLLAMA_URL`, `AI_MODEL`, `AI_ENABLED` | The AI helper. It hides itself if Ollama is not reachable. |
+| `RESEND_API_KEY`, `NOTIFY_WEBHOOK_URL` | Optional outbound notices. Otherwise notices stay in the app. |
+
+## Deploy
+
+**Render (one click).** `render.yaml` describes a Docker web service in the Frankfurt region with a
+persistent disk at `/data` for the database and uploads. In Render choose *New, Blueprint*, pick this
+repository, and paste `DEEPGRAM_API_KEY` when asked. `SESSION_SECRET` and `UPLOAD_KEY` are generated for
+you. A persistent disk needs a paid plan, because free instances lose their data on restart.
+
+**Docker.**
+
+```sh
+SESSION_SECRET=$(openssl rand -base64 32) UPLOAD_KEY=$(openssl rand -base64 32) \
+docker compose up --build -d     # app on :3000, data on a named volume
+```
+
+`docker compose --profile monitoring up` adds Prometheus and Grafana. Health check: `/api/health`.
 
 ## Scripts
 
 ```sh
-npm run dev        # development server
-npm run build      # production build
-npm start          # serve the build (plain Node host)
-npm run check      # typegen, typecheck, lint, tests with coverage
-npm run test       # tests only
-npm run demo:totp  # current TOTP code for the demo clinician
+npm run dev         # development server
+npm run build       # production build
+npm start           # serve the build
+npm run check       # typegen, typecheck, lint, tests with coverage
+npm test            # tests only
+npm run demo:reset  # fresh demo database
+npm run demo:totp   # current authenticator code for the demo clinician
 ```
 
-## Architecture
+A pre-commit hook (`.githooks/`) runs typecheck, lint and the tests. CI (`.github/workflows/ci.yml`) runs
+the full check and a Docker build.
 
-| Area | Implementation |
+## How it is built
+
+| Layer | Choice |
 |---|---|
-| Framework | Next.js 16 App Router, React 19, TypeScript strict |
-| Data | SQLite via `node:sqlite`, WAL, parameterised SQL, `lib/db.ts` |
-| Auth | Signed HMAC session cookie, scrypt passwords, TOTP MFA, session versioning |
-| Validation | zod at every action and API boundary (`lib/validation.ts`) |
-| Lab files | AES-256-GCM (`TCENC1`), streamed through an authorization check |
-| Sharing | One-time invitation codes, verified clinician identity, time-limited grants with `summary` / `labs` / `original_files` / `amend` scopes |
-| API | Read-only FHIR R4 subset under `/api/fhir/*`; gateway ingest at `POST /api/sensor/readings` |
-| Notifications | Durable `notifications` rows; Resend email, `NOTIFY_WEBHOOK_URL`, or in-app only |
-| Scheduling | `lib/scheduler.ts` interval (`SCHEDULER_ENABLED=1`) + authenticated `GET/POST /api/cron/tick` |
-| Limits and live events | Fixed-window limits in SQLite (`rate_limits`) and a durable `live_events` tail for SSE across processes |
-| Real-time | Durable `live_events` tail + in-process listener; SSE route, per-user scope |
-| Observability | pino JSON logs with redaction, Prometheus text metrics incl. §12 product gauges, `/status`, `/api/health` |
-| Resilience | Rate limits, retries with jitter, circuit breaker, non-blocking alert webhook |
-| Deployment | Multi-stage Docker image, compose with a data volume, optional Prometheus/Grafana |
+| App | Next.js 16 (App Router), React 19, TypeScript strict |
+| Data | SQLite (`node:sqlite`, WAL), parameterised SQL |
+| Auth | Signed session cookie, scrypt passwords, TOTP MFA, session versioning |
+| Validation | zod at every action and API boundary |
+| Files | AES-256-GCM encrypted lab uploads, served through an access check |
+| Charts | d3 (trend charts, live sparkline) |
+| Real time | Server-sent events with a durable event tail and polling fallback |
+| Observability | pino JSON logs with redaction, Prometheus metrics, `/status`, request ids |
+| Resilience | Rate limits, retries with backoff, circuit breaker, non-blocking alerts |
+| Tests | Vitest: unit, integration, property and fuzz tests (189 tests) |
 
-Request flow: `proxy.ts` adds a request id, an access log line and security
-headers (never auth), pages and actions re-check identity and grant scope on
-every call, and every read/write lands in `audit_events`.
+Every page and action re-checks identity and grant scope; `proxy.ts` only adds request ids and
+security headers.
 
-## Docker
-
-```sh
-SESSION_SECRET=$(openssl rand -base64 32) \
-UPLOAD_KEY=$(openssl rand -base64 32) \
-docker compose up --build -d
 ```
-
-App on `:3000`, data on the `thyrocare-data` volume, healthcheck on
-`/api/health`. `docker compose --profile monitoring up` adds Prometheus and
-Grafana.
+app/          routes, server actions, API handlers
+components/   UI building blocks (icons, charts, check-in, voice, reminders)
+lib/          domain logic: access, rules, schedule, FHIR, AI, voice, report, i18n
+tests/        unit, integration, property and fuzz tests
+docs/         architecture, FHIR, threat model, runbook, rubric, design notes
+```
 
 ## Documentation
 
-- [`docs/architecture.md`](docs/architecture.md) — context, request path and ER diagrams
-- [`docs/care-loop.md`](docs/care-loop.md) — the clinician–patient connection, identity rule, codes, notifications, lifecycle
-- [`docs/openapi.yaml`](docs/openapi.yaml) — OpenAPI 3.1 contract for `/api/*`
-- [`docs/threat-model.md`](docs/threat-model.md) — assets, STRIDE, residual risks
-- [`docs/fhir.md`](docs/fhir.md) — endpoints, scopes, mapping, limits
-- [`docs/runbook.md`](docs/runbook.md) — env, backup, restore, key rotation, troubleshooting
-- [`docs/rubric.md`](docs/rubric.md) — claim → code → test → command
-- [`docs/test-report.md`](docs/test-report.md) — latest results and manual checks
+- [`docs/architecture.md`](docs/architecture.md): context, request path, ER diagram
+- [`docs/openapi.yaml`](docs/openapi.yaml): OpenAPI 3.1 contract for `/api/*`
+- [`docs/fhir.md`](docs/fhir.md): endpoints, scopes, mapping, limits
+- [`docs/threat-model.md`](docs/threat-model.md): assets, STRIDE, residual risks
+- [`docs/runbook.md`](docs/runbook.md): environment, backup, restore, key rotation
+- [`docs/care-loop.md`](docs/care-loop.md): the clinician-patient connection in detail
+- [`docs/rubric.md`](docs/rubric.md): requirement, code, test and command for each claim
+- [`docs/test-report.md`](docs/test-report.md): results and manual checks
+- [`docs/design/`](docs/design): design system, UX review, screenshots
 
-## Limitations
+## Known limitations
 
-- Demo, not a medical device: no OCR, no prescribing, and no push channel to a
-  phone. Notices go to email (Resend), a JSON webhook, or the in-app inbox.
-- SQLite is one file. Rate limits and the event tail are in the database, so a
-  restart or a second process on the same database converges; hosts that do not
-  share the database still need a shared store (Redis) for limits and events.
-- Password reset posts to `RESET_WEBHOOK_URL`, otherwise sends through Resend
-  when configured; with neither, local dev shows the link. MFA recovery codes are
-  not implemented — clearing `mfa_secret` is an operator task.
-- FHIR is a structural subset, not HL7-validator certified.
-- CSP is report-only; enforcing it needs nonces.
-- The scheduler is opt-in (`SCHEDULER_ENABLED=1`) and every tick is idempotent;
-  without it, or without a caller for `/api/cron/tick`, notices are raised on the
-  next page load.
-- Email needs `RESEND_API_KEY` + `NOTIFY_FROM`; a generic JSON webhook also works.
-  Without either, notices are in-app only and marked that way.
-- Clinician identity is a clinic attestation by default. Set
-  `CLINICIAN_VERIFY_URL` to use an external registry; a refusal blocks the grant.
-- Messages are one thread per patient/clinician pair. A care team can include
-  several clinicians, each with a role; one live grant per pair is deliberate.
-- Rate limits and the event tail are durable in SQLite, so a restart or a second
-  process on the same database converges. Hosts that do not share the database
-  still need Redis (or another shared store) for cross-host limits and events.
-- Metrics and the in-process listener remain per-process; the SSE route tails the
-  durable event table, so pages still converge.
+- **SQLite is one file.** The specification recommends PostgreSQL for production. This build uses SQLite
+  on a persistent disk, which suits a single-instance pilot. Moving to Postgres is the next release.
+- **Not a medical device.** No OCR (lab values are typed and confirmed), no prescribing, no push
+  notifications; reminders and notices live in the app, with optional email or webhook.
+- **AI and voice use outside services** (Ollama model, Deepgram). Use synthetic data until a data-protection
+  review is done, as the specification requires.
+- FHIR is a structural subset, not HL7-validator certified. The content security policy is report-only.
+- Password recovery email needs `RESEND_API_KEY` or `RESET_WEBHOOK_URL`; MFA recovery codes are not built.
+- Only the check-in screens are translated into German so far.

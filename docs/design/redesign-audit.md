@@ -91,7 +91,7 @@ Production build on port 3100/3101 against disposable SQLite `.backup` copies (`
   redirects, or console errors.
 - **Interaction / permission walkthrough:** **74/74 checks passed** on the final build (see
   `docs/test-report.md` for categories).
-- **Clean captures:** 42 images in `docs/design-review/`:
+- **Clean captures:** 42 images in `docs/design/screens/`:
   - Patient: `thyroid-320/390/768/1280`, `thyroid-grace-390/1280`, `journal-390`,
     `records-medication-390`, `records-labs-390`, `records-lab-upload-390`,
     `records-lab-report-320`, `prepare-390`, `prepare-visits-390`, `prepare-visit-new-390`,

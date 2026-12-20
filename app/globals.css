@@ -2113,3 +2113,4 @@ button.vc-mic:hover { transform: scale(1.05); }
   .shell > .tabs[data-collapsed="true"] .rail-user { justify-content: center; padding: 0 0 4px; }
   .shell > .tabs[data-collapsed="true"] .rail-care { padding-top: 10px; }
 }
+@media (min-width: 900px) { .shell > .tabs .rail-care, .shell > .tabs .rail-foot { align-self: stretch; } }

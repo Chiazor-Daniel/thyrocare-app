@@ -1,3 +1,22 @@
+# Test report — 2026-12-20 (latest)
+
+Command: `npm run check`, then `npm run build`, then a Docker run against an empty root-owned disk.
+
+| Stage | Result |
+|---|---|
+| Typecheck, lint | no errors, no warnings |
+| Tests | **33 files, 189 tests, all passing** (unit, integration, property, fuzz) |
+| Coverage, `lib/**` | statements 86.5%, branches 72.5%, functions 88.7%, lines 89.9% |
+| Production build | pass |
+| Docker image | builds; starts as the app user on a root-owned `/data`; health 200; demo sign-in and PDF download work |
+
+New this round: voice check-in parsing, AI safety screen and prompts, PDF report, German text resources,
+daylight-saving and reminder-snooze tests, and fuzz tests over every input boundary
+(`tests/property/fuzz.test.ts`). Browser checks covered the voice flow, in-place messaging, reminder
+bell, collapsible sidebar and the pick-then-page flows.
+
+---
+
 # Test report — 2026-12-11
 
 Environment: Linux, Node 22.22.2, npm, Vitest 5 (v8 coverage, forks pool).
@@ -262,7 +281,7 @@ was separately verified to redirect to `/thyroid` with dark shell and layered bo
 - `prefers-reduced-motion: reduce`: page animation `none`, transition `0s`.
 - Print media on `/prepare/preview`: tabs/topbar hidden, white background, width remains 390px
   with no horizontal overflow.
-- 27 clean dark production screenshots in `docs/design-review/`.
+- 27 clean dark production screenshots in `docs/design/screens/`.
 
 ### Not covered
 
@@ -366,7 +385,7 @@ SQLite state.
 
 ### Visual evidence
 
-42 clean viewport captures in `docs/design-review/` covering public/auth, patient home at
+42 clean viewport captures in `docs/design/screens/` covering public/auth, patient home at
 320/390/768/1280, Grace pending-lab home, journal, records, dedicated lab upload/report, Prepare,
 Visits, Add visit, preview, medications, check-in, settings, Care access/share/messages/updates,
 clinician worklist/invite/messages/updates/record tabs/denied, clinic-admin tabs, system-admin

@@ -45,3 +45,6 @@ next-env.d.ts
 
 # local data
 data/
+
+# local browser-tool captures
+/.playwright-mcp/

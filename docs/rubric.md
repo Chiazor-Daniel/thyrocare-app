@@ -73,8 +73,8 @@ Each row is checkable: open the file, run the test file, or run the command.
 
 | Claim | Evidence | Command |
 |---|---|---|
-| Unit, integration and property tests | 17 unit files, 1 integration, 1 property (111 tests) | `npm run test:ci` |
-| Coverage threshold on `lib/**` | 90% statements / 93% lines overall | `npm run test:ci` |
+| Unit, integration, property and fuzz tests | 33 files, 189 tests | `npm run test:ci` |
+| Coverage threshold on `lib/**` | 86% statements / 90% lines overall | `npm run test:ci` |
 | Results recorded | `docs/test-report.md` | review |
 
 ## CI/CD and deployment

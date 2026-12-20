@@ -29,7 +29,8 @@ const schema = z.object({
   CLINICIAN_VERIFY_URL: z.url().optional(),
   CLINICIAN_VERIFY_TOKEN: z.string().optional(),
   RESET_WEBHOOK_URL: z.url().optional(),
-  APP_BASE_URL: z.url().default("http://localhost:3000"),
+  // RENDER_EXTERNAL_URL is set by Render, so a fresh deploy knows its own address.
+  APP_BASE_URL: z.url().default(process.env.RENDER_EXTERNAL_URL ?? "http://localhost:3000"),
   // First system administrator on a clean install (DEMO_MODE=0). The one-time
   // setup link is written to the server log; see lib/db.ts ensureBootstrapAdmin.
   BOOTSTRAP_ADMIN_EMAIL: z.email().optional(),

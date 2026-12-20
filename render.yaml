@@ -1,0 +1,34 @@
+# Render Blueprint: one Docker web service with a persistent disk for the SQLite database and uploads.
+# Deploy: Render dashboard -> New -> Blueprint -> pick this repository.
+services:
+  - type: web
+    name: thyrocare
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: starter            # a persistent disk needs a paid plan; free instances lose data on restart
+    region: frankfurt        # EU region, as the specification asks for health data
+    healthCheckPath: /api/health
+    autoDeploy: true
+    disk:
+      name: thyrocare-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATA_DIR
+        value: /data
+      - key: SESSION_SECRET
+        generateValue: true  # random 256-bit value
+      - key: UPLOAD_KEY
+        generateValue: true  # random 256-bit value, used to encrypt lab files
+      - key: COOKIE_SECURE
+        value: "1"
+      - key: MFA_ENFORCED
+        value: "0"
+      - key: DEMO_MODE
+        value: "1"           # one-click synthetic demo accounts; set to 0 for a real, empty install
+      - key: SCHEDULER_ENABLED
+        value: "1"
+      - key: DEEPGRAM_API_KEY
+        sync: false          # you paste this in the dashboard; it is never stored in git

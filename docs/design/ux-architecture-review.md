@@ -156,7 +156,7 @@ No new tables are required: `notifications`, `patient_messages`, `share_grants`,
   message alerts into its unread count; marking one patient conversation read cleared every thread;
   desktop worklist rows mis-aligned the review pill; mobile clinician nav and system-admin tabs
   clipped their last item; API links in system admin triggered 404 prefetches.
-- Clean screenshots: 42 captures in `docs/design-review/`.
+- Clean screenshots: 42 captures in `docs/design/screens/`.
 - Limits: ad hoc Playwright checks rather than checked-in E2E; no screen-reader, physical-device or
   clinician usability study; no per-row notification read or push provider added.
 
@@ -206,5 +206,5 @@ instead of multiple independent cards:
 - Updated walkthrough: **84/84 checks**, including sidebar active-state assertions, no duplicate
   desktop Care bar, and one-workspace (zero `.card`, at most one `.sheet`) assertions for Access,
   Prepare, Medications and Profile.
-- 42 screenshots refreshed in `docs/design-review/`; landing images cache-busted under
+- 42 screenshots refreshed in `docs/design/screens/`; landing images cache-busted under
   `public/landing/*-20261218.webp`.

@@ -89,7 +89,7 @@ multiple floating cards.
 - Follow-up verification on 2026-12-18: sidebar active-state regression fixed (only the visited
   destination is highlighted); desktop duplicate Care tab bar removed; one-workspace assertions
   added for Access, Prepare, Medications and Profile; all matrix and walkthrough checks re-run.
-- Screenshots: **42 clean captures** in `docs/design-review/` (refreshed for the one-workspace
+- Screenshots: **42 clean captures** in `docs/design/screens/` (refreshed for the one-workspace
   layout).
 - Working database preserved. No `demo:reset`; destructive checks ran only on disposable copies.
 
