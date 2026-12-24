@@ -13,17 +13,13 @@ export default async function Start() {
 
   return (
     <main className="page">
-      <header className="topbar">
-        <Link className="back" href="/thyroid">
-          ← Thyroid
-        </Link>
+      <header className="page-head">
+        <div>
+          {done > 0 && <Link className="back" href="/thyroid">← Home</Link>}
+          <h1 className="page-title">{done === 0 ? `Welcome, ${u.display_name.split(" ")[0]}` : done === steps.length ? "You are all set" : "Getting started"}</h1>
+          <p className="page-sub">{done === steps.length ? "Your record keeps building from here." : done === 0 ? "Four short steps, in any order. You can stop and come back." : `${done} of ${steps.length} done.`}</p>
+        </div>
       </header>
-      <h1 className="page-title">{done === 0 ? `Welcome, ${u.display_name.split(" ")[0]}` : done === steps.length ? "You're all set" : "Getting started"}</h1>
-      <p className="page-sub">
-        {done === steps.length
-          ? "Everything is in place. Your record keeps building from here."
-          : "Four steps turn an empty record into one your clinician can use. Do them in any order."}
-      </p>
       <div className="wrap wrap--read">
         <div className="steps-meter" role="progressbar" aria-valuemin={0} aria-valuemax={steps.length} aria-valuenow={done} aria-label="Setup progress">
           <i style={{ width: `${(done / steps.length) * 100}%` }} />
@@ -36,16 +32,14 @@ export default async function Start() {
               </span>
               <div className="start-body">
                 <h2>{s.title}</h2>
-                <p>{s.why}</p>
+                {!s.done && <p>{s.why}</p>}
               </div>
-              <Link className={`btn btn--small ${s === next ? "btn--primary" : "btn--secondary"}`} href={s.href}>
-                {s.done ? "View" : s.cta}
-              </Link>
+              {!s.done && <Link className={`btn btn--small ${s === next ? "btn--primary" : "btn--secondary"}`} href={s.href}>{s.cta}</Link>}
             </li>
           ))}
         </ol>
         <p className="tiny">
-          ThyroCare records what you report. It does not diagnose, advise on doses or replace your clinician. Nobody sees your record until you share it.
+          Nobody sees your record until you share it. ThyroCare does not diagnose or advise on doses.
         </p>
       </div>
     </main>

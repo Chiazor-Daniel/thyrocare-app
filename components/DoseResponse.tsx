@@ -1,22 +1,28 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
+import Icon from "@/components/Icon";
 import IconButton from "@/components/IconButton";
 
 const STATUSES = ["taken", "delayed", "skipped", "missed"] as const;
-const LABEL: Record<string, string> = { taken: "Taken", delayed: "Delayed", skipped: "Skipped", missed: "Missed" };
+const LABEL: Record<string, string> = { taken: "Taken", delayed: "Took it late", skipped: "Skipped it", missed: "Missed it" };
+const NOUN: Record<string, string> = { taken: "taken", delayed: "taken late", skipped: "skipped", missed: "missed" };
+const OTHER = STATUSES.filter((s) => s !== "taken");
 
 type Props = {
   eventId: number;
   current: string | null;
   recordedAt: string | null;
   action: (formData: FormData) => Promise<void>;
+  /** The dose time has passed and nobody has answered: this is the thing to do now. */
+  due?: boolean;
 };
 
 /** Today's dose: quick record, then a checked state with an Edit that asks before overwriting. */
-export default function DoseResponse({ eventId, current, recordedAt, action }: Props) {
+export default function DoseResponse({ eventId, current, recordedAt, action, due = false }: Props) {
   const answered = current !== null && STATUSES.includes(current as (typeof STATUSES)[number]);
   const [editing, setEditing] = useState(!answered);
+  const [other, setOther] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -56,15 +62,25 @@ export default function DoseResponse({ eventId, current, recordedAt, action }: P
     <>
       {editing ? (
         <div className="dose">
-          <div className="seg">
-            {STATUSES.map((s) => (
-              <button key={s} type="button" aria-pressed={current === s} disabled={saving} onClick={() => choose(s)}>
-                {LABEL[s]}
+          {!answered && (
+            <div className="dose-main">
+              <button type="button" className={`btn ${due ? "btn--primary" : "btn--secondary"}`} disabled={saving} onClick={() => choose("taken")}>
+                <Icon name="check" size={18} /> {saving ? "Saving…" : "Mark as taken"}
               </button>
-            ))}
-          </div>
-          {answered && (
-            <IconButton icon="x" label="Cancel" className="dose-cancel" onClick={() => setEditing(false)} />
+              <button type="button" className="btn btn--ghost" aria-expanded={other} disabled={saving} onClick={() => setOther((o) => !o)}>
+                Something else
+              </button>
+            </div>
+          )}
+          {(answered || other) && (
+            <div className="dose-other">
+              {(answered ? STATUSES : OTHER).map((s) => (
+                <button key={s} type="button" className="chip-btn" aria-pressed={current === s} disabled={saving} onClick={() => choose(s)}>
+                  {LABEL[s]}
+                </button>
+              ))}
+              {answered && <IconButton icon="x" label="Keep it as it is" onClick={() => setEditing(false)} />}
+            </div>
           )}
         </div>
       ) : (
@@ -91,8 +107,8 @@ export default function DoseResponse({ eventId, current, recordedAt, action }: P
       >
         <h2 id={titleId}>Change today&apos;s dose?</h2>
         <p>
-          Today is recorded as {LABEL[current ?? ""] ?? "no response"}
-          {recordedAt ? ` at ${recordedAt}` : ""}. Changing it to {LABEL[pending ?? ""] ?? "another status"} replaces that record.
+          Today is recorded as {NOUN[current ?? ""] ?? "not answered"}
+          {recordedAt ? ` at ${recordedAt}` : ""}. The new answer replaces it.
         </p>
         <div className="confirm-actions">
           <button
@@ -109,7 +125,7 @@ export default function DoseResponse({ eventId, current, recordedAt, action }: P
             <input type="hidden" name="eventId" value={eventId} />
             <input type="hidden" name="status" value={pending ?? ""} />
             <button className="btn btn--primary" type="submit" disabled={saving}>
-              {saving ? "Saving…" : `Change to ${LABEL[pending ?? ""] ?? ""}`}
+              {saving ? "Saving…" : `Change to ${NOUN[pending ?? ""] ?? ""}`}
             </button>
           </form>
         </div>

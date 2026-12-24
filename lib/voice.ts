@@ -31,7 +31,8 @@ export function normaliseSuggestion(raw: unknown, allowed: string[]): VoiceSugge
       onset: (ONSET_CHOICES as readonly string[]).includes(s.onset ?? "") ? (s.onset as string) : null,
     });
   }
-  const other = parsed.data.other?.trim().slice(0, 80) || null;
+  const said = parsed.data.other?.trim().slice(0, 80);
+  const other = said ? said[0]!.toUpperCase() + said.slice(1) : null;
   return { symptoms, other };
 }
 

@@ -12,4 +12,10 @@ describe("PDF visit summary", () => {
     const pdf = await buildReportPdf({ id: 999, display_name: "No Records" }, 30);
     expect(pdf.subarray(0, 5).toString("latin1")).toBe("%PDF-");
   });
+
+  it("leaves out what the patient left out", async () => {
+    const all = await buildReportPdf({ id: 1, display_name: "Emma Clarke" }, 365);
+    const noLabs = await buildReportPdf({ id: 1, display_name: "Emma Clarke" }, 365, ["symptoms", "doses"]);
+    expect(noLabs.length).toBeLessThan(all.length);
+  });
 });

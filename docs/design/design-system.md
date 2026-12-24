@@ -30,35 +30,28 @@ video as its focal identity.
 ## Typography and layout
 
 - **Plus Jakarta Sans** (400/500/600/700); tight display tracking, 16px / 1.45 body copy.
-- **Phone:** 640px shell max-width; sticky bottom navigation is **Thyroid · Journal · Records ·
-  Care · Account**. Care aggregates unread Messages + Updates badges.
-- **Desktop (≥900px):** the navigation becomes a 232px left rail. Primary items are Thyroid,
-  Journal, Records; a **Care** group holds Access, Messages, Updates and Prepare visit. The rail
-  footer carries identity + sign out. The identity block links to Profile/settings. The mobile-only
-  Care item is hidden.
+- **Phone:** 640px shell max-width; sticky bottom navigation is **Home · Timeline · Records ·
+  Care · Account**. The Care badge counts unread messages; the bell counts everything else.
+- **Desktop (≥900px):** the navigation becomes a 232px left rail. Primary items are Home, Timeline
+  and Records; a **Care** group holds Sharing, Messages and Visits. The rail footer carries identity
+  and sign out, and links to Account. The bell sits top right.
 - **Tablet:** remains on the phone-style shell with the 768px-wide Thyroid anatomy stage; dense
   clinician/admin workspaces use responsive single-column layouts until the desktop rail appears.
 - **Reading pages:** 640–680px column for care, prepare, settings and admin.
 - **Record/worklist pages:** up to 1080px; clinician Overview uses two columns only at ≥900px.
-- **Record header:** patient name, grant scope, expiry progress, last-reviewed copy and actions
-  live above the record tabs rather than inside a card stack.
+- **Page header (`.page-head`):** back link, title, one line of context, and at most two actions. Every
+  page uses it.
 
 ## Navigation and page patterns
 
-- **Care tabs (`CareNav`):** Access · Messages · Updates, with per-destination unread counts.
-  Used on phone/tablet care pages, including the share-access workflow. Hidden at desktop width
-  because the rail already provides the same three destinations — no duplicate tab bar.
-- **Route-accurate active state:** only the visited destination is highlighted. Messages/Updates no
-  longer leave Access active; Thyroid remains active on Medications, Check-in and Start; the
-  desktop rail identity links to Profile and highlights there.
-- **One workspace per task:** a page's primary job lives in one continuous `.sheet` with internal
-  sections separated by rules, not multiple floating cards. Shared access, Prepare, Visits,
-  Medications, Profile, Records, Lab report, Visit summary, clinician record tabs and both admin
-  workspaces follow this pattern. Contextual secondary material (next visit, past access, record
-  views, schedule edit, original files, version history) is nested inside that sheet.
-- **Clinician header + nav (`ClinicianHeader`, `ClinicianNav`):** shared staff chrome with live
-  state and Worklist · Messages · Updates · Invite / claim. Worklist stays active while viewing a
-  patient record.
+- **Care tabs (`CareNav`):** Sharing · Messages · Visits. Phone and tablet only; the desktop rail
+  already lists the same three.
+- **Route-accurate active state:** only the visited destination is highlighted. Home stays active on
+  Medications, Check-in and Getting started.
+- **Flat pages:** sections separated by space and rules. A card only for something you act on as a unit.
+- **Clinicians share the shell (`BottomTabs`):** Patients · Messages · Add patient, plus Account. The
+  patient list leads with what is new since the last review; the record opens on the timeline.
+- **Pick first, then the form:** a choice that changes a form is its own step (sharing, codes, check-in).
 - **In-page tabs (`record-tabs`):** underlined, horizontally scrollable on narrow screens. Used
   for the seven clinician patient-record domains, clinic-admin staff/invite/settings, and
   system-admin accounts/onboarding/configuration. Labels stay short enough that all tabs fit at

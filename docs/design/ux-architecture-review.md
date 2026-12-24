@@ -1,5 +1,7 @@
 # ThyroCare UX architecture review
 
+> **Historical.** Written before the December 2026 redesign. Current patterns: `design-system.md`; current screens: `screens/`.
+
 Updated: 2026-12-17 · branch `design/task-first-experience`
 
 ## 1. Current UX assessment

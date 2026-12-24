@@ -5,7 +5,7 @@ Command: `npm run check`, then `npm run build`, then a Docker run against an emp
 | Stage | Result |
 |---|---|
 | Typecheck, lint | no errors, no warnings |
-| Tests | **33 files, 189 tests, all passing** (unit, integration, property, fuzz) |
+| Tests | **36 files, 200 tests, all passing** (unit, integration, property, fuzz) |
 | Coverage, `lib/**` | statements 86.5%, branches 72.5%, functions 88.7%, lines 89.9% |
 | Production build | pass |
 | Docker image | builds; starts as the app user on a root-owned `/data`; health 200; demo sign-in and PDF download work |

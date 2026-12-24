@@ -13,12 +13,13 @@ import {
   daysUntil,
   ensureGrantNotices,
   grantStatus,
-  grantRemainingPct,
   openInvites,
   unreadMessages,
   viewsForPatient,
 } from "@/lib/care";
-import { deliverPending, grantNoticeFor, unreadNonMessageNotificationCount } from "@/lib/notify";
+import { deliverPending, grantNoticeFor } from "@/lib/notify";
+import { patientTimezone } from "@/lib/queries";
+import { fmtFullDate, fmtStamp } from "@/lib/when";
 import Toast from "@/components/Toast";
 import ConfirmSubmit from "@/components/ConfirmSubmit";
 import CareNav from "@/components/CareNav";
@@ -27,31 +28,29 @@ import type { ShareGrantRow } from "@/lib/types";
 type GrantRow = ShareGrantRow & { clinician: string; title: string | null; clinic_name: string | null };
 
 const SCOPE_NAMES: Record<string, string> = {
-  summary: "Summary",
-  labs: "Lab results",
-  original_files: "Original lab files",
-  amend: "Medication changes",
+  summary: "Check-ins and doses",
+  labs: "lab results",
+  original_files: "original files",
+  amend: "dose schedule changes",
 };
 
 const ROLE_LABEL: Record<string, string> = {
-  primary: "Primary clinician",
+  primary: "Main clinician",
   specialist: "Specialist",
-  other: "Care team",
+  other: "Other care team",
   clinician: "Clinician",
 };
 
 const scopeText = (g: { scope_json: string }) => {
   try {
     const s = JSON.parse(g.scope_json).scope as Scope[];
-    return s.map((x) => SCOPE_NAMES[x] ?? x).join(" · ");
+    return s.map((x) => SCOPE_NAMES[x] ?? x).join(", ");
   } catch {
-    return "Summary";
+    return SCOPE_NAMES.summary;
   }
 };
 
-const shortDate = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
-const deliveryText = (status: string) =>
-  status === "sent" ? "sent" : status === "failed" ? "failed" : status === "pending" ? "queued" : "in-app only";
+const initials = (name: string) => name.replace(/^Dr\.? /, "").split(" ").map((w) => w[0]).slice(0, 2).join("");
 
 export default async function CareAccess({ searchParams }: { searchParams: Promise<{ toast?: string; error?: string }> }) {
   const u = await requirePatient();
@@ -74,181 +73,134 @@ export default async function CareAccess({ searchParams }: { searchParams: Promi
   const invites = openInvites(u.id);
   const views = viewsForPatient(u.id, 20);
   const messagesUnread = unreadMessages(u.id);
-  const updatesUnread = unreadNonMessageNotificationCount(u.id);
+  const tz = patientTimezone(u.id);
 
+  const date = (iso: string) => fmtFullDate(iso, tz);
   return (
     <main className="page">
-      <header className="topbar">
-        <Link className="back" href="/thyroid">← Thyroid</Link>
+      <header className="page-head">
+        <div>
+          <h1 className="page-title">Sharing</h1>
+          <p className="page-sub">{active.length ? "You decide who sees your record, and for how long." : "Nobody can see your record right now."}</p>
+        </div>
+        {active.length > 0 && <Link className="btn btn--secondary btn--small btn--inline" href="/care/access/new">Add someone</Link>}
       </header>
-      <h1 className="page-title">Shared access</h1>
-      <p className="page-sub">Choose who can open your record, what they can see, and for how long. You stay in control.</p>
       <div className="wrap wrap--read">
-        <CareNav messages={messagesUnread} updates={updatesUnread} />
+        <CareNav messages={messagesUnread} />
         <Toast msg={sp.toast} />
         {sp.error && <div className="toast toast--error" role="alert">{sp.error}</div>}
 
-        <article className="sheet access-sheet" id="care-team">
-          <header className="sheet-head access-sheet-head">
-            <div>
-              <h2 className="section-title">Access to your record</h2>
-              <p className="tiny">Only the people listed here can open your record, within the scope and dates shown.</p>
-            </div>
-            <Link className="btn btn--primary btn--small" href="/care/access/new">
-              {active.length ? "Share access" : "Share your record"}
-            </Link>
-          </header>
+        {active.length === 0 && (
+          <div className="blank">
+            <h2>Bring your clinician in</h2>
+            <p>They see your check-ins, doses and, if you choose, your labs. You set an end date and can stop it at any time.</p>
+            <Link className="btn btn--primary" href="/care/access/new">Share your record</Link>
+          </div>
+        )}
 
-          <section className="sheet-sec" aria-labelledby="active-access-heading">
-            <div className="section-head">
-              <div>
-                <h2 id="active-access-heading" className="section-title">Active access</h2>
-                <p className="tiny">People who can currently open your shared record.</p>
-              </div>
-              <span className="count-badge">{active.length}</span>
-            </div>
-
-            {active.length === 0 ? (
-              <div className="empty-state">
-                <p>No one can open your record right now. Use the button above to share it with a clinician you trust.</p>
-              </div>
-            ) : (
-              active.map((g) => {
-                const grantViews = views.filter((v) => v.grant_id === g.id);
-                const expiringSoon = daysUntil(g.expires_at) <= 3;
-                return (
-                  <div className="grant" key={g.id} id={`grant-${g.id}`}>
-                    <div className="grant-main">
-                      <div className="grant-title">
-                        <h3>{g.clinician}</h3>
-                        {g.clinic_name && <span className="muted"> · {g.clinic_name}</span>}
-                      </div>
-                      <p className="small">{ROLE_LABEL[g.role ?? "clinician"] ?? "Clinician"} · {scopeText(g)}</p>
-                      <p className={expiringSoon ? "tiny grant-expiring" : "tiny"}>
-                        {daysLeftLabel(g.expires_at)} · until {shortDate(g.expires_at)}{expiringSoon ? " · renew below" : ""}
-                      </p>
-                      <div className="meter" aria-hidden="true"><i style={{ width: `${grantRemainingPct(g.created_at, g.expires_at)}%` }} /></div>
-                      {grantViews.length > 0 && <p className="tiny">Last opened {shortDate(grantViews[0].viewed_at)}</p>}
-                      <details className="manage" open={expiringSoon || undefined}>
-                        <summary className="link">Change role or renew</summary>
-                        <form action={setGrantRoleAction} className="inline-form">
-                          <input type="hidden" name="grantId" value={g.id} />
-                          <select className="input" name="role" defaultValue={g.role ?? "clinician"} aria-label="Care-team role">
-                            <option value="primary">Primary clinician</option>
-                            <option value="specialist">Specialist</option>
-                            <option value="other">Care team</option>
-                            <option value="clinician">Clinician</option>
-                          </select>
-                          <button className="btn btn--secondary btn--small" type="submit">Save role</button>
-                        </form>
-                        <form action={renewGrant} className="inline-form">
-                          <input type="hidden" name="grantId" value={g.id} />
-                          <select className="input" name="days" defaultValue="7" aria-label="Renewal length">
-                            <option value="7">+7 days</option>
-                            <option value="30">+30 days</option>
-                            <option value="90">+90 days</option>
-                          </select>
-                          <button className="btn btn--secondary btn--small" type="submit">Renew</button>
-                        </form>
-                      </details>
-                    </div>
-                    <div className="grant-side">
-                      <span className="pill pill--live">Active</span>
-                      <ConfirmSubmit
-                        action={revokeGrant}
-                        fields={{ grantId: g.id }}
-                        title={`End ${g.clinician}'s access?`}
-                        body="They lose the record at once and are notified. A file they already downloaded cannot be recalled."
-                        confirm="End access"
-                        trigger="End access"
-                        className="btn btn--danger btn--small"
-                      />
-                    </div>
-                  </div>
-                );
-              })
-            )}
-            {active.length > 0 && (
-              <p className="tiny sheet-note">Ending access stops future access immediately. An open record becomes unavailable and the clinician is notified.</p>
-            )}
-            {past.length > 0 && (
-              <details className="past-grants">
-                <summary>Past access ({past.length})</summary>
-                <div className="past-grants-list">
-                  {past.map((g) => {
-                    const status = grantStatus(g);
-                    const receipt = grantNoticeFor(u.id, g.id);
-                    return (
-                      <div className="past-grant" key={g.id}>
-                        <div><b>{g.clinician}</b>{g.clinic_name ? <span> · {g.clinic_name}</span> : null}</div>
-                        <div className="tiny">{scopeText(g)}</div>
-                        <div className="tiny">
-                          {status === "revoked"
-                            ? `Ended ${shortDate(g.revoked_at as string)}${g.end_reason === "replaced" ? " (replaced)" : ""}${
-                                receipt ? ` · notice ${deliveryText(receipt.delivery_status)}` : ""
-                              }`
-                            : `Expired ${shortDate(g.expires_at)}`}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </details>
-            )}
-          </section>
-
-          {invites.length > 0 && (
-            <section className="sheet-sec" aria-labelledby="codes-heading">
-              <div className="section-head">
+        {active.map((g) => {
+          const seen = views.find((v) => v.grant_id === g.id);
+          const soon = daysUntil(g.expires_at) <= 3;
+          return (
+            <article className="person" key={g.id} id={`grant-${g.id}`}>
+              <header>
+                <span className="avatar" aria-hidden="true">{initials(g.clinician)}</span>
                 <div>
-                  <h2 id="codes-heading" className="section-title">Codes you created</h2>
-                  <p className="tiny">Single use, valid for 48 hours. The code itself cannot be shown again.</p>
+                  <h2>{g.clinician}</h2>
+                  <p>{[g.role && g.role !== "clinician" ? ROLE_LABEL[g.role] : g.title, g.clinic_name].filter(Boolean).join(", ")}</p>
                 </div>
-              </div>
-              {invites.map((i) => (
-                <div className="row" key={i.id}>
-                  <div className="t">
-                    <div className="l">{scopeText(i)}</div>
-                    <div className="s">{i.days} day{i.days === 1 ? "" : "s"} of access · valid until {shortDate(i.expires_at)}</div>
-                  </div>
-                  <form action={cancelShareInvite}>
-                    <input type="hidden" name="inviteId" value={i.id} />
-                    <button className="btn btn--secondary btn--small" type="submit">Cancel</button>
-                  </form>
-                </div>
-              ))}
-            </section>
-          )}
-
-          {views.length > 0 && (
-            <section className="sheet-sec" id="views" aria-labelledby="views-heading">
-              <details className="sheet-disclosure">
-                <summary>
-                  <span>
-                    <b id="views-heading" className="section-title">Who has looked</b>
-                    <small className="tiny">A receipt is recorded each day a clinician opens your shared record.</small>
-                  </span>
-                  <span className="count-badge">{views.length}</span>
-                </summary>
-                <div className="sheet-disclosure-body">
-                  {views.map((v) => (
-                    <div className="row" key={`${v.grant_id}-${v.viewed_day}`}>
-                      <div className="t">
-                        <div className="l">{v.clinician}</div>
-                        <div className="s">{shortDate(v.viewed_at)}</div>
+              </header>
+              <dl>
+                <div><dt>Can see</dt><dd>{scopeText(g)}</dd></div>
+                <div><dt>Until</dt><dd className={soon ? "soon" : undefined}>{date(g.expires_at)}, {daysLeftLabel(g.expires_at)}</dd></div>
+                <div><dt>Last opened</dt><dd>{seen ? date(seen.viewed_at) : "Not opened yet"}</dd></div>
+              </dl>
+              <div className="person-actions">
+                <Link className="btn btn--secondary btn--small" href={`/care/messages?clinician=${g.clinician_id}`}>Message</Link>
+                <details className="extend" open={soon || undefined}>
+                  <summary className="btn btn--secondary btn--small">Extend or change</summary>
+                  <div className="extend-body">
+                    <form action={renewGrant}>
+                      <input type="hidden" name="grantId" value={g.id} />
+                      <span className="field-label">Extend by</span>
+                      <div className="chips">
+                        {[[7, "1 week"], [30, "1 month"], [90, "3 months"]].map(([d, label]) => (
+                          <button key={d} className="chip-btn" type="submit" name="days" value={d}>{label}</button>
+                        ))}
                       </div>
-                    </div>
-                  ))}
-                </div>
-              </details>
-            </section>
-          )}
-        </article>
+                    </form>
+                    <form action={setGrantRoleAction}>
+                      <input type="hidden" name="grantId" value={g.id} />
+                      <span className="field-label">Their role in your care</span>
+                      <div className="chips">
+                        {(["primary", "specialist", "other"] as const).map((r) => (
+                          <button key={r} className="chip-btn" type="submit" name="role" value={r} aria-pressed={g.role === r}>{ROLE_LABEL[r]}</button>
+                        ))}
+                      </div>
+                    </form>
+                  </div>
+                </details>
+                <ConfirmSubmit
+                  action={revokeGrant}
+                  fields={{ grantId: g.id }}
+                  title={`End ${g.clinician}'s access?`}
+                  body="They lose your record at once and are told. Files they already downloaded cannot be recalled."
+                  confirm="End access"
+                  trigger="End access"
+                  className="btn btn--danger btn--small"
+                />
+              </div>
+            </article>
+          );
+        })}
 
-        <p className="small muted page-footnote">
-          Need to contact your clinician? <Link className="link link--inline" href="/care/messages">Open Messages</Link>.
-          System activity and access notices live in <Link className="link link--inline" href="/care/updates">Updates</Link>.
-        </p>
+        {invites.length > 0 && (
+          <section aria-labelledby="codes-heading">
+            <h2 id="codes-heading" className="section-title">Waiting to be used</h2>
+            {invites.map((i) => (
+              <div className="row" key={i.id}>
+                <div className="t">
+                  <div className="l">One-time code, {i.days === 1 ? "1 day" : `${i.days} days`} of access</div>
+                  <div className="s">{scopeText(i)}. Expires {fmtStamp(i.expires_at, tz)}</div>
+                </div>
+                <form action={cancelShareInvite}>
+                  <input type="hidden" name="inviteId" value={i.id} />
+                  <button className="btn btn--secondary btn--small" type="submit">Cancel code</button>
+                </form>
+              </div>
+            ))}
+          </section>
+        )}
+
+        {views.length > 0 && (
+          <details className="fold" id="views">
+            <summary>Who has looked at your record</summary>
+            <ul className="plain-list">
+              {views.map((v) => (
+                <li key={`${v.grant_id}-${v.viewed_day}`}><span>{v.clinician}</span><time dateTime={v.viewed_at}>{date(v.viewed_at)}</time></li>
+              ))}
+            </ul>
+          </details>
+        )}
+        {past.length > 0 && (
+          <details className="fold">
+            <summary>Ended access</summary>
+            <ul className="plain-list">
+              {past.map((g) => {
+                const receipt = grantNoticeFor(u.id, g.id);
+                return (
+                  <li key={g.id}>
+                    <span>{g.clinician}<small>{scopeText(g)}</small></span>
+                    <time>
+                      {grantStatus(g) === "revoked" ? `${g.end_reason === "replaced" ? "Replaced" : "Ended"} ${date(g.revoked_at as string)}` : `Expired ${date(g.expires_at)}`}
+                      {receipt && receipt.delivery_status === "failed" ? <small>Notice not delivered</small> : null}
+                    </time>
+                  </li>
+                );
+              })}
+            </ul>
+          </details>
+        )}
       </div>
     </main>
   );

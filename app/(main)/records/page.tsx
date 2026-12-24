@@ -5,7 +5,8 @@ import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import { fmtDate, getMedication, labTrends, localDateIn, patientTimezone } from "@/lib/queries";
 import { HEART_RATE, recentReadings } from "@/lib/sensor";
-import { STATUS_LABEL } from "@/lib/rules";
+import { adherenceSummary, displayStatus } from "@/lib/rules";
+import { fmtClock, fmtFullDate, fmtStamp, when } from "@/lib/when";
 import { RED_FLAG_LABEL } from "@/lib/red-flags";
 import LabTable from "@/components/LabTable";
 import AiAssist from "@/components/AiAssist";
@@ -13,16 +14,18 @@ import { explainLabs } from "@/app/ai-actions";
 import { aiAvailable } from "@/lib/ai";
 import SensorSpark from "@/components/SensorSpark";
 import TrendList from "@/components/TrendList";
-import DoseStrip from "@/components/DoseStrip";
+import DoseCalendar from "@/components/DoseCalendar";
 import Toast from "@/components/Toast";
 import type { DoseEventRow, LabFileRow, LabReportRow, LabResultRow, ShareGrantRow, SymptomEntryRow, SymptomItemRow } from "@/lib/types";
 
 const TABS = [
-  ["medication", "Medication"],
-  ["vitals", "Vitals"],
   ["labs", "Labs"],
-  ["history", "Care history"],
+  ["medication", "Medication"],
+  ["vitals", "Heart rate"],
+  ["history", "Activity"],
 ] as const;
+
+const DOSE_WORD: Record<string, string> = { taken: "taken", delayed: "taken late", skipped: "skipped", missed: "missed" };
 
 const EVENT_TYPES = [
   ["checkin", "Check-ins"],
@@ -39,7 +42,7 @@ export default async function Records({
   const u = await requirePatient();
   const aiOn = await aiAvailable();
   const sp = await searchParams;
-  const tab = TABS.some(([k]) => k === sp.tab) ? sp.tab! : "medication";
+  const tab = TABS.some(([k]) => k === sp.tab) ? sp.tab! : "labs";
 
   const readings = recentReadings(u.id, HEART_RATE, 60);
   const latest = readings[0];
@@ -47,13 +50,11 @@ export default async function Records({
 
   const med = getMedication(u.id);
   const doses = db
-    .prepare("SELECT * FROM dose_events WHERE patient_id = ? ORDER BY scheduled_at DESC LIMIT 14")
+    .prepare("SELECT * FROM dose_events WHERE patient_id = ? ORDER BY scheduled_at DESC LIMIT 80")
     .all(u.id) as DoseEventRow[];
   const tz = patientTimezone(u.id);
-  const todayKey = localDateIn(new Date(), tz);
-  const todayUnanswered = doses.some(
-    (d) => d.response_status === "unanswered" && localDateIn(new Date(d.scheduled_at), tz) === todayKey
-  );
+  const now = new Date();
+  const month = adherenceSummary(u.id, new Date(now.getTime() - 30 * 864e5).toISOString(), now.toISOString());
   const historyDoses = db
     .prepare("SELECT * FROM dose_events WHERE patient_id = ? ORDER BY scheduled_at DESC LIMIT 200")
     .all(u.id) as DoseEventRow[];
@@ -87,23 +88,24 @@ export default async function Records({
     )
     .all(u.id) as (ShareGrantRow & { clinician: string })[];
 
-  const allHistory: { at: string; type: string; text: string }[] = [
+  const allHistory: { at: string; type: string; text: string; status?: string }[] = [
     ...entries.map((e) => ({
       at: e.captured_at,
       type: "checkin",
-      text: `Check-in saved: ${entryItems.filter((i) => i.entry_id === e.id).map((i) => `${i.label} (${i.severity})`).join(", ") || "no symptoms"}${
+      text: `Checked in: ${entryItems.filter((i) => i.entry_id === e.id).map((i) => `${i.label} (${i.severity})`).join(", ") || "no symptoms"}${
         e.red_flag_level && RED_FLAG_LABEL[e.red_flag_level] ? ` · ${RED_FLAG_LABEL[e.red_flag_level]}` : ""
       }`,
     })),
-    ...historyDoses.map((d) => ({
+    ...historyDoses.filter((d) => displayStatus(d.response_status, d.scheduled_at, now) !== "scheduled").map((d) => ({
       at: d.scheduled_at,
       type: "dose",
-      text: `Dose: ${d.response_status === "unanswered" ? "No response recorded" : (STATUS_LABEL[d.response_status] ?? d.response_status)}`,
+      status: d.response_status,
+      text: `Dose ${DOSE_WORD[d.response_status] ?? "not answered"}`,
     })),
-    ...reports.map((r) => ({ at: r.uploaded_at ?? r.sample_date, type: "lab", text: `Lab report uploaded: sample ${fmtDate(r.sample_date)}` })),
+    ...reports.map((r) => ({ at: r.uploaded_at ?? r.sample_date, type: "lab", text: `Added lab report, sample ${fmtDate(r.sample_date)}` })),
     ...grants.flatMap((g) => [
-      { at: g.created_at, type: "share", text: `Shared records with ${g.clinician}` },
-      ...(g.revoked_at ? [{ at: g.revoked_at, type: "share", text: `Access revoked for ${g.clinician}` }] : []),
+      { at: g.created_at, type: "share", text: `Shared your record with ${g.clinician}` },
+      ...(g.revoked_at ? [{ at: g.revoked_at, type: "share", text: `Ended ${g.clinician}'s access` }] : []),
     ]),
   ].sort((a, b) => (a.at < b.at ? 1 : -1));
 
@@ -114,7 +116,7 @@ export default async function Records({
   const filteringHistory = Boolean(event || fromDay || toDay);
   const history = allHistory
     .filter((h) => {
-      const day = h.at.slice(0, 10);
+      const day = localDateIn(new Date(h.at), tz);
       if (event && h.type !== event) return false;
       if (fromDay && day < fromDay) return false;
       if (toDay && day > toDay) return false;
@@ -122,7 +124,36 @@ export default async function Records({
     })
     .slice(0, 100);
 
-  const compiled = new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  const days: { key: string; until?: string; rows: typeof history }[] = [];
+  for (const h of history) {
+    const key = localDateIn(new Date(h.at), tz);
+    const prev = days.at(-1);
+    if (prev?.key === key) prev.rows.push(h);
+    else days.push({ key, rows: [h] });
+  }
+  // In the mixed view a run of dose-only days folds into one line, so check-ins and labs are not buried.
+  const log = days.reduce<typeof days>((out, d) => {
+    const prev = out.at(-1);
+    const routine = !event && d.rows.every((r) => r.type === "dose");
+    if (routine && prev?.until) {
+      prev.key = d.key;
+      prev.rows.push(...d.rows);
+    } else out.push(routine ? { ...d, until: d.key, rows: [...d.rows] } : d);
+    return out;
+  }, []);
+  const tally = (rows: typeof history) =>
+    [["taken", "taken"], ["delayed", "taken late"], ["skipped", "skipped"], ["missed", "missed"], ["unanswered", "not answered"]]
+      .map(([k, word]) => [rows.filter((r) => r.status === k).length, word] as const)
+      .filter(([n]) => n > 0)
+      .map(([n, word]) => `${n} ${word}`)
+      .join(", ");
+  const eventHref = (key: string) => {
+    const q = new URLSearchParams({ tab: "history" });
+    if (key) q.set("event", key);
+    if (fromDay) q.set("from", fromDay);
+    if (toDay) q.set("to", toDay);
+    return `/records?${q}`;
+  };
   const pendingReports = reports.filter((r) => r.extraction_status !== "confirmed");
   // Urgent guidance sits open only when a recent check-in raised a red flag
   // (entries arrive newest first).
@@ -130,368 +161,191 @@ export default async function Records({
 
   return (
     <main className="page">
-      <header className="topbar">
-        <div className="brand">ThyroCare</div>
-        <span className="tiny who">{u.display_name}</span>
-      </header>
-      <h1 className="page-title">Records</h1>
-      <p className="page-sub">Everything you&apos;ve recorded, ready to show.</p>
-      <Toast msg={sp.toast} />
-
-      <div className="wrap wrap--read">
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginBottom: 14 }}>
-          <Link className="btn btn--primary btn--small" href="/prepare">
-            Prepare for a visit
-          </Link>
+      <header className="page-head">
+        <div>
+          <h1 className="page-title">Records</h1>
+        </div>
+        <div className="page-head-actions">
+          <Link className="btn btn--primary btn--small" href="/records/labs/new">Add lab report</Link>
           <a className="btn btn--secondary btn--small" href={`/api/fhir/Bundle?patient=${u.id}`} download={`thyrocare-${u.id}.fhir.json`}>
-            Download my data
+            Export all data
           </a>
         </div>
-        <article className="sheet">
-          <header className="sheet-head">
-            <div>
-              <div className="name">{u.display_name}</div>
-              <div className="kind">Patient record</div>
+      </header>
+
+      <div className="wrap wrap--read">
+        <Toast msg={sp.toast} />
+        {pendingReports.map((r) => (
+          <Link className="callout-row" key={r.id} href={`/records/labs/${r.id}`}>
+            <span>
+              <b>Check your values from {fmtDate(r.sample_date)}</b>
+              They only count as results once you confirm them.
+            </span>
+          </Link>
+        ))}
+
+        <nav className="record-tabs" aria-label="Record sections">
+          {TABS.map(([key, label]) => (
+            <Link key={key} href={`/records?tab=${key}`} className={tab === key ? "active" : undefined} aria-current={tab === key ? "page" : undefined}>
+              {label}
+            </Link>
+          ))}
+        </nav>
+
+        {tab === "labs" && (
+          reports.length === 0 ? (
+            <div className="blank">
+              <h2>No lab results yet</h2>
+              <p>Add a photo or PDF of a report, check the values, and your TSH trend starts here.</p>
             </div>
-            <div className="date">Compiled {compiled}</div>
-          </header>
-
-          {pendingReports.length > 0 && (
-            <div className="sheet-pending" role="status">
-              <span className="sheet-title">Needs your attention</span>
-              {pendingReports.map((r) => (
-                <p className="small" key={r.id}>
-                  <Link className="link" href={`/records/labs/${r.id}`}>
-                    Review lab values from {fmtDate(r.sample_date)} →
-                  </Link>
-                </p>
-              ))}
-              <p className="tiny">ThyroCare read these from your upload; only you can confirm them.</p>
-            </div>
-          )}
-
-          <nav className="sheet-index" aria-label="Record sections">
-            {TABS.map(([key, label]) => (
-              <Link key={key} href={`/records?tab=${key}`} className="sheet-tab" aria-current={tab === key ? "page" : undefined}>
-                {label}
-              </Link>
-            ))}
-          </nav>
-
-          {tab === "medication" && (
-            <>
-              <section className="sheet-sec">
-                <h2 className="sheet-title">Medication</h2>
-                {med ? (
-                  <>
-                    <div className="sheet-headline">
-                      <h3 className="sheet-figure">
-                        {med.name} · {med.dose_value} {med.dose_unit}
-                      </h3>
-                      <span className="stamp stamp--muted">Unverified</span>
-                    </div>
-                    <p className="sheet-note">{med.instructions}</p>
-                    <p className="tiny" style={{ marginTop: 8 }}>
-                      Source: you entered this. ThyroCare records what you report; it does not verify prescriptions.
-                    </p>
-                  </>
-                ) : (
-                  <p className="sheet-empty">No medication recorded yet.</p>
-                )}
-              </section>
-
-              <section className="sheet-sec">
-                <h2 className="sheet-title">Dose log</h2>
-                {doses.length === 0 ? (
-                  <p className="sheet-empty">No doses logged.</p>
-                ) : (
-                  <>
-                    <DoseStrip doses={doses} />
-                    <p className="sheet-note" style={{ marginTop: 0 }}>
-                      {doses.length === 1 ? "Last dose" : `Last ${doses.length} doses`}: {doses.filter((d) => d.response_status === "taken").length} taken
-                      {doses.some((d) => d.response_status === "unanswered") &&
-                        `, ${doses.filter((d) => d.response_status === "unanswered").length} not answered`}
-                      .
-                    </p>
-                    {[doses.slice(0, 7), doses.slice(7)].map((part, i) =>
-                      part.length === 0 ? null : (
-                        <Fold key={i} open={i === 0} more={part.length}>
-                          <table className="data">
-                            {i === 0 && (
-                              <thead>
-                                <tr>
-                                  <th>Date</th>
-                                  <th>Time</th>
-                                  <th>Response</th>
-                                </tr>
-                              </thead>
-                            )}
-                            <tbody>
-                              {part.map((d) => (
-                                <tr key={d.id}>
-                                  <td>{fmtDate(d.scheduled_at)}</td>
-                                  <td className="num">
-                                    {new Date(d.scheduled_at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}
-                                  </td>
-                                  <td>
-                                    <span className={`stamp stamp--${d.response_status}`}>
-                                      {STATUS_LABEL[d.response_status] ?? d.response_status}
-                                    </span>
-                                  </td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </Fold>
-                      )
-                    )}
-                  </>
-                )}
-                {med && todayUnanswered && (
-                  <p className="tiny" style={{ marginTop: 10 }}>
-                    Missing answers stay &ldquo;No response&rdquo;.{" "}
-                    <Link className="link link--inline" href="/thyroid">
-                      Answer today&apos;s dose →
-                    </Link>
-                  </p>
-                )}
-              </section>
-            </>
-          )}
-
-          {tab === "vitals" && (
-            <>
-              <section className="sheet-sec">
-                <div className="sheet-headline">
-                  <h2 className="sheet-title" style={{ margin: 0 }}>
-                    Resting heart rate
-                  </h2>
-                  <span className="stamp stamp--ok">Sensor</span>
-                </div>
-                {latest ? (
-                  <>
-                    <h3 className="sheet-figure">
-                      {latest.value} <span className="tiny">bpm</span>
-                    </h3>
-                    <p className="sheet-note">
-                      Latest reading {new Date(latest.recorded_at).toLocaleString("en-GB", {
-                        day: "numeric",
-                        month: "short",
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })}
-                      {latest.source ? ` · ${latest.source}` : ""}
-                    </p>
-                    <SensorSpark readings={spark} />
-                    <table className="data" style={{ marginTop: 10 }}>
-                      <thead>
-                        <tr>
-                          <th>When</th>
-                          <th>Heart rate</th>
-                          <th>Source</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {readings.slice(0, 10).map((r) => (
-                          <tr key={r.id}>
-                            <td className="num" style={{ whiteSpace: "nowrap" }}>
-                              {new Date(r.recorded_at).toLocaleString("en-GB", {
-                                day: "numeric",
-                                month: "short",
-                                hour: "2-digit",
-                                minute: "2-digit",
-                              })}
-                            </td>
-                            <td className="num">{r.value} bpm</td>
-                            <td>{r.source ?? "device"}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </>
-                ) : (
-                  <p className="sheet-empty">
-                    No readings yet. When your device sends a heart rate, it appears here on its own.
-                  </p>
-                )}
-              </section>
-
-              <section className="sheet-sec">
-                <h2 className="sheet-title">About these readings</h2>
-                <p className="sheet-note">
-                  A paired device sends these automatically. New readings are added; old ones are never edited
-                  or deleted, so the list stays exactly as your device sent it.
-                </p>
-                {env.demoMode && (
-                  <form action={demoSensorReading} style={{ marginTop: 12 }}>
-                    <button className="btn btn--secondary btn--small" type="submit">
-                      Send a test reading
-                    </button>
-                  </form>
-                )}
-              </section>
-            </>
-          )}
-
-          {tab === "labs" && (
+          ) : (
             <>
               <TrendList trends={trends} />
-
-              <div className="sheet-actions">
-                <p className="tiny">Reports stay separate from trends. Uploading opens a review screen first.</p>
-                <Link className="btn btn--secondary btn--small" href="/records/labs/new">Upload report</Link>
-              </div>
-              {reports.length === 0 && (
-                <section className="sheet-sec">
-                  <p className="sheet-empty">No lab reports yet. Upload a photo or PDF to get started.</p>
-                </section>
-              )}
-
-              {reports.map((r, idx) => {
-                const rows = results.filter((x) => x.report_id === r.id);
-                const file = files.find((f) => f.report_id === r.id);
-                const ok = r.extraction_status === "confirmed";
-                const section = (
-                  <section className="sheet-sec" key={r.id}>
-                    <div className="sheet-headline">
-                      <h2 className="sheet-figure">Sample {fmtDate(r.sample_date)}</h2>
-                      <span className={`stamp ${ok ? "stamp--ok" : "stamp--warn"}`}>
-                        {ok ? "Patient-confirmed" : "Needs review"}
-                      </span>
-                    </div>
-                    <p className="sheet-note">
-                      {r.laboratory_name} · Version {r.current_result_version}
-                    </p>
-                    {!ok && (
-                      <p className="tiny" style={{ marginTop: 6 }}>
-                        Needs review: ThyroCare read these values from your uploaded report. Only you can confirm them —
-                        check each one against the original, then confirm. Until then your clinician sees them as unverified.
-                      </p>
-                    )}
-                    <div className="sheet-links" style={{ marginTop: 10 }}>
-                      <Link className="link" href={`/records/labs/${r.id}`}>
-                        {ok ? "View results" : "Review extracted values"} →
-                      </Link>
-                      {file && (
-                        <a className="link" href={`/api/lab-files/${file.id}`} target="_blank" rel="noreferrer" style={{ color: "var(--muted)" }}>
-                          Original file
-                        </a>
-                      )}
-                    </div>
-                    <LabTable rows={rows} />
-                    {ok && aiOn && <AiAssist label="Explain in plain words" action={explainLabs.bind(null, r.id)} />}
-                  </section>
-                );
-                // The newest report, and any still waiting for the patient, stay open; older confirmed ones fold away.
-                return idx === 0 || !ok ? (
-                  section
-                ) : (
-                  <details className="report-fold" key={r.id}>
-                    <summary className="link">
-                      Earlier report: sample {fmtDate(r.sample_date)} · {rows.length} tests
-                    </summary>
-                    {section}
-                  </details>
-                );
-              })}
-
-
-
+              <section aria-labelledby="reports-heading">
+                <h2 id="reports-heading" className="section-title">Reports</h2>
+                {reports.map((r, idx) => {
+                  const rows = results.filter((x) => x.report_id === r.id);
+                  const file = files.find((f) => f.report_id === r.id);
+                  const ok = r.extraction_status === "confirmed";
+                  return (
+                    <details className="month" key={r.id} open={idx === 0 || !ok}>
+                      <summary>
+                        {fmtFullDate(r.sample_date)} <span>{ok ? r.laboratory_name : "Not confirmed yet"}</span>
+                      </summary>
+                      <LabTable rows={rows} />
+                      <div className="row-actions">
+                        {!ok && <Link className="btn btn--primary btn--small" href={`/records/labs/${r.id}`}>Check values</Link>}
+                        {ok && aiOn && <AiAssist label="Explain in plain words" action={explainLabs.bind(null, r.id)} />}
+                        {ok && <Link className="btn btn--ghost" href={`/records/labs/${r.id}`}>Correct a value</Link>}
+                        {file && (
+                          <a className="btn btn--ghost" href={`/api/lab-files/${file.id}`} target="_blank" rel="noreferrer">Original file</a>
+                        )}
+                      </div>
+                    </details>
+                  );
+                })}
+              </section>
             </>
-          )}
+          )
+        )}
 
-          {tab === "history" && (
-            <section className="sheet-sec">
-              <div className="spread">
-                <h2 className="sheet-title" style={{ margin: 0 }}>
-                  Care history
-                </h2>
-                {filteringHistory && (
-                  <Link className="link" href="/records?tab=history">
-                    Clear filters
-                  </Link>
-                )}
-              </div>
-              <form method="get" className="form-grid" style={{ marginTop: 10 }}>
-                <input type="hidden" name="tab" value="history" />
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))", gap: 10 }}>
-                  <label className="field">
-                    <span className="field-label">Event type</span>
-                    <select className="input" name="event" defaultValue={event}>
-                      <option value="">All events</option>
-                      {EVENT_TYPES.map(([key, label]) => (
-                        <option key={key} value={key}>
-                          {label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="field">
-                    <span className="field-label">From</span>
-                    <input className="input" type="date" name="from" defaultValue={fromDay} />
-                  </label>
-                  <label className="field">
-                    <span className="field-label">To</span>
-                    <input className="input" type="date" name="to" defaultValue={toDay} />
-                  </label>
+        {tab === "medication" && (
+          !med ? (
+            <div className="blank">
+              <h2>No medication yet</h2>
+              <p>Add what you take and when, then answer each dose from Home in one tap.</p>
+              <Link className="btn btn--primary btn--small" href="/medications">Add medication</Link>
+            </div>
+          ) : (
+            <>
+              <section className="med-card">
+                <div>
+                  <h2>{med.name} {med.dose_value} {med.dose_unit}</h2>
+                  <p>{(JSON.parse(med.times_json) as string[]).join(" and ")}{med.instructions ? ` · ${med.instructions}` : ""}</p>
+                  <p className="tiny">{med.verification_status === "verified" ? "Confirmed by your clinician" : "Entered by you, not checked by a clinician"}</p>
                 </div>
-                <button className="btn btn--ghost btn--small" type="submit">
-                  Apply filters
-                </button>
+                <Link className="btn btn--secondary btn--small" href="/medications">Change</Link>
+              </section>
+              <section aria-labelledby="doses-heading">
+                <h2 id="doses-heading" className="section-title">Last five weeks</h2>
+                <p className="lead">
+                  {month.total
+                    ? `${month.taken + month.delayed} of ${month.total} doses taken in 30 days${month.unanswered ? `, ${month.unanswered} not answered` : ""}.`
+                    : "Your answers appear here as you give them."}
+                </p>
+                <DoseCalendar doses={doses} tz={tz} />
+              </section>
+            </>
+          )
+        )}
+
+        {tab === "vitals" && (
+          <section aria-labelledby="hr-heading">
+            {latest ? (
+              <>
+                <div className="stat-head">
+                  <h2 id="hr-heading" className="section-title">Resting heart rate</h2>
+                  <p><b>{latest.value}</b> bpm <span>{fmtStamp(latest.recorded_at, tz)}{latest.source ? ` · ${latest.source}` : ""}</span></p>
+                </div>
+                <SensorSpark readings={spark} tz={tz} />
+                <details className="fold">
+                  <summary>All readings</summary>
+                  <table className="data">
+                    <thead><tr><th>When</th><th>Heart rate</th><th>Source</th></tr></thead>
+                    <tbody>
+                      {readings.map((r) => (
+                        <tr key={r.id}>
+                          <td className="num">{fmtStamp(r.recorded_at, tz)}</td>
+                          <td className="num">{r.value} bpm</td>
+                          <td>{r.source ?? "device"}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </details>
+              </>
+            ) : (
+              <div className="blank">
+                <h2 id="hr-heading">No readings yet</h2>
+                <p>When your device sends a heart rate, it appears here on its own.</p>
+              </div>
+            )}
+            {env.demoMode && (
+              <form action={demoSensorReading} className="row-actions">
+                <button className="btn btn--secondary btn--small" type="submit">Send a test reading</button>
               </form>
-              {history.length === 0 ? (
-                <p className="sheet-empty">{filteringHistory ? "No events match these filters." : "Nothing recorded yet."}</p>
-              ) : (
-                <table className="data" style={{ marginTop: 10 }}>
-                  <thead>
-                    <tr>
-                      <th>When</th>
-                      <th>Event</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {history.map((h, i) => (
-                      <tr key={i}>
-                        <td className="num" style={{ whiteSpace: "nowrap" }}>
-                          {new Date(h.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
-                        </td>
-                        <td>{h.text}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-              <p className="tiny" style={{ marginTop: 12 }}>
-                Built from your check-ins, dose answers, lab uploads and sharing changes.
-                {filteringHistory && history.length > 0 ? ` Showing up to 100 matching events.` : ""}
-              </p>
-            </section>
-          )}
-          <details className="sheet-safety safety safety--quiet" open={recentAlert}>
-            <summary className="sheet-title">When to get help now</summary>
-            <p className="small" style={{ marginTop: 6 }}>
-              Chest pain, fainting or severe breathlessness: call your local emergency number now.
-            </p>
-            <p className="small">
-              On thiamazole or carbimazole, fever, sore throat or mouth ulcers need a same-day call to your clinician.
-            </p>
-            <p className="tiny" style={{ marginTop: 8 }}>
-              ThyroCare records what you enter. It does not contact anyone for you.
-            </p>
-          </details>
-        </article>
+            )}
+          </section>
+        )}
+
+        {tab === "history" && (
+          <section aria-label="Activity">
+            <div className="chips">
+              {[["", "Everything"] as const, ...EVENT_TYPES].map(([key, label]) => (
+                <Link key={key} href={eventHref(key)} className="chip-btn" aria-current={event === key ? "page" : undefined}>{label}</Link>
+              ))}
+            </div>
+            <details className="fold" open={Boolean(fromDay || toDay)}>
+              <summary>{fromDay || toDay ? `${fromDay ? fmtFullDate(fromDay) : "Start"} to ${toDay ? fmtFullDate(toDay) : "today"}` : "Pick dates"}</summary>
+              <form method="get" className="date-range">
+                <input type="hidden" name="tab" value="history" />
+                {event && <input type="hidden" name="event" value={event} />}
+                <label className="field"><span className="field-label">From</span><input className="input" type="date" name="from" defaultValue={fromDay} /></label>
+                <label className="field"><span className="field-label">To</span><input className="input" type="date" name="to" defaultValue={toDay} /></label>
+                <button className="btn btn--secondary btn--small" type="submit">Show</button>
+                {filteringHistory && <Link className="btn btn--ghost" href="/records?tab=history">Clear</Link>}
+              </form>
+            </details>
+            {days.length === 0 && (
+              <div className="blank"><p>{filteringHistory ? "Nothing matches. Try other dates or Everything." : "What you record shows up here."}</p></div>
+            )}
+            {log.map((d) => d.until && d.rows.length > 1 ? (
+              <div className="log-day log-day--routine" key={d.key}>
+                <h3>{fmtDate(d.key)} to {fmtDate(d.until)}</h3>
+                <p>{d.rows.length} doses: {tally(d.rows)}</p>
+              </div>
+            ) : (
+              <div className="log-day" key={d.key}>
+                <h3>{when(d.key, tz, { weekday: "short", day: "numeric", month: "short" })}</h3>
+                <ul>
+                  {d.rows.map((h, i) => (
+                    <li key={i}><time dateTime={h.at}>{fmtClock(h.at, tz)}</time>{h.text}</li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+            {history.length === 100 && <p className="tiny">Showing the latest 100. Pick dates to see older entries.</p>}
+          </section>
+        )}
+
+        {recentAlert && (
+          <aside className="help-now" role="note">
+            <b>If it is happening now, get help.</b>
+            <p>Chest pain, fainting or severe breathlessness: call 112 or your local emergency number. On thiamazole or carbimazole, a fever, sore throat or mouth ulcers need a call to your clinician today.</p>
+            <p className="tiny">ThyroCare does not contact anyone for you.</p>
+          </aside>
+        )}
       </div>
     </main>
-  );
-}
-
-/** First block of rows is always visible; later rows sit behind a "Show N earlier" fold. */
-function Fold({ open, more, children }: { open: boolean; more: number; children: React.ReactNode }) {
-  if (open) return <div className="dose-part">{children}</div>;
-  return (
-    <details className="dose-part dose-part--more">
-      <summary className="link">Show {more} earlier</summary>
-      {children}
-    </details>
   );
 }

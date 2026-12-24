@@ -404,9 +404,7 @@ export async function logDose(formData: FormData) {
   audit(u.id, u.id, `dose.${input.status}`, "dose_event", input.eventId);
   inc("thyrocare_actions_total", "Server actions by outcome", { action: "dose", outcome: input.status });
   publish(u.id, "dose");
-  revalidatePath("/thyroid");
-  revalidatePath("/records");
-  revalidatePath("/journal");
+  revalidatePath("/", "layout");
 }
 
 /** Snooze or dismiss today's reminder. The dose stays "no response"; it is never recorded as missed. */
@@ -427,7 +425,7 @@ export async function snoozeDose(formData: FormData) {
         : null;
   db.prepare("UPDATE dose_events SET snoozed_until = ? WHERE id = ?").run(until, eventId);
   audit(u.id, u.id, `dose.reminder_${mode}`, "dose_event", eventId);
-  revalidatePath("/thyroid");
+  revalidatePath("/", "layout"); // the alarm lives in the layout
 }
 
 type MedicationInput = { name: string; doseValue: number; doseUnit: string; instructions: string; times: string[] };
@@ -564,7 +562,7 @@ export async function saveCheckIn(payload: unknown) {
   publish(u.id, "checkin");
   revalidatePath("/journal");
   revalidatePath("/thyroid");
-  const toast = screening.level === "none" ? "Check-in saved to your journal" : `${RED_FLAG_LABEL[screening.level]} — saved to your journal`;
+  const toast = screening.level === "none" ? "Check-in saved" : `${RED_FLAG_LABEL[screening.level]}: check-in saved`;
   redirect("/thyroid?toast=" + encodeURIComponent(toast));
 }
 
@@ -680,10 +678,7 @@ export async function uploadLab(formData: FormData) {
   revalidatePath("/records/labs/new");
   revalidatePath("/thyroid");
   revalidatePath("/records");
-  redirect(
-    `/records/labs/${reportId}?toast=` +
-      encodeURIComponent(manual ? "Saved. Check each value against your report, then confirm" : "Demo extractor: check each value, then confirm")
-  );
+  redirect(`/records/labs/${reportId}`);
 }
 
 export async function confirmLab(formData: FormData) {
@@ -1073,7 +1068,7 @@ export async function createAppointmentAction(formData: FormData) {
     revalidatePath("/clinician/notifications");
     revalidatePath(`/clinician/patients/${u.id}`);
   }
-  redirect(`/prepare/visits?toast=${encodeURIComponent("Visit added")}&appt=${id}`);
+  redirect(`/prepare?toast=${encodeURIComponent("Visit added")}&appt=${id}`);
 }
 
 export async function completeAppointmentAction(formData: FormData) {

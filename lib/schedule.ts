@@ -120,3 +120,16 @@ export function snoozeView(snoozedUntil: string | null, tz: string, now = Date.n
     until: new Date(t).toLocaleTimeString("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit" }),
   };
 }
+
+/** When today's reminder should ring: the snoozed time if there is one, else the dose time. Null when off, past or answered. */
+export function alarmAt(
+  dose: { scheduled_at: string; response_status: string | null; snoozed_until: string | null } | undefined,
+  tz: string,
+  now = Date.now()
+): string | null {
+  if (!dose || dose.response_status !== "unanswered") return null;
+  const { state } = snoozeView(dose.snoozed_until, tz, now);
+  if (state === "dismissed") return null;
+  const at = state === "snoozed" ? dose.snoozed_until! : dose.scheduled_at;
+  return new Date(at).getTime() > now ? at : null;
+}

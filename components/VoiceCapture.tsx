@@ -141,6 +141,13 @@ export default function VoiceCapture({
     setText("");
   };
 
+  // Choosing "Speak" is the start: no second tap. The timer keeps a double mount from opening two microphones.
+  const beginRef = useRef(begin);
+  useEffect(() => {
+    const id = setTimeout(() => void beginRef.current(), 0);
+    return () => clearTimeout(id);
+  }, []);
+
   return (
     <section className="vc" aria-label="Speak your check-in">
       {phase === "idle" && (
@@ -148,7 +155,7 @@ export default function VoiceCapture({
           <button type="button" className="vc-mic" onClick={begin} aria-label="Start speaking">
             <MicIcon />
           </button>
-          <h2 className="vc-title">Tap and tell us how you feel</h2>
+          <h2 className="vc-title">{error ? "Tap to try again" : "Allow the microphone to start"}</h2>
           <p className="small muted">For example: “I’ve been very tired and cold since Monday.”</p>
           <button type="button" className="link" onClick={onCancel}>
             Choose from a list instead

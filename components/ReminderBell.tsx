@@ -10,14 +10,20 @@ export default function ReminderBell({
   eventId,
   state,
   until,
+  time,
+  due,
   action,
 }: {
   eventId: number;
   state: State;
   until: string | null;
+  /** Today's dose time, and whether it has passed. */
+  time: string;
+  due: boolean;
   action: (formData: FormData) => Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
+  const [canAsk, setCanAsk] = useState(false);
   const [pending, start] = useTransition();
   const wrap = useRef<HTMLDivElement>(null);
 
@@ -42,33 +48,35 @@ export default function ReminderBell({
       setOpen(false);
     });
 
-  const label = state === "snoozed" ? `Reminder at ${until}` : state === "dismissed" ? "Reminder off for today" : "Reminder options";
+  const show = state === "snoozed" ? until : state === "dismissed" ? "Off" : due ? "Remind me" : time;
+  const label = state === "dismissed" ? "Reminder is off for today" : state === "none" && due ? "Remind me later" : `Reminder at ${show}`;
+  const later = { icon: "clock", text: "Remind me in 30 min", mode: "snooze" } as const;
+  const off = { icon: "bellOff", text: "Turn off for today", mode: "dismiss" } as const;
   const items: { icon: IconName; text: string; mode: "snooze" | "dismiss" | "clear" }[] =
-    state === "none"
-      ? [
-          { icon: "clock", text: "Remind me in 30 min", mode: "snooze" },
-          { icon: "bellOff", text: "Turn off for today", mode: "dismiss" },
-        ]
+    state === "dismissed"
+      ? [{ icon: "bell", text: "Turn the reminder back on", mode: "clear" }]
       : state === "snoozed"
-        ? [
-            { icon: "bell", text: "Cancel the reminder", mode: "clear" },
-            { icon: "bellOff", text: "Turn off for today", mode: "dismiss" },
-          ]
-        : [{ icon: "bell", text: "Turn the reminder back on", mode: "clear" }];
+        ? [{ icon: "bell", text: "Cancel this reminder", mode: "clear" }, off]
+        : due
+          ? [later, off]
+          : [off];
 
   return (
     <div className="reminder" ref={wrap}>
       <button
         type="button"
-        className={`icon-btn${state === "snoozed" ? " icon-btn--accent icon-btn--pill" : ""}`}
+        className={`icon-btn icon-btn--pill${state === "snoozed" ? " icon-btn--accent" : ""}`}
         aria-label={label}
         title={label}
         aria-haspopup="menu"
         aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => {
+          setCanAsk("Notification" in window && Notification.permission === "default");
+          setOpen((o) => !o);
+        }}
       >
         <Icon name={state === "dismissed" ? "bellOff" : "bell"} />
-        {state === "snoozed" && <span className="icon-btn-time" aria-hidden="true">{until}</span>}
+        <span className="icon-btn-time" aria-hidden="true">{show}</span>
       </button>
       {open && (
         <div className="menu" role="menu">
@@ -78,7 +86,13 @@ export default function ReminderBell({
               {i.text}
             </button>
           ))}
-          <p className="tiny muted menu-note">Not answering is never recorded as a missed dose.</p>
+          {canAsk && (
+            <button type="button" role="menuitem" className="menu-item" onClick={() => void Notification.requestPermission().then(() => setCanAsk(false))}>
+              <Icon name="bell" size={18} />
+              Notify me on this device
+            </button>
+          )}
+          <p className="tiny muted menu-note">Rings while ThyroCare is open. A dose you do not answer is never recorded as missed.</p>
         </div>
       )}
     </div>

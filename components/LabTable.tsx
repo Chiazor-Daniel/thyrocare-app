@@ -7,14 +7,13 @@ type Row = Pick<LabResultRow, "id" | "test_code" | "value_text" | "unit" | "ref_
 export default function LabTable({ rows }: { rows: Row[] }) {
   const showRange = rows.some((r) => r.value_num != null && r.ref_low != null && r.ref_high != null);
   return (
-    <table className="data data--stack">
+    <table className="data labs">
       <thead>
         <tr>
           <th>Test</th>
           <th>Result</th>
-          <th>Unit</th>
-          {showRange && <th>Against range</th>}
-          <th>Reference</th>
+          {showRange && <th><span className="sr-only">Against range</span></th>}
+          <th>Lab range</th>
         </tr>
       </thead>
       <tbody>
@@ -22,9 +21,8 @@ export default function LabTable({ rows }: { rows: Row[] }) {
           <tr key={r.id ?? r.test_code}>
             <td>{r.test_code}</td>
             <td className="num" data-label="Result">
-              <b>{r.value_text}</b>
+              <b>{r.value_text}</b> <small>{r.unit}</small>
             </td>
-            <td className="num" data-label="Unit">{r.unit}</td>
             {showRange && (
               <td data-label="Against range">
                 {r.value_num != null ? <RangeBar value={r.value_num} low={r.ref_low ?? null} high={r.ref_high ?? null} /> : null}

@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
+import { unstable_rethrow } from "next/navigation";
 import { saveCheckIn } from "@/app/actions";
 import { SEVERITIES } from "@/lib/symptoms";
 import { t } from "@/lib/i18n";
-import IconButton from "@/components/IconButton";
+import Icon from "@/components/Icon";
 import VoiceCapture from "@/components/VoiceCapture";
 import type { VoiceSuggestion } from "@/lib/voice";
 import { assessRedFlags, RED_FLAG_LABEL } from "@/lib/red-flags";
@@ -50,8 +51,7 @@ export default function CheckInWizard({ symptoms, medication, voice, lang = "en"
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
   const [ready, setReady] = useState(false);
-  const [mode, setMode] = useState<"choose" | "voice" | "list">("choose");
-  const [voiceNote, setVoiceNote] = useState(false);
+  const [mode, setMode] = useState<"choose" | "voice" | "heard" | "list">(voice ? "choose" : "list");
 
   // Draft survives accidental navigation; cleared once the save is accepted.
   useEffect(() => {
@@ -60,7 +60,8 @@ export default function CheckInWizard({ symptoms, medication, voice, lang = "en"
       if (d?.picked && typeof d.picked === "object") {
         // eslint-disable-next-line react-hooks/set-state-in-effect -- client-only storage
         setDraft({ ...EMPTY, ...d });
-        if (Object.keys(d.picked).length || d.none || d.voice) setMode("list");
+        if (d.voice && d.step === 1) setMode("heard");
+        else if (Object.keys(d.picked).length || d.none) setMode("list");
       }
       if (typeof d?.note === "string") setNote(d.note);
     } catch {}
@@ -96,16 +97,15 @@ export default function CheckInWizard({ symptoms, medication, voice, lang = "en"
     setNote(transcript);
     setDraft((d) => {
       const picked: Record<string, string> = {};
-      const onset = { ...d.onset };
+      const onset: Record<string, string> = {};
       for (const x of s.symptoms) {
         picked[x.code] = x.severity ?? "";
         if (x.onset) onset[x.code] = x.onset;
       }
       if (s.other) picked.other = "";
-      return { ...d, picked, onset, otherText: s.other ?? "", none: false, voice: true };
+      return { ...d, picked, onset, otherText: s.other ?? "", none: false, voice: true, step: 1 };
     });
-    setVoiceNote(true);
-    setMode("list");
+    setMode("heard");
   };
 
   const labelFor = (code: string) =>
@@ -122,10 +122,16 @@ export default function CheckInWizard({ symptoms, medication, voice, lang = "en"
     medication,
   });
 
+  const step = draft.step;
   const save = () =>
     start(async () => {
       setError("");
       sessionStorage.removeItem(DRAFT);
+      const keep = (message: string) => {
+        sessionStorage.setItem(DRAFT, JSON.stringify({ ...draft, note }));
+        setError(message);
+      };
+      try {
       const res = await saveCheckIn({
         items: items.map((i) => ({
           code: i.code,
@@ -135,55 +141,106 @@ export default function CheckInWizard({ symptoms, medication, voice, lang = "en"
           duration: draft.duration[i.code] || null,
           trend: draft.trend[i.code] || null,
         })),
-        noneReported: draft.none,
+        noneReported: draft.none || items.length === 0,
         note,
         context: draft.context,
         medRelationship: draft.medRelationship || null,
         acknowledged: ack,
         voice: draft.voice,
       });
-      if (res?.error) setError(res.error);
+      if (res?.error) keep(res.error);
+      } catch (e) {
+        unstable_rethrow(e); // a successful save ends in a redirect, which travels as an exception
+        keep("That did not save. Check your connection and try again; your answers are still here.");
+      }
     });
 
-  const step = draft.step;
   const back = () => setDraft((d) => ({ ...d, step: d.step === 3 ? 2 : 1 }));
+
+  // Warning signs interrupt the moment they are reported, not after the optional questions.
+  const flagCard = screening.level === "none" ? null : (
+    <section className={`ci-flag ci-flag--${screening.level}`} role={screening.level === "emergency" ? "alert" : "status"}>
+              <h2 className="ci-flag-title">{RED_FLAG_LABEL[screening.level]}</h2>
+              <p className="ci-flag-what">{screening.matches.map((m) => m.label).join(" · ")}</p>
+              <p className="ci-flag-advice">{screening.matches[0]?.advice}</p>
+              {screening.level === "emergency" && <a className="btn btn--primary" href="tel:112">Call 112</a>}
+              <p className="tiny">ThyroCare does not contact anyone for you.</p>
+              {screening.level === "emergency" && (step === 3 || mode === "heard") && (
+                <label className="ci-ack">
+                  <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} />
+                  <span>I have read this and I still want to save my check-in.</span>
+                </label>
+              )}
+            </section>
+  );
 
   return (
     <div className="checkin">
-      <ol className="ci-steps" aria-label={t(lang, "progress")}>
+      {mode === "list" && <ol className="ci-steps" aria-label={t(lang, "progress")}>
         {[[t(lang, "stepSymptoms"), 1], [t(lang, "stepDetails"), 2], [t(lang, "stepReview"), 3]].map(([label, n]) => (
           <li key={n} aria-current={step === n ? "step" : undefined}>
             <b>{n}</b> {label}
           </li>
         ))}
-      </ol>
+      </ol>}
 
       {step === 1 && (
         <>
           {voice && mode === "choose" && (
             <div className="ci-modes">
               <button type="button" className="ci-mode" onClick={() => setMode("voice")}>
+                <Icon name="mic" size={26} />
                 <b>{t(lang, "speak")}</b>
                 <span>{t(lang, "speakHint")}</span>
               </button>
               <button type="button" className="ci-mode" onClick={() => setMode("list")}>
+                <Icon name="checkAll" size={26} />
                 <b>{t(lang, "chooseList")}</b>
                 <span>{t(lang, "chooseListHint")}</span>
               </button>
             </div>
           )}
           {voice && mode === "voice" && <VoiceCapture onApply={applyVoice} onCancel={() => setMode("list")} />}
-          {voice && mode === "list" && voiceNote && (
-            <p className="ci-voice-note" role="status">
-              Filled in from what you said. Check each symptom and its severity — nothing is saved yet.{" "}
-              <IconButton icon="mic" label="Speak again" onClick={() => setMode("voice")} />
-            </p>
+          {mode === "heard" && (
+            <section className="heard" aria-labelledby="heard-title">
+              <h2 id="heard-title" className="ci-scaffold">{items.length ? "Here is what I heard" : "No symptoms today?"}</h2>
+              <textarea className="heard-words" aria-label="What you said. You can correct it." value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} />
+              {flagCard}
+              {items.length > 0 && (
+                <ul className="heard-list">
+                  {items.map((i) => (
+                    <li key={i.code}>
+                      <div className="heard-name">
+                        <b>{i.label}</b>
+                        {draft.onset[i.code] && <span>since {draft.onset[i.code]!.toLowerCase()}</span>}
+                        <button type="button" className="link" onClick={() => toggle(i.code)} aria-label={`Remove ${i.label}`}>Remove</button>
+                      </div>
+                      <div className="chips" role="group" aria-label={`How strong is ${i.label}?`}>
+                        {SEVERITIES.map((sev) => (
+                          <button key={sev} type="button" className="chip-btn" aria-pressed={i.severity === sev} onClick={() => set("picked", { ...draft.picked, [i.code]: sev })}>{sev}</button>
+                        ))}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {error && <p className="toast toast--error" role="alert">{error}</p>}
+              <div className="heard-save">
+                <button className="btn btn--primary btn--block" type="button" disabled={pending || severityMissing || (screening.level === "emergency" && !ack)} onClick={save}>
+                  {pending ? t(lang, "saving") : items.length === 0 ? "Save as no symptoms" : severityMissing ? "Choose how strong it is" : t(lang, "save")}
+                </button>
+                <div className="heard-more">
+                  <button type="button" className="btn btn--ghost" onClick={() => setMode("voice")}>Speak again</button>
+                  <button type="button" className="btn btn--ghost" onClick={() => setMode("list")}>Add from the list</button>
+                </div>
+              </div>
+            </section>
           )}
-          {(!voice || mode === "list") && (
+          {mode === "list" && (
             <>
           <section className="ci-compose">
             <h2 className="ci-scaffold">Lately I&apos;ve had</h2>
-            {selected.length === 0 && !draft.none && <p className="ci-nothing">— nothing to add yet. Pick from the words below.</p>}
+            {selected.length === 0 && !draft.none && <p className="ci-nothing">Tap what applies.</p>}
             {draft.none && <p className="ci-nothing">You&apos;ve recorded that none of these apply. Add anything else, or continue.</p>}
             {selected.length > 0 && (
               <ul className="ci-list">
@@ -238,6 +295,8 @@ export default function CheckInWizard({ symptoms, medication, voice, lang = "en"
             {severityMissing && <p className="ci-nothing">Choose a severity for each symptom before continuing.</p>}
           </section>
 
+          {flagCard}
+
           <section className="ci-also">
             <span className="field-label">{selected.length ? "…and also" : "What’s changed lately?"}</span>
             <div className="ci-words">
@@ -261,19 +320,6 @@ export default function CheckInWizard({ symptoms, medication, voice, lang = "en"
             </div>
           </section>
 
-          <label className="ci-note" htmlFor="note">
-            <span className="field-label">In your own words (optional)</span>
-            <textarea
-              id="note"
-              className="input"
-              rows={3}
-              maxLength={2000}
-              placeholder="e.g. Felt tired by late afternoon."
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-            />
-          </label>
-
           <div className="ci-actions">
             <button
               className="btn btn--primary btn--block"
@@ -293,69 +339,38 @@ export default function CheckInWizard({ symptoms, medication, voice, lang = "en"
         <>
           <section className="ci-compose">
             <h2 className="ci-scaffold">A little more detail</h2>
-            <p className="ci-nothing">Answer what you can. Every answer is optional.</p>
-            <div className="ci-detail">
-              {items.map((i) => (
-                <div className="ci-detail-row" key={i.code}>
-                  <div className="ci-detail-name">
-                    {i.label} <b>· {i.severity}</b>
-                  </div>
-                  <div className="ci-selects">
-                    <label className="field">
-                      <span className="field-label">When it started</span>
-                      <select className="input" value={draft.onset[i.code] ?? ""} onChange={(e) => set("onset", { ...draft.onset, [i.code]: e.target.value })}>
-                        <option value="">Not sure</option>
-                        {ONSET.map((o) => (
-                          <option key={o}>{o}</option>
-                        ))}
-                      </select>
-                    </label>
-                    <label className="field">
-                      <span className="field-label">How long it lasts</span>
-                      <select className="input" value={draft.duration[i.code] ?? ""} onChange={(e) => set("duration", { ...draft.duration, [i.code]: e.target.value })}>
-                        <option value="">Not sure</option>
-                        {DURATION.map((o) => (
-                          <option key={o}>{o}</option>
-                        ))}
-                      </select>
-                    </label>
-                    <label className="field">
-                      <span className="field-label">Getting better or worse</span>
-                      <select className="input" value={draft.trend[i.code] ?? ""} onChange={(e) => set("trend", { ...draft.trend, [i.code]: e.target.value })}>
-                        <option value="">Not sure</option>
-                        {TREND.map((o) => (
-                          <option key={o}>{o}</option>
-                        ))}
-                      </select>
-                    </label>
-                  </div>
-                </div>
-              ))}
-            </div>
+            <p className="ci-nothing">{items.length ? "Skip anything you are not sure about." : "Anything you want to add?"}</p>
+            {items.map((i) => (
+              <div className="ask-group" key={i.code}>
+                <h3>{i.label} <span>{i.severity.toLowerCase()}</span></h3>
+                <Choice label="Since" options={ONSET} value={draft.onset[i.code] ?? ""} onPick={(v) => set("onset", { ...draft.onset, [i.code]: v })} />
+                <Choice label="Lasting" options={DURATION} value={draft.duration[i.code] ?? ""} onPick={(v) => set("duration", { ...draft.duration, [i.code]: v })} />
+                <Choice label="Compared with before" options={TREND} value={draft.trend[i.code] ?? ""} onPick={(v) => set("trend", { ...draft.trend, [i.code]: v })} />
+              </div>
+            ))}
           </section>
 
-          <label className="ci-note" htmlFor="context">
-            <span className="field-label">Anything that seems related? (optional)</span>
+          {items.length > 0 && medication && (
+            <Choice label={`Does it seem linked to your ${medication}?`} options={MED_RELATION} value={draft.medRelationship} onPick={(v) => set("medRelationship", v)} />
+          )}
+          <label className="ci-note" htmlFor="note">
+            <span className="field-label">In your own words (optional)</span>
             <textarea
-              id="context"
+              id="note"
               className="input"
-              rows={2}
-              maxLength={500}
-              placeholder="e.g. Started after a stressful week, or after a missed tablet."
-              value={draft.context}
-              onChange={(e) => set("context", e.target.value)}
+              rows={3}
+              maxLength={2000}
+              placeholder="e.g. Felt tired by late afternoon."
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
             />
           </label>
-
-          <label className="field" htmlFor="med-rel">
-            <span className="field-label">Possible relation to your medicine</span>
-            <select id="med-rel" className="input" value={draft.medRelationship} onChange={(e) => set("medRelationship", e.target.value)}>
-              <option value="">Not sure</option>
-              {MED_RELATION.map((o) => (
-                <option key={o}>{o}</option>
-              ))}
-            </select>
+          <label className="ci-note" htmlFor="context">
+            <span className="field-label">Sleep, stress, travel, a missed tablet? <span className="muted">(optional)</span></span>
+            <textarea id="context" className="input" rows={2} maxLength={500} value={draft.context} onChange={(e) => set("context", e.target.value)} />
           </label>
+
+          {flagCard}
 
           <div className="ci-actions">
             <button className="btn btn--secondary" type="button" onClick={back}>
@@ -373,40 +388,25 @@ export default function CheckInWizard({ symptoms, medication, voice, lang = "en"
           <section className="ci-compose">
             <h2 className="ci-scaffold">This is what gets saved</h2>
             {items.length === 0 ? (
-              <p className="ci-nothing">No symptoms — you recorded that none of these apply.</p>
+              <p className="ci-nothing">No symptoms today.</p>
             ) : (
               <ul className="ci-review">
                 {items.map((i) => (
                   <li key={i.code}>
-                    <b>{i.label}</b> · {i.severity}
-                    <span>
-                      {[draft.onset[i.code], draft.duration[i.code], draft.trend[i.code]].filter(Boolean).join(" · ") || "no timing details"}
-                    </span>
+                    <b>{i.label}</b> {i.severity.toLowerCase()}
+                    {[draft.onset[i.code], draft.duration[i.code], draft.trend[i.code]].some(Boolean) && (
+                      <span>{[draft.onset[i.code] && `Since ${draft.onset[i.code]!.toLowerCase()}`, draft.duration[i.code] && `lasting ${draft.duration[i.code]!.toLowerCase()}`, draft.trend[i.code]?.toLowerCase()].filter(Boolean).join(", ")}</span>
+                    )}
                   </li>
                 ))}
               </ul>
             )}
-            {draft.context && <p className="ci-quote">Context: {draft.context}</p>}
-            {draft.medRelationship && <p className="ci-quote">Medicine: {draft.medRelationship}</p>}
+            {draft.context && <p className="ci-quote">{draft.context}</p>}
+            {draft.medRelationship && <p className="ci-quote">Linked to your medicine: {draft.medRelationship.toLowerCase()}</p>}
             {note.trim() && <p className="ci-quote">“{note.trim()}”</p>}
           </section>
 
-          {screening.level !== "none" && (
-            <section className={`ci-flag ci-flag--${screening.level}`} role={screening.level === "emergency" ? "alert" : "status"}>
-              <h2 className="ci-flag-title">{RED_FLAG_LABEL[screening.level]}</h2>
-              <p className="ci-flag-what">{screening.matches.map((m) => m.label).join(" · ")}</p>
-              <p className="ci-flag-advice">{screening.matches[0]?.advice}</p>
-              <p className="tiny">
-                Saving only adds this to your journal. It does not contact your clinician or emergency services.
-              </p>
-              {screening.level === "emergency" && (
-                <label className="ci-ack">
-                  <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} />
-                  <span>I have read this and I still want to save my check-in.</span>
-                </label>
-              )}
-            </section>
-          )}
+          {flagCard}
 
           {error && (
             <p className="toast toast--error" role="alert">
@@ -429,6 +429,20 @@ export default function CheckInWizard({ symptoms, medication, voice, lang = "en"
           </div>
         </>
       )}
+    </div>
+  );
+}
+
+/** One optional question as tap-once answers; tapping the chosen one again clears it. */
+function Choice({ label, options, value, onPick }: { label: string; options: string[]; value: string; onPick: (v: string) => void }) {
+  return (
+    <div className="ask" role="group" aria-label={label}>
+      <span>{label}</span>
+      <div className="chips">
+        {options.map((o) => (
+          <button key={o} type="button" className="chip-btn" aria-pressed={value === o} onClick={() => onPick(value === o ? "" : o)}>{o}</button>
+        ))}
+      </div>
     </div>
   );
 }

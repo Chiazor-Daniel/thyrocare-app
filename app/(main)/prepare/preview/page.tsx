@@ -2,9 +2,11 @@ import Link from "next/link";
 import crypto from "node:crypto";
 import { requirePatient } from "@/lib/session";
 import { db } from "@/lib/db";
-import { fmtDate, fmtTime, getMedication, patientTimezone } from "@/lib/queries";
+import { fmtDate, getMedication, patientTimezone } from "@/lib/queries";
+import DoseCalendar from "@/components/DoseCalendar";
+import { fmtFullDate, when } from "@/lib/when";
 import { appointmentForPatient } from "@/lib/care";
-import { adherenceSummary, STATUS_LABEL } from "@/lib/rules";
+import { adherenceSummary } from "@/lib/rules";
 import LabTable from "@/components/LabTable";
 import PrintButton from "@/components/PrintButton";
 import AiAssist from "@/components/AiAssist";
@@ -92,132 +94,69 @@ export default async function Preview({
     .digest("hex")
     .slice(0, 16);
 
+  const aiOn = await aiAvailable();
+
   return (
     <main className="page">
-      <header className="topbar no-print">
-        <Link className="back" href="/prepare">
-          ← Prepare
-        </Link>
-        <span className="tiny">Preview</span>
+      <header className="page-head">
+        <div>
+          <Link className="back no-print" href="/prepare">← Visits</Link>
+          <h1 className="page-title">Visit summary</h1>
+          <p className="page-sub">
+            {appointment
+              ? `For ${when(appointment.scheduled_for, tz, { weekday: "long", day: "numeric", month: "long" })}${appointment.clinician ? ` with ${appointment.clinician}` : ""}`
+              : `${fmtFullDate(fromISO, tz)} to ${fmtFullDate(toISO, tz)}`}
+          </p>
+        </div>
+        <div className="page-head-actions no-print">
+          <a className="btn btn--primary btn--small" href={`/api/report?${new URLSearchParams([["days", String(days)], ...types.map((t) => ["types", t])])}`}>Download PDF</a>
+          <PrintButton />
+        </div>
       </header>
-      <h1 className="page-title">Visit summary</h1>
-      <p className="page-sub">
-        {u.display_name} · {profile?.condition === "hyper" ? "Hyperthyroid" : profile?.condition === "hypo" ? "Hypothyroid" : "Condition not recorded"}
-        {med ? ` · ${med.name} ${med.dose_value} ${med.dose_unit}` : ""} · last {days} days · generated {generated}
-      </p>
-      {appointment && (
-        <p className="page-sub">
-          For the visit on{" "}
-          <b>
-            {new Date(appointment.scheduled_for).toLocaleString("en-GB", {
-              timeZone: tz,
-              weekday: "long",
-              day: "numeric",
-              month: "long",
-              hour: "2-digit",
-              minute: "2-digit",
-            })}
-          </b>
-          {appointment.clinician ? ` with ${appointment.clinician}` : ""}.
-        </p>
-      )}
 
       <div className="wrap wrap--read">
-        <div className="stack stack--row no-print">
-          <PrintButton />
-          <a className="btn btn--secondary" href={`/api/report?days=${days}`}>Download PDF</a>
-          <Link className="btn btn--secondary" href="/care/access/new">
-            Share with a clinician
-          </Link>
-        </div>
-
-        {await aiAvailable() && <AiAssist label="Write a short summary" action={summariseVisit.bind(null, days)} />}
+        <dl className="facts">
+          <div><dt>Patient</dt><dd>{u.display_name}</dd></div>
+          <div><dt>Condition</dt><dd>{profile?.condition === "hyper" ? "Hyperthyroidism" : profile?.condition === "hypo" ? "Hypothyroidism" : "Not recorded"}<small>entered by the patient</small></dd></div>
+          {med && <div><dt>Medication</dt><dd>{med.name} {med.dose_value} {med.dose_unit}<small>{(JSON.parse(med.times_json) as string[]).join(" and ")}{med.instructions ? `, ${med.instructions.toLowerCase()}` : ""}</small></dd></div>}
+          {appointment?.patient_note && <div className="facts-wide"><dt>Wants to ask</dt><dd>{appointment.patient_note}</dd></div>}
+        </dl>
+        {aiOn && <AiAssist label="Write a short summary" action={summariseVisit.bind(null, days)} />}
 
         <article className="sheet preview-sheet">
-        {med && (
-          <section className="sheet-sec">
-            <h2 className="section-title">Medication schedule</h2>
-            <div className="row">
-              <div className="t">
-                <div className="l">
-                  {med.name} · {med.dose_value} {med.dose_unit}
-                </div>
-                <div className="s">
-                  {(JSON.parse(med.times_json) as string[]).map(fmtTime).join(" and ")}
-                  {med.instructions ? ` · ${med.instructions}` : ""}
-                </div>
-              </div>
-            </div>
-            <p className="tiny" style={{ marginTop: 8 }}>
-              Source: {med.source ?? "patient entry"}
-              {med.verification_status === "verified" ? " · clinician-verified" : " · not verified by a clinician"}.
-            </p>
-          </section>
-        )}
-
         {types.includes("symptoms") && (
           <section className="sheet-sec">
-            <h2 className="section-title">Symptoms</h2>
+            <h2 className="section-title">Check-ins</h2>
             {entries.length === 0 ? (
               <p className="empty">No check-ins in this range.</p>
             ) : (
-              entries.map((e) => (
-                <div key={e.id} style={{ marginTop: 12 }}>
-                  <div className="tiny">
-                    {fmtDate(e.captured_at)} · {e.source}
-                  </div>
-                  {items
-                    .filter((i) => i.entry_id === e.id)
-                    .map((i) => (
-                      <div className="row" key={i.id}>
-                        <div className="t">
-                          <div className="l">{i.label}</div>
-                          {(i.onset_text || i.duration_text) && (
-                            <div className="s">
-                              {i.onset_text ? `Onset: ${i.onset_text}` : ""}
-                              {i.onset_text && i.duration_text ? " · " : ""}
-                              {i.duration_text ? `Duration: ${i.duration_text}` : ""}
-                            </div>
-                          )}
-                        </div>
-                        <span className="pill pill--info">{i.severity}</span>
-                      </div>
-                    ))}
-                  {e.note && <p className="tiny" style={{ marginTop: 4 }}>“{e.note}”</p>}
-                </div>
-              ))
+              <table className="data checks">
+                <tbody>
+                  {[...entries].reverse().map((e) => (
+                    <tr key={e.id}>
+                      <td className="num">{fmtDate(e.captured_at, tz)}</td>
+                      <td>
+                        {items.filter((i) => i.entry_id === e.id).map((i) => `${i.label} (${(i.severity ?? "not rated").toLowerCase()}${i.onset_text ? `, since ${i.onset_text.toLowerCase()}` : ""})`).join(", ") || "No symptoms"}
+                        {e.note && <q>{e.note}</q>}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             )}
           </section>
         )}
 
         {types.includes("doses") && (
           <section className="sheet-sec">
-            <h2 className="section-title">Medication responses</h2>
-            <p className="tiny" style={{ marginTop: 4 }}>
-              {adherence.taken} taken · {adherence.delayed} delayed · {adherence.skipped} skipped · {adherence.missed} missed ·{" "}
-              {adherence.unanswered} no response recorded
+            <h2 className="section-title">Doses</h2>
+            <p className="lead">
+              {adherence.total
+                ? `${adherence.taken + adherence.delayed} of ${adherence.total} taken${adherence.delayed ? ` (${adherence.delayed} late)` : ""}, ${adherence.skipped} skipped, ${adherence.missed} missed, ${adherence.unanswered} not answered.`
+                : "No doses in this period."}
             </p>
-            <p className="tiny">Adherence uses explicit answers only. No response is never counted as missed.</p>
-            <div style={{ marginTop: 10 }}>
-              <table className="data">
-                <thead>
-                  <tr>
-                    <th>Date</th>
-                    <th>Time</th>
-                    <th>Response</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {doses.map((d) => (
-                    <tr key={d.id}>
-                      <td>{fmtDate(d.scheduled_at)}</td>
-                      <td className="num">{new Date(d.scheduled_at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}</td>
-                      <td>{STATUS_LABEL[d.response_status]}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            {adherence.total > 0 && <DoseCalendar doses={doses} tz={tz} />}
+            <p className="tiny" style={{ marginTop: 10 }}>The calendar shows the last five weeks. An unanswered dose is not counted as missed.</p>
           </section>
         )}
 
@@ -225,25 +164,25 @@ export default async function Preview({
           <section className="sheet-sec">
             <h2 className="section-title">Lab results</h2>
             {reports.length === 0 && <p className="empty">No lab reports with a sample date in this range.</p>}
-            {reports.map((r) => (
+            {[...reports].reverse().map((r) => (
               <div key={r.id} style={{ marginTop: 12 }}>
                 <div className="tiny" style={{ marginBottom: 6 }}>
-                  Sample {fmtDate(r.sample_date)} · {r.laboratory_name} · version {r.current_result_version}
+                  {fmtFullDate(r.sample_date)}, {r.laboratory_name}
                 </div>
                 <LabTable rows={results.filter((x) => x.report_id === r.id)} />
               </div>
             ))}
             <p className="tiny" style={{ marginTop: 10 }}>
-              Only results the patient has confirmed are included. Extracted values awaiting review are left out.
+              Only values the patient confirmed. Ranges are the laboratory&apos;s own.
             </p>
           </section>
         )}
 
         <div className="sheet-preview-note">
           <p className="tiny">
-            Generated from records the patient entered. Not a diagnosis; it does not confirm adherence or lab accuracy.
+            Generated {generated} from what the patient recorded. A summary, not a diagnosis.
           </p>
-          <p className="tiny mono">Content digest {digest} · the same selection of records produces the same digest.</p>
+          <p className="tiny mono">Digest {digest}</p>
         </div>
         </article>
       </div>

@@ -13,64 +13,42 @@ export default async function Setup({ searchParams }: { searchParams: Promise<{ 
   if (profile?.setup_complete) redirect("/thyroid");
 
   return (
-    <main className="page" style={{ maxWidth: 560, margin: "0 auto", width: "100%" }}>
-      <header className="topbar">
-        <div className="brand">ThyroCare</div>
+    <main className="page">
+      <header className="page-head">
+        <div>
+          <h1 className="page-title">Hi {u.display_name.split(" ")[0]}</h1>
+          <p className="page-sub">Two answers and you can start.</p>
+        </div>
       </header>
-      <h1 className="page-title">Set up your record</h1>
-      <p className="page-sub">Hi {u.display_name.split(" ")[0]}. Two choices and your consent, then you can start.</p>
-      <div className="wrap">
-        {sp.error === "consent" && <div className="toast toast--error">Consent is required to continue.</div>}
-        {sp.error === "fields" && <div className="toast toast--error">Choose a condition and time zone.</div>}
-        <form action={completeSetup} className="card form-grid">
-          <div className="field">
-            <label htmlFor="condition">Your thyroid condition</label>
-            <select id="condition" className="input" name="condition" defaultValue={profile?.condition ?? ""} required>
-              <option value="" disabled>
-                Select one
-              </option>
-              <option value="hypo">Hypothyroidism</option>
-              <option value="hyper">Hyperthyroidism</option>
-            </select>
-            <span className="form-help">This is entered by you, not confirmed by a clinician.</span>
-          </div>
+      <div className="wrap wrap--read wrap--form">
+        {sp.error === "consent" && <div className="toast toast--error" role="alert">Your consent is needed to continue.</div>}
+        {sp.error === "fields" && <div className="toast toast--error" role="alert">Choose a condition and time zone.</div>}
+        <form action={completeSetup} className="form-flow">
+          <fieldset className="choice-set">
+            <legend>Which condition do you have?</legend>
+            <div className="chips">
+              {[["hypo", "Hypothyroidism"], ["hyper", "Hyperthyroidism"]].map(([v, label]) => (
+                <label className="chip-btn chip-radio" key={v}>
+                  <input type="radio" name="condition" value={v} defaultChecked={profile?.condition === v} required />
+                  {label}
+                </label>
+              ))}
+            </div>
+            <p className="form-help" style={{ marginTop: 8 }}>Hypo is underactive, hyper is overactive. You can change this later.</p>
+          </fieldset>
           <div className="field">
             <label htmlFor="timezone">Time zone</label>
             <TimezoneField id="timezone" defaultValue={profile?.timezone ?? "Europe/Berlin"} detect={true} />
-            <span className="form-help">Dose times and check-in dates use this zone.</span>
           </div>
-          <details className="fold-optional">
-            <summary className="link">More details (optional)</summary>
-            <div className="form-grid" style={{ marginTop: 10 }}>
-          <div className="field">
-            <label htmlFor="dateOfBirth">Date of birth</label>
-            <input id="dateOfBirth" className="input" name="dateOfBirth" type="date" defaultValue={profile?.date_of_birth ?? ""} />
-            <span className="form-help">Optional. Used only to make your record easier to identify.</span>
-          </div>
-          <div className="field">
-            <label htmlFor="clinic">Treating clinic</label>
-            <input id="clinic" className="input" name="clinic" defaultValue={profile?.clinic ?? ""} maxLength={120} placeholder="Optional" />
-            <span className="form-help">Shown on your visit summary. You still choose which clinician sees your record.</span>
-          </div>
-          <div className="field">
-            <label htmlFor="contactPref">Contact preference</label>
-            <select id="contactPref" className="input" name="contactPref" defaultValue={profile?.contact_pref ?? "in_app"}>
-              <option value="in_app">In-app only</option>
-              <option value="email">Email</option>
-            </select>
-            <span className="form-help">Reminders appear in the app. Nothing is sent by push or email yet.</span>
-          </div>
-            </div>
-          </details>
+          <input type="hidden" name="contactPref" value="in_app" />
           <label className="check">
-            <input type="checkbox" name="consent" value="on" />
+            <input type="checkbox" name="consent" value="on" required />
             <span>
-              {env.demoMode ? "I understand this is a demo with synthetic data, and I consent to recording symptoms, doses and lab reports here." : "I understand ThyroCare records what I enter and is not a medical device, and I consent to recording my symptoms, doses and lab reports here."}
+              I agree that ThyroCare stores the symptoms, doses and lab reports I enter. It is not a medical device
+              {env.demoMode ? ", and this is a demo, so I will not enter real health data." : "."}
             </span>
           </label>
-          <button className="btn btn--primary btn--block" type="submit">
-            Finish setup
-          </button>
+          <button className="btn btn--primary btn--block" type="submit">Start my record</button>
         </form>
       </div>
     </main>

@@ -3,13 +3,12 @@ import { cancelShareInvite, claimInviteAction, createClinicianInvite } from "@/a
 import { requireClinician } from "@/lib/session";
 import { isGrantableClinician } from "@/lib/access";
 import { openInvites } from "@/lib/care";
-import ClinicianHeader from "@/components/ClinicianHeader";
 import InviteCreate from "@/components/InviteCreate";
 import InviteClaim from "@/components/InviteClaim";
+import { clinicianTimezone } from "@/lib/queries";
+import { fmtStamp } from "@/lib/when";
 import Toast from "@/components/Toast";
 import MethodPicker from "@/components/MethodPicker";
-
-const shortDate = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 
 export default async function ClinicianInvite({
   searchParams,
@@ -22,84 +21,46 @@ export default async function ClinicianInvite({
   const invites = openInvites(u.id);
   const method = sp.method === "claim" || (sp.method === "invite" && canInvite) ? sp.method : null;
 
+  const title = method === "invite" ? "Create a code for a patient" : method === "claim" ? "Enter a patient's code" : "Add a patient";
   return (
     <main className="page">
-      <ClinicianHeader user={u} />
-      <h1 className="page-title">Invite or claim a record</h1>
-      <p className="page-sub">Connect with a patient using a one-time code. The patient sets the scope and expiry.</p>
-      <div className="wrap wrap--read">
+      <header className="page-head">
+        <div>
+          <Link className="back" href={method ? "/clinician/invite" : "/clinician"}>← {method ? "Other ways to connect" : "Patients"}</Link>
+          <h1 className="page-title">{title}</h1>
+        </div>
+      </header>
+      <div className="wrap wrap--form">
         <Toast msg={sp.toast} />
         {!method && (
           <MethodPicker
             base="/clinician/invite"
             label="Connection methods"
             methods={[
-              { key: "invite", label: "Invite a patient", hint: canInvite ? "Create a code the patient claims to share their record with you." : "Needs clinic verification first.", disabled: !canInvite },
-              { key: "claim", label: "Claim a patient code", hint: "Enter a code the patient gave you." },
+              { key: "claim", label: "My patient gave me a code", hint: "Type it in and their record joins your list." },
+              { key: "invite", label: "Create a code for my patient", hint: canInvite ? "They enter it in ThyroCare to share with you." : "Your clinic administrator has to verify you first.", disabled: !canInvite },
             ]}
           />
         )}
-
-        {(method || invites.length > 0) && (
-        <article className="sheet">
-        {method && (
-          <p className="small" style={{ margin: "0 0 10px" }}>
-            <Link className="link" href="/clinician/invite">← Choose a different way</Link>
-          </p>
-        )}
-
-        {method && (
-        <section className="sheet-sec workflow-body">
-          {method === "invite" ? (
-            canInvite ? (
-              <InviteCreate
-                action={createClinicianInvite}
-                title="Create a patient code"
-                blurb="Give the code to the patient in person or through your usual channel."
-                cta="Create patient code"
-              />
-            ) : (
-              <div className="empty-state">
-                <h2 className="section-title">Verification needed</h2>
-                <p className="small muted">A clinic administrator must verify your registration before you can invite patients. You can still claim a code a patient gives you.</p>
-                <Link className="btn btn--secondary btn--small" href="/clinician/invite?method=claim">Claim a code instead</Link>
-              </div>
-            )
-          ) : (
-            <InviteClaim
-              action={claimInviteAction}
-              title="Claim a patient code"
-              blurb="The patient sets the scope and expiry. Once claimed, the shared record appears in your worklist."
-              cta="Claim the record"
-            />
-          )}
-        </section>
-        )}
+        {method === "invite" && <InviteCreate action={createClinicianInvite} who="You" proposed />}
+        {method === "claim" && <InviteClaim action={claimInviteAction} after="The patient already chose what you see and for how long." cta="Open the record" />}
 
         {invites.length > 0 && (
-          <section className="sheet-sec" aria-labelledby="unclaimed-codes-heading">
-            <div className="section-head">
-              <div>
-                <h2 id="unclaimed-codes-heading" className="section-title">Unclaimed codes</h2>
-                <p className="tiny">Single use, valid for 48 hours. The code itself cannot be shown again.</p>
-              </div>
-              <span className="count-badge">{invites.length}</span>
-            </div>
+          <section aria-labelledby="unclaimed-codes-heading">
+            <h2 id="unclaimed-codes-heading" className="section-title">Codes not used yet</h2>
             {invites.map((i) => (
               <div className="row" key={i.id}>
                 <div className="t">
-                  <div className="l">{i.days} day{i.days === 1 ? "" : "s"} of access</div>
-                  <div className="s">Valid until {shortDate(i.expires_at)}</div>
+                  <div className="l">{i.days === 1 ? "1 day" : `${i.days} days`} of access</div>
+                  <div className="s">Expires {fmtStamp(i.expires_at, clinicianTimezone(u.id))}</div>
                 </div>
                 <form action={cancelShareInvite}>
                   <input type="hidden" name="inviteId" value={i.id} />
-                  <button className="btn btn--secondary btn--small" type="submit">Cancel</button>
+                  <button className="btn btn--secondary btn--small" type="submit">Cancel code</button>
                 </form>
               </div>
             ))}
           </section>
-        )}
-        </article>
         )}
       </div>
     </main>

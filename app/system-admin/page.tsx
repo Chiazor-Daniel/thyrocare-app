@@ -1,6 +1,8 @@
 import TimezoneField from "@/components/TimezoneField";
 import Link from "next/link";
-import { createClinicAdmin, signOut, createClinic, markRequestHandled } from "@/app/actions";
+import { createClinicAdmin, createClinic, markRequestHandled } from "@/app/actions";
+import AdminHead from "@/components/AdminHead";
+import CopyLink from "@/components/CopyLink";
 import Toast from "@/components/Toast";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
@@ -89,21 +91,7 @@ export default async function SystemAdmin({
 
   return (
     <main className="page">
-      <header className="topbar">
-        <div>
-          <div className="brand">ThyroCare</div>
-          <div className="who">{u.email}</div>
-        </div>
-        <form action={signOut}>
-          <button className="btn btn--secondary btn--small" type="submit">
-            Sign out
-          </button>
-        </form>
-      </header>
-      <h1 className="page-title">System administration</h1>
-      <p className="page-sub">
-        Operations view. Patient health data is not shown here and is not readable with this role — every read of a record is audited against the grant that allowed it.
-      </p>
+      <AdminHead email={u.email} title="System administration" sub="Clinics, accounts and configuration. Patient records are not visible to this role." />
       <div className="wrap wrap--read">
         <Toast msg={sp.toast} />
         {sp.error && ERROR_TEXT[sp.error] && (
@@ -112,16 +100,9 @@ export default async function SystemAdmin({
           </div>
         )}
         {sp.invited && (
-          <div className="toast" role="status">
-            {devLink && !env.resetWebhookUrl ? (
-              <>
-                Account created for {sp.invited}. Email is not set up, so nothing was sent. Give them this one-time link (valid for 3 days):
-                <input className="input" readOnly value={`${env.appBaseUrl.replace(/\/$/, "")}${devLink}`} aria-label="One-time setup link" style={{ marginTop: 8 }} />
-              </>
-            ) : (
-              <>Account created for {sp.invited}. They set a password from the emailed link.</>
-            )}
-          </div>
+          devLink && !env.resetWebhookUrl
+            ? <CopyLink who={sp.invited} url={`${env.appBaseUrl.replace(/\/$/, "")}${devLink}`} />
+            : <div className="toast" role="status">Account created for {sp.invited}. They set a password from the emailed link.</div>
         )}
 
         <nav className="record-tabs" aria-label="System administration sections">
@@ -140,40 +121,21 @@ export default async function SystemAdmin({
         </nav>
 
         {tab === "accounts" && clinics === 0 && (
-          <div className="notice-strip" role="status">
-            <p className="small"><strong>Start here:</strong> add your first clinic or hospital, then create its administrator. They invite the clinicians.</p>
-            <Link className="btn btn--primary btn--small" href="/system-admin?tab=onboarding">Add your first clinic</Link>
+          <div className="blank">
+            <h2>Add your first clinic</h2>
+            <p>Then create its administrator. They invite the clinicians, and patients can start sharing.</p>
+            <Link className="btn btn--primary" href="/system-admin?tab=onboarding">Add a clinic</Link>
           </div>
         )}
 
         {tab === "accounts" && (
-          <article className="sheet">
-            <header className="sheet-head">
-              <div>
-                <h2 id="accounts-heading" className="section-title">Account totals</h2>
-                <p className="tiny">Aggregate counts only; no patient identities or clinical values.</p>
-              </div>
-            </header>
-            <div className="stack">
-              <div className="row">
-                <div className="t"><div className="l">Clinics</div></div>
-                <div className="v">{clinics}</div>
-              </div>
-              {roles.map((r) => (
-                <div key={r.role} className="row">
-                  <div className="t"><div className="l">{ROLE_LABEL[r.role] ?? r.role}</div></div>
-                  <div className="v">{r.n}</div>
-                </div>
-              ))}
-            </div>
-
+          <article>
+            <dl className="counts">
+              <div><dt>Clinics</dt><dd>{clinics}</dd></div>
+              {roles.map((r) => <div key={r.role}><dt>{ROLE_LABEL[r.role] ?? r.role}</dt><dd>{r.n}</dd></div>)}
+            </dl>
             <section className="sheet-sec" aria-labelledby="checks-heading">
-              <div className="section-head">
-                <div>
-                  <h2 id="checks-heading" className="section-title">Operational checks</h2>
-                  <p className="tiny">Read-only endpoints for deployment health and product totals.</p>
-                </div>
-              </div>
+              <h2 id="checks-heading" className="section-title">Is it running well?</h2>
               <div className="stack">
                 <Link className="row" href="/status">
                   <div className="t">
@@ -331,15 +293,6 @@ export default async function SystemAdmin({
           </section>
         )}
 
-        <p className="small muted page-footnote">
-          Need to suspend a clinician or change a clinic name? A clinic administrator does that from their own account.
-          {env.demoMode && (
-            <>
-              {" "}
-              <Link className="link link--inline" href="/sign-in">Switch account</Link>
-            </>
-          )}
-        </p>
       </div>
     </main>
   );

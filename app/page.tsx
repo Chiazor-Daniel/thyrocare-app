@@ -13,47 +13,36 @@ export const metadata: Metadata = {
 };
 
 const STEPS = [
-  {
-    title: "Check in",
-    body: "Pick what changed, rate how strong it is, add a line in your own words. Chest pain, fainting or severe breathlessness stop the flow and tell you to get help.",
-  },
-  {
-    title: "Build the journal",
-    body: "Every check-in lands in a dated journal in your words. Dose answers (taken, delayed, skipped, missed) sit beside it, and an unanswered dose is never counted as a miss.",
-  },
-  {
-    title: "Confirm your labs",
-    body: "Upload a lab report, confirm each value, correct it later as a new version. The original file stays encrypted and is never rewritten.",
-  },
+  { title: "Check in", body: "Say how you feel or tap it from a list. Chest pain, fainting or trouble breathing bring up emergency advice straight away." },
+  { title: "Answer your dose", body: "One tap when you take it. A dose you did not answer is shown as exactly that, never as a missed one." },
+  { title: "Add your labs", body: "Upload the report and check each value. The original file is stored encrypted and never changed." },
 ];
 
 
 const CLINIC_STEPS = [
-  { title: "The clinic is set up", body: "A ThyroCare system administrator creates the clinic and its administrator account." },
-  { title: "Clinicians are invited and verified", body: "The clinic administrator invites each clinician and records their registration number. Patients can only choose verified clinicians." },
-  { title: "Patients connect", body: "A patient picks the clinician from a list, or sends a one-time code that the clinician claims. Either side can start it." },
-  { title: "Care runs on the record", body: "The clinician sees only patients who shared, inside the dates and scope set. Every read is logged and the patient can see when it was opened." },
+  { title: "We set up your clinic", body: "You get one administrator account." },
+  { title: "You invite your clinicians", body: "Your administrator checks their registration. Patients can only choose verified clinicians." },
+  { title: "Patients connect", body: "They pick a clinician by name or exchange a one-time code." },
 ];
 
 const CLINIC_GETS = [
-  "A review queue that flags patients with new check-ins, doses or labs since you last looked",
-  "Adherence from explicit answers only, plus symptom filters and labs with units and ranges",
-  "Messages to the patient and renewal requests when access is about to end",
-  "A standard FHIR R4 export and a printable one-page visit summary",
+  "A patient list that puts warning signs and new results first",
+  "Labs, symptoms and doses on one timeline",
+  "Messages, visit notes and private notes",
+  "Export in FHIR R4, the format hospital systems read",
 ];
 
 const ROLES = [
-  { name: "You, the patient", body: "Choose who sees what and for how long. Invite with a code, renew, or end access at any time." },
-  { name: "Your clinician", body: "Opens only patients who shared with them, inside the scope and dates you set. Every read is logged." },
-  { name: "Clinic administrator", body: "Invites and suspends the clinic's clinicians. Never sees health data." },
-  { name: "System administrator", body: "Runs accounts and configuration. Medical records are not readable here either." },
+  { name: "You choose the person", body: "By name, or with a one-time code." },
+  { name: "You choose what they see", body: "Check-ins and doses, lab results, the original files, or permission to change the medication schedule." },
+  { name: "You choose how long", body: "Access ends on your date, or the moment you end it. You can see when they last opened your record." },
 ];
 
 const TRUST = [
-  { title: "Take it with you", body: "Export the whole record as FHIR R4, the standard other health systems read, or print a one-page visit summary." },
-  { title: "Files stay sealed", body: "Lab files are encrypted at rest with AES-256-GCM. Passwords are hashed with scrypt and sessions are signed." },
-  { title: "Every read is logged", body: "Clinicians get a grant, not global access. Each read is recorded against the grant that allowed it." },
-  { title: "Strict when you deploy it", body: "A hardened profile turns on enforced MFA, secure cookies and token-gated metrics, and switches demo sign-in off." },
+  { title: "Take it with you", body: "Download everything as FHIR R4, or a one-page PDF for a visit." },
+  { title: "Files stay sealed", body: "Lab reports are encrypted with AES-256-GCM before they are stored." },
+  { title: "Every opening is logged", body: "Each time a clinician reads your record, it is written down." },
+  { title: "Administrators see no health data", body: "They manage accounts and clinics. Medical records are closed to them." },
 ];
 
 const FAQ = [
@@ -67,15 +56,15 @@ const FAQ = [
   },
   {
     q: "What happens if I report something serious?",
-    a: "Chest pain, fainting, severe breathlessness and the warning signs for antithyroid medicine show a get-help-now card before you can save. ThyroCare stores the flag but does not contact anyone for you.",
+    a: "Chest pain, fainting, severe breathlessness and the warning signs for antithyroid medicine show emergency advice as soon as you report them. ThyroCare does not contact anyone for you.",
   },
   {
     q: "Who can see my record?",
-    a: "Only a clinician you pick, for the parts you tick (summary, lab results, original files, medication changes) until the date you set. Administrators cannot read health data.",
+    a: "Only a clinician you pick, for the parts you turn on, until the date you set. Administrators cannot read health data.",
   },
   {
     q: "Can I take my data elsewhere?",
-    a: "Yes. Records has an export in FHIR R4 JSON, and Prepare for your visit makes a printable summary with a content digest.",
+    a: "Yes. Records has an export in FHIR R4, and Visits makes a one-page summary you can print or save as a PDF.",
   },
   {
     q: "Does it cost anything?",
@@ -133,13 +122,13 @@ export default async function Home() {
                 </>
               )}
             </div>
-            <p className="landing-fine">Not a medical device · you choose who sees your record</p>
+            <p className="landing-fine">Not a medical device. You choose who sees your record.</p>
           </div>
           <div className="landing-phones">
             <figure className="phone phone--a">
               <Image
-                src="/landing/app-thyroid-home-20261218.webp"
-                alt="The Thyroid home screen: luminous neck illustration with highlighted thyroid gland, today's levothyroxine dose with Taken, Delayed, Skipped and Missed buttons, a Start check-in action, and Messages and Prepare visit shortcuts."
+                src="/landing/app-home-20261224.webp"
+                alt="The home screen: an illuminated thyroid gland, today's levothyroxine dose with a Mark as taken button, and a Start check-in button."
                 width={780}
                 height={1688}
                 sizes="(max-width: 959px) 70vw, 300px"
@@ -147,14 +136,14 @@ export default async function Home() {
               />
             </figure>
             <figure className="phone phone--b" aria-hidden="true">
-              <Image src="/landing/app-checkin-dark-20261218.webp" alt="" width={780} height={1688} sizes="250px" />
+              <Image src="/landing/app-timeline-20261224.webp" alt="" width={780} height={1688} sizes="250px" />
             </figure>
           </div>
         </section>
 
         <section id="how" className="landing-section" aria-labelledby="how-heading">
           <p className="eyebrow">How it works</p>
-          <h2 id="how-heading">One minute a day builds the record.</h2>
+          <h2 id="how-heading">One minute a day.</h2>
           <ol className="landing-how">
             {STEPS.map((s, i) => (
               <li key={s.title} className="how-card">
@@ -171,10 +160,6 @@ export default async function Home() {
             <div>
               <p className="eyebrow">Sharing</p>
               <h2 id="sharing-heading">Your clinician sees what you decide.</h2>
-              <p className="landing-lede">
-                Hand your clinician a one-time code, or grant directly. You set what they see and when access ends. They
-                claim it, you see when they open it, and you can end it at any time.
-              </p>
               <ul className="landing-roles">
                 {ROLES.map((r) => (
                   <li key={r.name}>
@@ -186,8 +171,8 @@ export default async function Home() {
             </div>
             <figure className="phone phone--share">
               <Image
-                src="/landing/app-shared-access-20261218.webp"
-                alt="The Shared access screen: Access, Messages and Updates tabs, an active clinician grant showing scope and expiry, and controls to renew or end access."
+                src="/landing/app-sharing-20261224.webp"
+                alt="The Sharing screen: one clinician, what they can see, until when, and buttons to message, extend or end access."
                 width={780}
                 height={1688}
                 sizes="(max-width: 959px) 70vw, 320px"
@@ -200,9 +185,17 @@ export default async function Home() {
           <p className="eyebrow">For clinics and hospitals</p>
           <h2 id="clinics-heading">A patient record you are invited into.</h2>
           <p className="landing-lede">
-            Clinics do not collect patient data and patients do not hand over accounts. The record stays with the patient and opens to your
-            clinicians, for as long as the patient chooses.
+            The record stays with the patient. It opens to your clinicians for as long as the patient decides.
           </p>
+          <figure className="landing-wide">
+            <Image
+              src="/landing/app-clinician-20261224.webp"
+              alt="A clinician looking at a shared record: the TSH trend rising towards the lab range, and all results by date in one table."
+              width={1600}
+              height={1125}
+              sizes="(max-width: 1100px) 100vw, 1040px"
+            />
+          </figure>
           <ol className="clinic-flow">
             {CLINIC_STEPS.map((c, i) => (
               <li key={c.title}>
@@ -224,7 +217,7 @@ export default async function Home() {
                 Request clinic access
               </Link>
               <Link className="btn btn--secondary" href={env.demoMode ? "/sign-in?demo=1" : "/sign-in"}>
-                {env.demoMode ? "Clinic staff sign in" : "Clinic staff sign in"}
+                Clinic staff sign in
               </Link>
             </div>
           </div>
@@ -232,7 +225,7 @@ export default async function Home() {
 
         <section id="trust" className="landing-section" aria-labelledby="trust-heading">
           <p className="eyebrow">Trust</p>
-          <h2 id="trust-heading">Built to hand over, not to lock in.</h2>
+          <h2 id="trust-heading">Your data stays yours.</h2>
           <div className="landing-foundations">
             {TRUST.map((f) => (
               <div key={f.title} className="landing-foundation">
@@ -279,7 +272,7 @@ export default async function Home() {
 
       <footer className="landing-foot">
         <BrandMark />
-        <p>ThyroCare · not a medical device</p>
+        <p>ThyroCare is not a medical device.</p>
         <p className="landing-foot-links">
           <Link href="/sign-in">Sign in</Link>
           <Link href="/register">Create an account</Link>

@@ -25,7 +25,7 @@ describe("dose time across daylight saving", () => {
   });
 });
 
-import { snoozeView } from "@/lib/schedule";
+import { alarmAt, snoozeView } from "@/lib/schedule";
 
 describe("reminder snooze view", () => {
   const now = Date.parse("2026-06-01T08:00:00Z");
@@ -34,5 +34,19 @@ describe("reminder snooze view", () => {
     expect(snoozeView("2026-06-02T08:00:00Z", "Africa/Lagos", now).state).toBe("dismissed");
     expect(snoozeView("2026-06-01T07:00:00Z", "Africa/Lagos", now).state).toBe("none");
     expect(snoozeView(null, "Africa/Lagos", now).state).toBe("none");
+  });
+});
+
+describe("dose alarm", () => {
+  const now = Date.parse("2026-06-01T04:00:00Z");
+  const dose = { scheduled_at: "2026-06-01T05:00:00Z", response_status: "unanswered", snoozed_until: null as string | null };
+  it("rings at the dose time, then at the snoozed time, and stays quiet when off, past or answered", () => {
+    expect(alarmAt(dose, "Europe/Berlin", now)).toBe(dose.scheduled_at);
+    const late = Date.parse("2026-06-01T05:10:00Z");
+    expect(alarmAt(dose, "Europe/Berlin", late)).toBeNull();
+    expect(alarmAt({ ...dose, snoozed_until: "2026-06-01T05:40:00Z" }, "Europe/Berlin", late)).toBe("2026-06-01T05:40:00Z");
+    expect(alarmAt({ ...dose, snoozed_until: "2026-06-02T05:00:00Z" }, "Europe/Berlin", now)).toBeNull();
+    expect(alarmAt({ ...dose, response_status: "taken" }, "Europe/Berlin", now)).toBeNull();
+    expect(alarmAt(undefined, "Europe/Berlin", now)).toBeNull();
   });
 });

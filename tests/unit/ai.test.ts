@@ -55,7 +55,7 @@ describe("voice suggestions", () => {
       { code: "fatigue", severity: "Moderate", onset: "Today" },
       { code: "tremor", severity: null, onset: null },
     ]);
-    expect(s?.other).toBe("itchy");
+    expect(s?.other).toBe("Itchy");
   });
 
   it("reads JSON out of a fenced reply and rejects junk", () => {

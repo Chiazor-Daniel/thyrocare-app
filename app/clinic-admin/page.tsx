@@ -1,6 +1,8 @@
 import TimezoneField from "@/components/TimezoneField";
 import Link from "next/link";
-import { inviteStaff, resendStaffLink, setStaffStatus, signOut, updateClinic, verifyClinician } from "@/app/actions";
+import { inviteStaff, resendStaffLink, setStaffStatus, updateClinic, verifyClinician } from "@/app/actions";
+import AdminHead from "@/components/AdminHead";
+import CopyLink from "@/components/CopyLink";
 import Toast from "@/components/Toast";
 import ConfirmSubmit from "@/components/ConfirmSubmit";
 import { requireClinicAdmin } from "@/lib/session";
@@ -24,7 +26,7 @@ type Tab = "staff" | "invite" | "clinic";
 const TABS: readonly [Tab, string][] = [
   ["staff", "Staff"],
   ["invite", "Invite clinician"],
-  ["clinic", "Clinic settings"],
+  ["clinic", "Settings"],
 ];
 
 const STATUS_TEXT: Record<string, string> = { active: "Active", invited: "Invited", suspended: "Suspended" };
@@ -60,21 +62,7 @@ export default async function ClinicAdmin({
 
   return (
     <main className="page">
-      <header className="topbar">
-        <div>
-          <div className="brand">ThyroCare</div>
-          <div className="who">{u.email}</div>
-        </div>
-        <form action={signOut}>
-          <button className="btn btn--secondary btn--small" type="submit">
-            Sign out
-          </button>
-        </form>
-      </header>
-      <h1 className="page-title">Clinic administration</h1>
-      <p className="page-sub">
-        Manage your clinic&apos;s staff and settings. This role has no access to patient records — patients choose which clinician they share with.
-      </p>
+      <AdminHead email={u.email} title={clinic?.name ?? "Clinic administration"} sub="Staff and clinic settings. Patient records are not visible to this role." />
       <div className="wrap wrap--read">
         <Toast msg={sp.toast} />
         {sp.error && ERROR_TEXT[sp.error] && (
@@ -83,23 +71,16 @@ export default async function ClinicAdmin({
           </div>
         )}
         {sp.invited && (
-          <div className="toast" role="status">
-            {sp.dev && !env.resetWebhookUrl ? (
-              <>
-                Account created for {sp.invited}. Email is not set up, so nothing was sent. Give them this one-time link (valid for 3 days):
-                <input className="input" readOnly value={`${env.appBaseUrl.replace(/\/$/, "")}/reset-password?token=${encodeURIComponent(sp.dev)}`} aria-label="One-time setup link" style={{ marginTop: 8 }} />
-              </>
-            ) : (
-              <>Invitation sent to {sp.invited}. They set a password from the emailed link.</>
-            )}
-          </div>
+          sp.dev && !env.resetWebhookUrl
+            ? <CopyLink who={sp.invited} url={`${env.appBaseUrl.replace(/\/$/, "")}/reset-password?token=${encodeURIComponent(sp.dev)}`} />
+            : <div className="toast" role="status">Invitation sent to {sp.invited}. They set a password from the emailed link.</div>
         )}
 
         {!clinic ? (
-          <section className="sheet empty-state">
-            <h2 className="section-title">No clinic linked</h2>
-            <p className="small muted">Ask the system administrator to assign this account to a clinic.</p>
-          </section>
+          <div className="blank">
+            <h2>No clinic linked</h2>
+            <p>Ask the system administrator to assign this account to a clinic.</p>
+          </div>
         ) : (
           <>
             <nav className="record-tabs" aria-label="Clinic administration sections">
@@ -118,17 +99,12 @@ export default async function ClinicAdmin({
 
             {tab === "staff" && (
               <section className="sheet staff-list" aria-labelledby="staff-heading">
-                <div className="section-head">
-                  <div>
-                    <h2 id="staff-heading" className="section-title">Staff roster</h2>
-                    <p className="tiny">Verify registration numbers and control who can sign in at {clinic.name}.</p>
-                  </div>
-                  <span className="count-badge">{staff.length}</span>
-                </div>
+                <h2 id="staff-heading" className="sr-only">Staff</h2>
                 {staff.length === 0 ? (
-                  <div className="empty-state">
-                    <p>No clinicians yet. Invite the first one to get started.</p>
-                    <Link className="btn btn--secondary btn--small" href="/clinic-admin?tab=invite">Invite a clinician</Link>
+                  <div className="blank">
+                    <h2>Invite your first clinician</h2>
+                    <p>They set their own password. You then record their registration number, and patients can choose them.</p>
+                    <Link className="btn btn--primary" href="/clinic-admin?tab=invite">Invite a clinician</Link>
                   </div>
                 ) : (
                   staff.map((s) => {
@@ -137,12 +113,9 @@ export default async function ClinicAdmin({
                       <div className="staff-row" key={s.id}>
                         <div className="staff-main">
                           <strong>{s.display_name}</strong>
-                          <span className="tiny">{s.title || "Clinician"} · {s.email}</span>
+                          <span className="tiny">{s.title || "Clinician"}, {s.email}</span>
                           {s.verification_status === "verified" && (
-                            <span className="tiny">
-                              {s.verification_source === "registry" ? "Registry" : "Clinic attestation"}
-                              {s.verification_reference ? ` · ${s.verification_reference}` : s.license_id ? ` · ${s.license_id}` : ""}
-                            </span>
+                            <span className="tiny">Registration {s.verification_reference ?? s.license_id ?? "recorded"}{s.verification_source === "registry" ? ", checked with the registry" : ""}</span>
                           )}
                         </div>
                         <div className="staff-status">
@@ -150,7 +123,7 @@ export default async function ClinicAdmin({
                             {STATUS_TEXT[status] ?? status}
                           </span>
                           <span className={`pill ${s.verification_status === "verified" ? "pill--taken" : "pill--info"}`}>
-                            {s.verification_status === "verified" ? "Verified" : "Unverified"}
+                            {s.verification_status === "verified" ? "Verified" : "Needs verification"}
                           </span>
                         </div>
                         <div className="staff-actions">
@@ -204,14 +177,8 @@ export default async function ClinicAdmin({
 
             {tab === "invite" && (
               <section className="sheet workflow-card" aria-labelledby="invite-heading">
-                <div className="section-head">
-                  <div>
-                    <h2 id="invite-heading" className="section-title">Invite a clinician</h2>
-                    <p className="tiny">
-                      They receive an email link to set a password. New accounts stay unverified until you record their registration number.
-                    </p>
-                  </div>
-                </div>
+                <h2 id="invite-heading" className="section-title">Invite a clinician</h2>
+                <p className="lead">They set their own password. Patients can choose them once you record their registration number.</p>
                 <form action={inviteStaff} className="form-grid">
                   <div className="field">
                     <label htmlFor="displayName">Name</label>
@@ -226,8 +193,7 @@ export default async function ClinicAdmin({
                     <input id="title" className="input" name="title" maxLength={80} placeholder="Consultant" />
                   </div>
                   <div className="form-actions">
-                    <button className="btn btn--primary" type="submit">Send invitation</button>
-                    <Link className="btn btn--ghost" href="/clinic-admin?tab=staff">Cancel</Link>
+                    <button className="btn btn--primary" type="submit">Create invitation</button>
                   </div>
                 </form>
               </section>
@@ -235,12 +201,7 @@ export default async function ClinicAdmin({
 
             {tab === "clinic" && (
               <section className="sheet workflow-card" aria-labelledby="settings-heading">
-                <div className="section-head">
-                  <div>
-                    <h2 id="settings-heading" className="section-title">Clinic settings</h2>
-                    <p className="tiny">These details appear to clinicians and on invitations sent from this clinic.</p>
-                  </div>
-                </div>
+                <h2 id="settings-heading" className="sr-only">Clinic settings</h2>
                 <form action={updateClinic} className="form-grid">
                   <div className="field">
                     <label htmlFor="name">Clinic name</label>
@@ -252,21 +213,11 @@ export default async function ClinicAdmin({
                   </div>
                   <div className="form-actions">
                     <button className="btn btn--primary" type="submit">Save settings</button>
-                    <Link className="btn btn--ghost" href="/clinic-admin">Cancel</Link>
                   </div>
                 </form>
               </section>
             )}
 
-            <p className="small muted page-footnote">
-              Looking for patient records? A clinician sees only patients who shared a record with them.
-              {env.demoMode && (
-                <>
-                  {" "}
-                  <Link className="link link--inline" href="/sign-in">Switch account</Link>
-                </>
-              )}
-            </p>
           </>
         )}
       </div>

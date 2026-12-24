@@ -11,21 +11,24 @@ import {
 } from "@/app/actions";
 import { requireClinician } from "@/lib/session";
 import { db, audit } from "@/lib/db";
-import { activeGrant, canReadPatient, grantScope, scopeLabel } from "@/lib/access";
-import { patientOverview, latestResult, labTrends, fmtDate, getMedication, localDateIn, patientTimezone } from "@/lib/queries";
+import { activeGrant, canReadPatient } from "@/lib/access";
+import { patientOverview, clinicianTimezone, labTrends, fmtDate, getMedication, localDateIn, patientTimezone } from "@/lib/queries";
 import TrendList from "@/components/TrendList";
-import DoseStrip from "@/components/DoseStrip";
 import { adherenceSummary } from "@/lib/rules";
-import { appointmentsForPatient, daysLeftLabel, daysUntil, messagesForClinician, recordGrantView, unreadForClinician, grantRemainingPct } from "@/lib/care";
+import { appointmentsForPatient, daysUntil, messagesForClinician, recordGrantView, unreadForClinician } from "@/lib/care";
 import { deliverPending } from "@/lib/notify";
 import { RED_FLAG_LABEL } from "@/lib/red-flags";
-import LabTable from "@/components/LabTable";
-import AdherenceRing from "@/components/AdherenceRing";
 import Toast from "@/components/Toast";
-import ClinicianHeader from "@/components/ClinicianHeader";
+import AutoSubmit from "@/components/AutoSubmit";
+import DoseCalendar from "@/components/DoseCalendar";
+import HealthTimeline from "@/components/HealthTimeline";
+import LabGrid from "@/components/LabGrid";
+import LiveUpdates from "@/components/LiveUpdates";
+import MarkRead from "@/components/MarkRead";
+import { healthTimeline } from "@/lib/timeline";
+import { fmtStamp } from "@/lib/when";
 import type { ClinicianNoteRow, LabFileRow, LabReportRow, LabResultRow, UserRow } from "@/lib/types";
 import MessageComposer from "@/components/MessageComposer";
-import IconButton from "@/components/IconButton";
 import Thread from "@/components/Thread";
 
 const TABS = [
@@ -35,7 +38,7 @@ const TABS = [
   ["medication", "Medication"],
   ["messages", "Messages"],
   ["visits", "Visits"],
-  ["notes", "Private notes"],
+  ["notes", "Notes"],
 ] as const;
 type Tab = (typeof TABS)[number][0];
 
@@ -55,17 +58,18 @@ export default async function PatientRecord({
   if (!canReadPatient(u.id, patientId, "summary")) {
     return (
       <main className="page">
-        <ClinicianHeader user={u} patientId={patientId} />
-        <h1 className="page-title">Record not shared</h1>
-        <div className="wrap wrap--read">
-          <section className="sheet">
-            <span className="card-title">Access denied</span>
-            <p className="small muted">
-              This patient has not shared a record with you, or the grant was revoked or expired. Nothing about them is shown on this screen.
-            </p>
-            <p className="tiny" style={{ marginTop: 10 }}>This page keeps checking. If access is granted while it is open, the record appears.</p>
-            <Link className="btn btn--secondary btn--small" href="/clinician" style={{ marginTop: 14 }}>Back to worklist</Link>
-          </section>
+        <LiveUpdates inline patientId={patientId} />
+        <header className="page-head">
+          <div>
+            <Link className="back" href="/clinician">← Patients</Link>
+            <h1 className="page-title">Record not shared</h1>
+          </div>
+        </header>
+        <div className="wrap">
+          <div className="blank">
+            <p>This patient has not shared their record with you, or access has ended. If they share it while this page is open, it appears here.</p>
+            <Link className="btn btn--secondary btn--small" href="/clinician">Back to patients</Link>
+          </div>
         </div>
       </main>
     );
@@ -78,7 +82,6 @@ export default async function PatientRecord({
   recordGrantView(grant, u.id, localDateIn(new Date(), patientTimezone(patientId)));
   void deliverPending(patientId, 2);
 
-  const scopes = grantScope(grant);
   const overview = patientOverview(patientId);
   const med = getMedication(patientId);
   const medTimes: string[] = med ? (JSON.parse(med.times_json) as string[]) : ["07:00"];
@@ -87,7 +90,6 @@ export default async function PatientRecord({
   const canSeeLabs = canReadPatient(u.id, patientId, "labs");
   const canSeeFiles = canReadPatient(u.id, patientId, "original_files");
   const canAmend = canReadPatient(u.id, patientId, "amend");
-  const tsh = canSeeLabs ? latestResult(patientId, "TSH") : undefined;
   const reports = canSeeLabs
     ? (db.prepare("SELECT * FROM lab_reports WHERE patient_id = ? ORDER BY sample_date DESC").all(patientId) as LabReportRow[])
     : [];
@@ -98,7 +100,7 @@ export default async function PatientRecord({
     : [];
   const trends = canSeeLabs ? labTrends(patientId) : [];
   const recentDoses = db
-    .prepare("SELECT response_status, scheduled_at FROM dose_events WHERE patient_id = ? ORDER BY scheduled_at DESC LIMIT 14")
+    .prepare("SELECT response_status, scheduled_at FROM dose_events WHERE patient_id = ? ORDER BY scheduled_at DESC LIMIT 80")
     .all(patientId) as { response_status: string; scheduled_at: string }[];
   const files = canSeeFiles
     ? (db
@@ -132,45 +134,46 @@ export default async function PatientRecord({
       if (!severity && !label) return true;
       return e.items.some((i) => (!severity || i.severity === severity) && (!label || i.label === label));
     })
-    .slice(0, filtering ? 12 : tab === "checkins" ? 100 : 3);
+    .slice(0, 100);
   const itemLabels = [...new Set(overview.entries.flatMap((e) => e.items.map((i) => i.label ?? "")).filter(Boolean))].sort();
   const firstEntryFor = new Map<string, number>();
   for (const e of [...overview.entries].reverse())
     for (const i of e.items) if (i.symptom_code && !firstEntryFor.has(i.symptom_code)) firstEntryFor.set(i.symptom_code, e.id);
 
+  const tz = patientTimezone(patientId);
+  const clinicTz = clinicianTimezone(u.id);
+  const fresh = overview.entries.filter((e) => !reviewed || e.captured_at > reviewed.created_at);
+
   const tabHref = (key: Tab) => `/clinician/patients/${patientId}?tab=${key}`;
 
   return (
     <main className="page">
-      <ClinicianHeader user={u} patientId={patientId} />
-      <header className="record-head">
-        <div className="record-head-main">
-          <Link className="back" href="/clinician">← Worklist</Link>
+      <LiveUpdates inline patientId={patientId} />
+      <header className="page-head">
+        <div>
+          <Link className="back" href="/clinician">← Patients</Link>
           <h1 className="page-title">{patient.display_name}</h1>
           <p className="page-sub">
-            Shared by the patient · until {fmtDate(grant.expires_at)} · {scopes.map(scopeLabel).join(" · ")}
-          </p>
-          <div className="meter" aria-hidden="true"><i style={{ width: `${grantRemainingPct(grant.created_at, grant.expires_at)}%` }} /></div>
-          <p className="tiny">
-            {reviewed ? `You last marked this record reviewed on ${fmtDate(reviewed.created_at)}.` : "You have not marked this record reviewed yet."}
+            {overview.profile?.condition === "hyper" ? "Hyperthyroidism" : overview.profile?.condition === "hypo" ? "Hypothyroidism" : "Condition not recorded"}
+            {med ? `, ${med.name} ${med.dose_value} ${med.dose_unit}` : ""}. Shared until {fmtDate(grant.expires_at, clinicTz)}.
           </p>
         </div>
-        <div className="record-head-actions">
-          <form action={markReviewed}>
-            <input type="hidden" name="patientId" value={patientId} />
-            <input type="hidden" name="tab" value={tab} />
-            <button className="btn btn--primary btn--small" type="submit">Mark reviewed</button>
-          </form>
+        <div className="page-head-actions">
           {daysLeft <= 3 && (
             <form action={requestRenewal}>
               <input type="hidden" name="grantId" value={grant.id} />
               <input type="hidden" name="tab" value={tab} />
-              <button className="btn btn--secondary btn--small" type="submit">Request renewal · {daysLeftLabel(grant.expires_at)}</button>
+              <button className="btn btn--secondary btn--small" type="submit">Ask to extend access</button>
             </form>
           )}
+          <form action={markReviewed}>
+            <input type="hidden" name="patientId" value={patientId} />
+            <input type="hidden" name="tab" value={tab} />
+            <button className={`btn btn--small ${fresh.length || !reviewed ? "btn--primary" : "btn--secondary"}`} type="submit">Mark as reviewed</button>
+          </form>
         </div>
       </header>
-      <div className="wrap wrap--wide">
+      <div className="wrap">
         <Toast msg={sp.toast} />
         {sp.error && <div className="toast toast--error" role="alert">{sp.error}</div>}
         <nav className="record-tabs" aria-label="Patient record sections">
@@ -183,180 +186,117 @@ export default async function PatientRecord({
         </nav>
 
         {tab === "overview" && (
-          <article className="sheet overview-sheet">
-          <div className="overview-grid">
-            <section aria-labelledby="snapshot-heading">
-              <h2 id="snapshot-heading" className="section-title">Snapshot</h2>
-              <div className="row">
-                <div className="t"><div className="l">Condition</div><div className="s">Recorded by the patient</div></div>
-                <span>{overview.profile?.condition === "hyper" ? "Hyperthyroid" : overview.profile?.condition === "hypo" ? "Hypothyroid" : "Not recorded"}</span>
-              </div>
-              <div className="row">
-                <div className="t"><div className="l">Medication</div><div className="s">{overview.meds[0]?.instructions ?? "Not recorded"}</div></div>
-                <span>{overview.meds[0] ? `${overview.meds[0].name} ${overview.meds[0].dose_value} ${overview.meds[0].dose_unit}` : "—"}</span>
-              </div>
-              <div className="row">
-                <div className="t">
-                  <div className="l">Latest TSH</div>
-                  <div className="s">
-                    {!canSeeLabs ? "Lab results were not included in this grant" : tsh ? `Sample ${fmtDate(tsh.sample_date)} ${tsh.ref_text ? ` · ref ${tsh.ref_text}` : ""}` : "No confirmed result"}
-                  </div>
-                </div>
-                <span>{canSeeLabs && tsh ? `${tsh.value_text} ${tsh.unit}` : "—"}</span>
-              </div>
-              <div className="row">
-                <div className="t">
-                  <div className="l">Dose responses, 90 days</div>
-                  <div className="s">{adherence.taken} taken · {adherence.delayed} delayed · {adherence.skipped} skipped · {adherence.missed} missed · {adherence.unanswered} no response</div>
-                </div>
-                <AdherenceRing rate={adherence.rate} />
-              </div>
-              <DoseStrip doses={recentDoses} />
-              <p className="tiny">The rate counts explicit answers only. Unanswered doses are not misses.</p>
+          <>
+            <section className="since" aria-labelledby="since-heading">
+              <h2 id="since-heading" className="section-title">{reviewed ? `Since you reviewed on ${fmtDate(reviewed.created_at, clinicTz)}` : "Latest check-ins"}</h2>
+              {fresh.length === 0 ? (
+                <p className="lead">{overview.entries.length ? "No new check-ins." : "No check-ins yet."}</p>
+              ) : (
+                <ul className="since-list">
+                  {fresh.slice(0, 4).map((e) => <CheckinRow key={e.id} e={e} tz={tz} firstEntryFor={firstEntryFor} earliest={e.id === overview.entries.at(-1)?.id} />)}
+                </ul>
+              )}
+              {fresh.length > 4 && <Link className="link" href={tabHref("checkins")}>All check-ins</Link>}
             </section>
-
-            <section aria-labelledby="recent-checkins-heading">
-              <div className="section-head">
-                <div>
-                  <h2 id="recent-checkins-heading" className="section-title">Recent check-ins</h2>
-                  <p className="tiny">Newest first. Filter and view the full history in Check-ins.</p>
-                </div>
-                <Link className="link" href={tabHref("checkins")}>View all →</Link>
-              </div>
-              {overview.entries.length === 0 && <p className="empty-state small muted">No check-ins recorded.</p>}
-              {shownEntries.map((e) => (
-                <div className="row" key={e.id} style={{ alignItems: "flex-start" }}>
-                  <div className="t">
-                    <div className="l">{fmtDate(e.captured_at)}</div>
-                    <div className="s">
-                      {e.items.map((i) => (
-                        <span key={i.id}>{i.label} ({i.severity}) {i.symptom_code && firstEntryFor.get(i.symptom_code) === e.id && <span className="pill pill--info">New</span>} {i.trend === "Worse" && <span className="pill pill--missed">Worsening</span>} </span>
-                      ))}
-                      {e.items.length === 0 && "No symptoms selected"}
-                    </div>
-                    {e.note && <div className="s">“{e.note}”</div>}
-                  </div>
-                  {e.red_flag_level && RED_FLAG_LABEL[e.red_flag_level] && (
-                    <span className={`j-flag j-flag--${e.red_flag_level}`}>{RED_FLAG_LABEL[e.red_flag_level]}</span>
-                  )}
-                </div>
-              ))}
+            <section aria-labelledby="timeline-heading">
+              <h2 id="timeline-heading" className="section-title">Labs, symptoms and doses</h2>
+              <HealthTimeline data={healthTimeline(patientId, { labs: canSeeLabs })} subject="patient" />
+              {!canSeeLabs && <p className="tiny">Lab results are not part of what this patient shared.</p>}
             </section>
-          </div>
-          </article>
+          </>
         )}
 
         {tab === "checkins" && (
-          <section className="sheet" aria-labelledby="checkins-heading">
-            <div className="section-head">
-              <div>
-                <h2 id="checkins-heading" className="section-title">Check-ins</h2>
-                <p className="tiny">Newest first.</p>
-              </div>
-              {filtering && <Link className="link" href={tabHref("checkins")}>Clear filters</Link>}
-            </div>
-            <details className="filter-fold" open={filtering}>
-            <summary className="btn btn--secondary btn--small">Filter check-ins</summary>
-            <form method="get" className="form-grid" style={{ marginTop: 10 }}>
-              <input type="hidden" name="tab" value="checkins" />
-              <div className="filter-grid">
-                <label className="field">
-                  <span className="field-label">Symptom</span>
-                  <select className="input" name="sym" defaultValue={label}>
-                    <option value="">All symptoms</option>
-                    {itemLabels.map((l) => <option key={l} value={l}>{l}</option>)}
-                  </select>
-                </label>
-                <label className="field">
-                  <span className="field-label">Severity</span>
-                  <select className="input" name="sev" defaultValue={severity}>
-                    <option value="">Any severity</option>
-                    {["Mild", "Moderate", "Severe"].map((s) => <option key={s} value={s}>{s}</option>)}
-                  </select>
-                </label>
-                <label className="field">
-                  <span className="field-label">From</span>
-                  <input className="input" type="date" name="from" defaultValue={fromDate} />
-                </label>
-                <label className="field">
-                  <span className="field-label">To</span>
-                  <input className="input" type="date" name="to" defaultValue={toDate} />
-                </label>
-              </div>
-              <div className="form-actions"><button className="btn btn--primary btn--small" type="submit">Apply filters</button></div>
-            </form>
-            </details>
-            {overview.entries.length === 0 && <div className="empty-state small muted">No check-ins recorded.</div>}
-            {overview.entries.length > 0 && shownEntries.length === 0 && <div className="empty-state small muted">No check-ins match these filters.</div>}
-            {shownEntries.map((e) => (
-              <div className="row" key={e.id} style={{ alignItems: "flex-start" }}>
-                <div className="t">
-                  <div className="l">{fmtDate(e.captured_at)}</div>
-                  <div className="s">
-                    {e.items.map((i) => (
-                      <span key={i.id}>{i.label} ({i.severity}) {i.symptom_code && firstEntryFor.get(i.symptom_code) === e.id && <span className="pill pill--info">New</span>} {i.trend === "Worse" && <span className="pill pill--missed">Worsening</span>} </span>
-                    ))}
-                    {e.items.length === 0 && "No symptoms selected"}
-                  </div>
-                  {e.context_text && <div className="s">{e.context_text}</div>}
-                  {e.note && <div className="s">“{e.note}”</div>}
-                </div>
-                {e.red_flag_level && RED_FLAG_LABEL[e.red_flag_level] && (
-                  <span className={`j-flag j-flag--${e.red_flag_level}`}>{RED_FLAG_LABEL[e.red_flag_level]}</span>
-                )}
-              </div>
-            ))}
-            {filtering && shownEntries.length > 0 && <p className="tiny">Showing up to 12 matching check-ins.</p>}
+          <section aria-label="Check-ins">
+            {overview.entries.length === 0 ? (
+              <div className="blank"><h2>No check-ins yet</h2><p>They appear here as the patient records them.</p></div>
+            ) : (
+              <>
+                <AutoSubmit className="filters">
+                  <input type="hidden" name="tab" value="checkins" />
+                  <label className="field">
+                    <span className="field-label">Symptom</span>
+                    <select className="input" name="sym" defaultValue={label}>
+                      <option value="">All symptoms</option>
+                      {itemLabels.map((l) => <option key={l} value={l}>{l}</option>)}
+                    </select>
+                  </label>
+                  <label className="field">
+                    <span className="field-label">Severity</span>
+                    <select className="input" name="sev" defaultValue={severity}>
+                      <option value="">Any</option>
+                      {["Mild", "Moderate", "Severe"].map((x) => <option key={x} value={x}>{x}</option>)}
+                    </select>
+                  </label>
+                  <label className="field"><span className="field-label">From</span><input className="input" type="date" name="from" defaultValue={fromDate} /></label>
+                  <label className="field"><span className="field-label">To</span><input className="input" type="date" name="to" defaultValue={toDate} /></label>
+                  {filtering && <Link className="btn btn--ghost" href={tabHref("checkins")}>Clear</Link>}
+                </AutoSubmit>
+                {shownEntries.length === 0 && <p className="lead">Nothing matches these filters.</p>}
+                <ul className="since-list">
+                  {shownEntries.map((e) => <CheckinRow key={e.id} e={e} tz={tz} firstEntryFor={firstEntryFor} earliest={e.id === overview.entries.at(-1)?.id} />)}
+                </ul>
+              </>
+            )}
           </section>
         )}
 
         {tab === "labs" && (
-          <section className="sheet" aria-labelledby="labs-heading">
-            <h2 id="labs-heading" className="section-title">Lab results</h2>
-            {!canSeeLabs && <p className="small muted">Lab results were not included in this grant.</p>}
-            {canSeeLabs && reports.length === 0 && <div className="empty-state small muted">No lab results recorded.</div>}
-            {canSeeLabs && <TrendList trends={trends} title="Trends over time" />}
-            {reports.map((r) => {
-              const rows = results.filter((x) => x.report_id === r.id);
-              const unconfirmed = rows.some((x) => !x.confirmed_at);
-              return (
-                <div key={r.id} className="lab-block">
-                  <div className="tiny" style={{ marginBottom: 6 }}>Sample {fmtDate(r.sample_date)} · {r.laboratory_name} · version {r.current_result_version}</div>
-                  <LabTable rows={rows} />
-                  {unconfirmed && <p className="tiny" style={{ marginTop: 6 }}>Extracted values. Not confirmed by the patient yet; do not treat as a result.</p>}
-                </div>
-              );
-            })}
-            {!canSeeFiles && canSeeLabs && <p className="tiny" style={{ marginTop: 10 }}>Original files were not included in this grant.</p>}
-            {canSeeFiles && files.length === 0 && <p className="tiny" style={{ marginTop: 10 }}>No original lab files were uploaded for this record.</p>}
-            {canSeeFiles && files.map((f) => (
-              <div className="row" key={f.id}>
-                <div className="t">
-                  <div className="l">{f.filename ?? "Uploaded file"}</div>
-                  <div className="s">{f.sha256 ? `SHA-256 ${f.sha256.slice(0, 16)}…` : "No digest recorded"}</div>
-                </div>
-                <a className="link" href={`/api/lab-files/${f.id}`} target="_blank" rel="noreferrer">View original</a>
-              </div>
-            ))}
-          </section>
+          !canSeeLabs ? (
+            <div className="blank"><h2>Labs are not shared</h2><p>The patient left lab results out. You can ask them in a message.</p></div>
+          ) : reports.length === 0 ? (
+            <div className="blank"><h2>No lab results yet</h2><p>They appear here once the patient adds a report.</p></div>
+          ) : (
+            <>
+              <TrendList trends={trends} />
+              <section aria-labelledby="grid-heading">
+                <h2 id="grid-heading" className="section-title">All results</h2>
+                <LabGrid reports={reports} results={results} />
+                <p className="tiny">Entered and confirmed by the patient, with the laboratory&apos;s own ranges.</p>
+              </section>
+              {files.length > 0 && (
+                <section aria-labelledby="files-heading">
+                  <h2 id="files-heading" className="section-title">Original reports</h2>
+                  <ul className="plain-list">
+                    {files.map((f) => (
+                      <li key={f.id}>
+                        <span>{f.filename ?? "Uploaded file"}</span>
+                        <a className="link link--inline" href={`/api/lab-files/${f.id}`} target="_blank" rel="noreferrer">Open</a>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+            </>
+          )
         )}
 
         {tab === "medication" && (
-          <section className="sheet" aria-labelledby="medication-heading">
-            <h2 id="medication-heading" className="section-title">Medication schedule</h2>
-            {!canAmend && <p className="small muted">Medication changes were not included in this grant, so this schedule is read-only.</p>}
-            {canAmend && <p className="tiny">Amending starts a new schedule version today. Doses the patient already answered stay as recorded, and the change is written to the audit trail.</p>}
-            {!med && <p className="empty-state small muted">No medication recorded.</p>}
-            {med && !canAmend && (
-              <div className="row" style={{ marginTop: 10 }}>
-                <div className="t">
-                  <div className="l">{med.name} · {med.dose_value} {med.dose_unit}</div>
-                  <div className="s">{med.instructions || "No instructions recorded"} · {medTimes.map((t) => t).join(" and ")}</div>
+          <section aria-label="Medication">
+            {!med && <div className="blank"><h2>No medication recorded</h2><p>The patient has not added one yet.</p></div>}
+            {med && (
+              <>
+                <div className="med-card">
+                  <div>
+                    <h2>{med.name} {med.dose_value} {med.dose_unit}</h2>
+                    <p>{medTimes.join(" and ")}{med.instructions ? `, ${med.instructions.toLowerCase()}` : ""}</p>
+                    {!canAmend && <p className="tiny">Read only. The patient can allow you to change the schedule.</p>}
+                  </div>
                 </div>
-              </div>
+                <h2 className="section-title">Last five weeks</h2>
+                <p className="lead">
+                  {adherence.total
+                    ? `${adherence.taken + adherence.delayed} of ${adherence.total} doses taken in 90 days${adherence.unanswered ? `, ${adherence.unanswered} not answered` : ""}.`
+                    : "No doses answered yet."}
+                </p>
+                <DoseCalendar doses={recentDoses} tz={tz} />
+              </>
             )}
             {canAmend && (
-              <form action={amendMedication} className="form-grid" style={{ marginTop: 12 }}>
+              <details className="fold" open={!med}>
+              <summary>{med ? "Change the schedule" : "Add a schedule"}</summary>
+              <p className="tiny">Starts a new version today. Past answers stay as they are, and the patient can see who changed it.</p>
+              <form action={amendMedication} className="form-grid wrap--form" style={{ marginTop: 12 }}>
                 <input type="hidden" name="patientId" value={patientId} />
                 <div className="field">
                   <label htmlFor="med-name">Medicine</label>
@@ -384,31 +324,21 @@ export default async function PatientRecord({
                 </div>
                 <div className="form-actions"><button className="btn btn--primary btn--small" type="submit">Save schedule</button></div>
               </form>
+              </details>
             )}
           </section>
         )}
 
         {tab === "messages" && (
-          <section className="sheet conversation" aria-labelledby="messages-heading">
-            <div className="section-head">
-              <div>
-                <h2 id="messages-heading" className="section-title">Messages with the patient</h2>
-                <p className="tiny">The patient reads this in Messages; replies arrive here. Notices never include the message text.</p>
-              </div>
-              {unreadReplies > 0 && (
-                <form action={markClinicianMessagesRead}>
-                  <input type="hidden" name="patientId" value={patientId} />
-                  <IconButton icon="checkAll" label="Mark all as read" type="submit" />
-                </form>
-              )}
-            </div>
+          <section className="sheet conversation" aria-label={`Messages with ${patient.display_name}`}>
+            {unreadReplies > 0 && <MarkRead action={markClinicianMessagesRead} name="patientId" value={patientId} />}
             <Thread label={`Conversation with ${patient.display_name}`}>
-              {thread.length === 0 && <p className="empty-state small muted">No messages yet. Start the conversation below.</p>}
+              {thread.length === 0 && <p className="empty-state small muted">No messages yet.</p>}
               {thread.map((m) => (
                 <article key={m.id} className={`message ${m.sender_role === "clinician" ? "outgoing" : "incoming"}`}>
                   <div className="message-meta">
                     <span>{m.sender_role === "patient" ? patient.display_name : "You"}</span>
-                    <time dateTime={m.created_at}>{fmtDate(m.created_at)}</time>
+                    <time dateTime={m.created_at}>{fmtStamp(m.created_at, clinicTz)}</time>
                     {m.sender_role === "patient" && !m.read_at && <span className="pill pill--info">New</span>}
                     {m.sender_role === "clinician" && <span>{m.read_at ? "Seen" : "Sent"}</span>}
                   </div>
@@ -421,28 +351,26 @@ export default async function PatientRecord({
               hidden={{ name: "patientId", value: patientId }}
               id="clinician-message"
               label={`Reply to ${patient.display_name}`}
-              placeholder="A short note the patient can read…"
-              help="This sends a message to the patient. Private clinical notes belong in Private notes."
-              submitLabel="Send message"
-              small
+              placeholder="Write a message…"
+              submitLabel="Send"
             />
           </section>
         )}
 
         {tab === "visits" && (
-          <section className="sheet" aria-labelledby="visits-heading">
-            <h2 id="visits-heading" className="section-title">Visits</h2>
-            {visits.length === 0 && <div className="empty-state small muted">The patient has not scheduled a visit.</div>}
+          <section aria-label="Visits">
+            {visits.length === 0 && <div className="blank"><h2>No visits planned</h2><p>When the patient adds one, you see what they want to ask and can leave a note afterwards.</p></div>}
             {visits.map((a) => (
               <div className="row" key={a.id} style={{ alignItems: "flex-start" }}>
                 <div className="t">
                   <div className="l">
-                    {new Date(a.scheduled_for).toLocaleString("en-GB", { timeZone: patientTimezone(patientId), day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
+                    {fmtStamp(a.scheduled_for, clinicTz)}
                   </div>
                   <div className="s">
-                    {a.status === "completed" ? "Completed" : "Scheduled"} · {a.clinician ?? "No clinician"}{a.patient_note ? ` · patient: ${a.patient_note}` : ""}
+                    {a.status === "completed" ? "Completed" : "Planned"}{a.clinician ? ` with ${a.clinician}` : ""}
                   </div>
-                  {a.post_visit_note && <div className="s">Note: {a.post_visit_note}</div>}
+                  {a.patient_note && <p className="visit-ask">{a.patient_note}</p>}
+                  {a.post_visit_note && <p className="visit-ask"><b>Your note:</b> {a.post_visit_note}</p>}
                 </div>
                 {a.status === "scheduled" && (a.clinician_id === u.id || a.clinician_id === null) && (
                   <form action={completeAppointmentAction} className="stack" style={{ alignItems: "flex-end", minWidth: 220 }}>
@@ -457,15 +385,13 @@ export default async function PatientRecord({
         )}
 
         {tab === "notes" && (
-          <section className="sheet" aria-labelledby="notes-heading">
-            <h2 id="notes-heading" className="section-title">Private notes</h2>
-            <p className="tiny">Only you see these notes; they are not part of the patient record view.</p>
-            <form action={saveClinicianNote} className="stack" style={{ marginTop: 10 }}>
+          <section aria-label="Notes">
+            <p className="lead">Only you can read these.</p>
+            <form action={saveClinicianNote} className="stack">
               <input type="hidden" name="patientId" value={patientId} />
               <textarea className="input" name="note" rows={3} maxLength={2000} required aria-label="Private note for yourself" placeholder="What to remember before the visit…" />
               <div className="form-actions"><button className="btn btn--primary btn--small" type="submit">Save note</button></div>
             </form>
-            {notes.length === 0 && <p className="empty-state small muted">No private notes yet.</p>}
             {notes.map((n) => (
               <div key={n.id} className="note-entry">
                 {n.created_at && <div className="tiny">{fmtDate(n.created_at)}</div>}
@@ -475,8 +401,34 @@ export default async function PatientRecord({
           </section>
         )}
 
-        <p className="tiny page-footnote">Read-only view of patient-entered data unless an amend scope is shown. ThyroCare does not verify values. Access ends at expiry or on revocation.</p>
       </div>
     </main>
+  );
+}
+
+type Entry = ReturnType<typeof patientOverview>["entries"][number];
+
+/** One check-in as a clinician scans it: when, what, how strong, and whether it is new or getting worse. */
+function CheckinRow({ e, tz, firstEntryFor, earliest }: { e: Entry; tz: string; firstEntryFor: Map<string, number>; earliest: boolean }) {
+  return (
+    <li>
+      <time dateTime={e.captured_at}>{fmtDate(e.captured_at, tz)}</time>
+      <div>
+        {e.red_flag_level && RED_FLAG_LABEL[e.red_flag_level] && <span className={`j-flag j-flag--${e.red_flag_level}`}>{RED_FLAG_LABEL[e.red_flag_level]}</span>}
+        <p>
+          {e.items.length === 0 && "No symptoms"}
+          {e.items.map((i, n) => (
+            <span key={i.id}>
+              {n > 0 && ", "}
+              <b>{i.label}</b> {i.severity?.toLowerCase()}
+              {!earliest && i.symptom_code && firstEntryFor.get(i.symptom_code) === e.id && <em> first time</em>}
+              {i.trend === "Worse" && <em> getting worse</em>}
+            </span>
+          ))}
+        </p>
+        {e.context_text && <p className="muted">{e.context_text}</p>}
+        {e.note && <q>{e.note}</q>}
+      </div>
+    </li>
   );
 }

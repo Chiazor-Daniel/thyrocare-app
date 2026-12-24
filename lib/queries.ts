@@ -1,5 +1,6 @@
 import { db } from "./db";
 import { doseInstantOn } from "./schedule";
+import { DEFAULT_TZ } from "./when";
 import type {
   LabReportRow,
   MedicationRow,
@@ -21,17 +22,18 @@ export function patientTimezone(patientId: number) {
   return row?.timezone ?? "Europe/Berlin";
 }
 
-export const fmtDate = (iso: string) =>
-  new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+/** Clinicians read their own appointments and notices on their clinic's clock. */
+export function clinicianTimezone(clinicianId: number) {
+  const row = db
+    .prepare("SELECT c.timezone FROM clinician_profiles p JOIN clinics c ON c.id = p.clinic_id WHERE p.user_id = ?")
+    .get(clinicianId) as { timezone?: string } | undefined;
+  return row?.timezone ?? DEFAULT_TZ;
+}
+
+export { fmtDate } from "./when";
 
 export const fmtDateLong = (d: Date) =>
   d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
-
-export function fmtTime(hhmm: string) {
-  const [h, m] = hhmm.split(":").map(Number);
-  const ampm = h >= 12 ? "PM" : "AM";
-  return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${ampm}`;
-}
 
 /** The medication with its current schedule: not ended, newest version first. */
 export function getMedication(patientId: number) {
@@ -244,7 +246,7 @@ export function weekStrip(patientId: number) {
     days.push({
       key,
       label: d.toLocaleDateString("en-GB", { weekday: "short", timeZone: tz }).slice(0, 2),
-      num: d.getDate(),
+      num: Number(key.slice(8)),
       done: done.has(key),
       today: i === 0,
     });
@@ -266,7 +268,7 @@ export function patientOverview(patientId: number) {
   const user = db.prepare("SELECT * FROM users WHERE id = ?").get(patientId) as UserRow | undefined;
   const meds = db.prepare("SELECT * FROM medications WHERE patient_id = ? ORDER BY id").all(patientId) as MedicationRow[];
   const entries = db
-    .prepare("SELECT * FROM symptom_entries WHERE patient_id = ? ORDER BY captured_at DESC LIMIT 20")
+    .prepare("SELECT * FROM symptom_entries WHERE patient_id = ? ORDER BY captured_at DESC LIMIT 200")
     .all(patientId) as SymptomEntryRow[];
   const items = entries.length
     ? (db

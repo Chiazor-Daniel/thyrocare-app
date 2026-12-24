@@ -9,9 +9,7 @@ export default function TrendList({ trends, title = "Trends" }: { trends: Trend[
   for (const t of trends) byCode.set(t.code, [...(byCode.get(t.code) ?? []), t]);
   if (byCode.size === 0) return null;
   return (
-    <section className="sheet-sec">
-      <h2 className="sheet-title">{title}</h2>
-      <p className="tiny">Only confirmed results are plotted. The grey band is the reference range; each chart has a table.</p>
+    <section aria-label={title}>
       {(() => {
         const panels = [...byCode.entries()].map(([code, groups]) => {
         const units = [...new Set(groups.map((g) => g.unit))];
@@ -39,11 +37,7 @@ export default function TrendList({ trends, title = "Trends" }: { trends: Trend[
           </table>
         );
         return (
-          <div key={code} style={{ marginTop: 14 }}>
-            <h3 className="sheet-sub">
-              {code}
-              {units.length === 1 ? ` · ${units[0]}` : ""}
-            </h3>
+          <div key={code}>
             {units.length > 1 ? (
               <>
                 <p className="tiny">More than one unit reported ({units.join(", ")}). Not plotted together; table only.</p>
@@ -60,8 +54,8 @@ export default function TrendList({ trends, title = "Trends" }: { trends: Trend[
             ) : (
               <>
                 <TrendChart code={code} unit={units[0]} points={groups[0].points} refLow={groups[0].refLow} refHigh={groups[0].refHigh} />
-                <details>
-                  <summary className="link">View as table</summary>
+                <details className="fold">
+                  <summary>{code} values</summary>
                   {table}
                 </details>
               </>

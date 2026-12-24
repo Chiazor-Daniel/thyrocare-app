@@ -1,81 +1,34 @@
 "use client";
 
 import { useActionState } from "react";
+import CopyCode from "@/components/CopyCode";
+import ShareFields from "@/components/ShareFields";
 
 type State = { error?: string; code?: string; expiresAt?: string };
 
 /**
- * Creates a one-time code. The plaintext code exists only in this response;
- * the server stores a hash, so it cannot be shown again.
+ * Creates a one-time code. The plaintext code exists only in this response; the server stores a hash,
+ * so it cannot be shown again. Once a code exists the form steps aside: the code is the only thing left to do.
  */
 export default function InviteCreate({
   action,
-  title,
-  blurb,
+  who,
   allowAmend = false,
-  cta = "Create a code",
+  proposed = false,
 }: {
   action: (prev: State, formData: FormData) => Promise<State>;
-  title: string;
-  blurb: string;
+  who: string;
   allowAmend?: boolean;
-  cta?: string;
+  /** A clinician proposes; the patient's own words ("your check-ins") would be wrong here. */
+  proposed?: boolean;
 }) {
   const [state, formAction, pending] = useActionState<State, FormData>(action, {});
-
+  if (state.code) return <CopyCode code={state.code} />;
   return (
-    <form action={formAction} className="form-grid">
-      <span className="card-title">{title}</span>
-      <p className="small muted">{blurb}</p>
-      <div className="field">
-        <span className="field-label">The code lets them see</span>
-        <p className="check check-static">
-          <span>Summary: symptoms, doses and trends (always included)</span>
-        </p>
-        <label className="check">
-          <input type="checkbox" name="labs" defaultChecked />
-          <span>Lab results</span>
-        </label>
-        <label className="check">
-          <input type="checkbox" name="originalFiles" />
-          <span>Original lab files</span>
-        </label>
-        {allowAmend && (
-          <label className="check">
-            <input type="checkbox" name="amend" />
-            <span>Medication changes</span>
-          </label>
-        )}
-      </div>
-      <div className="field">
-        <label className="field-label" htmlFor="invite-days">
-          Access lasts
-        </label>
-        <select id="invite-days" className="input" name="days" defaultValue="7">
-          <option value="1">1 day</option>
-          <option value="7">7 days</option>
-          <option value="30">30 days</option>
-          <option value="90">90 days</option>
-        </select>
-      </div>
-      <button className="btn btn--primary" type="submit" disabled={pending}>
-        {pending ? "Creating…" : cta}
-      </button>
-      {state.error && (
-        <div className="toast toast--error" role="alert">
-          {state.error}
-        </div>
-      )}
-      {state.code && (
-        <div className="toast" role="status">
-          <div>
-            Send them this code: <b className="invite-code">{state.code}</b>
-          </div>
-          <div className="tiny" style={{ marginTop: 6 }}>
-            Valid for 48 hours, single use. It is not shown again — cancel and create another if you lose it.
-          </div>
-        </div>
-      )}
+    <form action={formAction} className="form-flow">
+      <ShareFields names={{ labs: "labs", files: "originalFiles", amend: allowAmend ? "amend" : undefined }} who={who} proposed={proposed} />
+      {state.error && <div className="toast toast--error" role="alert">{state.error}</div>}
+      <button className="btn btn--primary btn--block" type="submit" disabled={pending}>{pending ? "Creating…" : "Create code"}</button>
     </form>
   );
 }

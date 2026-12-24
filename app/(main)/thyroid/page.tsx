@@ -1,19 +1,20 @@
 import Link from "next/link";
 import ThyroidBust from "@/components/ThyroidBust";
 import Toast from "@/components/Toast";
-import StartCheckIn from "@/components/StartCheckIn";
-import { voiceAvailable } from "@/lib/deepgram";
 import NextDose from "@/components/NextDose";
 import ReminderBell from "@/components/ReminderBell";
 import { snoozeView } from "@/lib/schedule";
 import { logDose, snoozeDose } from "@/app/actions";
+import { fmtClock } from "@/lib/when";
 import { requirePatient } from "@/lib/session";
 import { db } from "@/lib/db";
-import { ensureDoseToday, fmtDate, fmtTime, getDoseToday, getMedication, latestResult, pendingResult, localDateIn, patientTimezone } from "@/lib/queries";
+import { ensureDoseToday, fmtDate, getDoseToday, getMedication, labTrends, latestResult, pendingResult, localDateIn, patientTimezone } from "@/lib/queries";
 import { displayStatus } from "@/lib/rules";
 import { daysUntil, nextAppointmentForPatient, unreadMessages } from "@/lib/care";
 import { nextDoseAt } from "@/lib/schedule";
 import StatusPill from "@/components/StatusPill";
+import RangeBar from "@/components/RangeBar";
+import DoseStrip from "@/components/DoseStrip";
 import NotificationBell from "@/components/NotificationBell";
 import { unreadNonMessageNotificationCount } from "@/lib/notify";
 import DoseResponse from "@/components/DoseResponse";
@@ -29,9 +30,7 @@ export default async function Thyroid({ searchParams }: { searchParams: Promise<
   const pendingTsh = pendingResult(u.id, "TSH");
   const status = dose?.response_status ?? "unanswered";
   const pillStatus = dose ? displayStatus(status, dose.scheduled_at) : status;
-  const time = med ? fmtTime(JSON.parse(med.times_json)[0]) : "";
-  const profile = db.prepare("SELECT condition FROM patient_profiles WHERE user_id = ?").get(u.id) as { condition?: string };
-  const condition = profile?.condition === "hyper" ? "hyper" : "hypo";
+  const time = med ? (JSON.parse(med.times_json) as string[])[0]! : "";
   const tz = patientTimezone(u.id);
   const next = med ? nextDoseAt(JSON.parse(med.times_json) as string[], tz) : null;
   const nextTomorrow = next ? localDateIn(next.at, tz) !== localDateIn(new Date(), tz) : false;
@@ -47,6 +46,16 @@ export default async function Thyroid({ searchParams }: { searchParams: Promise<
     .get(u.id) as { expires_at: string; display_name: string } | undefined;
   const teamDays = team ? daysUntil(team.expires_at) : null;
   const nextVisit = nextAppointmentForPatient(u.id);
+  const due = Boolean(dose) && pillStatus === "unanswered";
+  const today = localDateIn(new Date(), tz);
+  const checkedIn = Boolean(db.prepare("SELECT 1 FROM symptom_entries WHERE patient_id = ? AND local_date = ?").get(u.id, today));
+  const trend = labTrends(u.id).find((t) => t.code === "TSH");
+  const last = trend?.points.at(-1);
+  const before = trend?.points.at(-2);
+  const week = db
+    .prepare("SELECT response_status, scheduled_at FROM dose_events WHERE patient_id = ? AND scheduled_at <= ? ORDER BY scheduled_at DESC LIMIT 14")
+    .all(u.id, new Date().toISOString()) as { response_status: string; scheduled_at: string }[];
+  const firstStep = firstRun.find((s) => !s.done);
   // A newer unconfirmed sample must not be replaced silently by an older confirmed value.
   const pendingIsLatest = pendingTsh !== undefined && (!tsh || pendingTsh.sample_date >= tsh.sample_date);
   const labsHref = pendingTsh && pendingIsLatest
@@ -60,7 +69,7 @@ export default async function Thyroid({ searchParams }: { searchParams: Promise<
   return (
     <main className="page page--screen">
       <div className="screen">
-        <ThyroidBust waiting={status === "unanswered"} bloom={sp.toast === "Check-in saved to your journal"} />
+        <ThyroidBust waiting={status === "unanswered"} bloom={sp.toast === "Check-in saved"} />
         <section className="panel">
           <Toast msg={sp.toast} />
           <header className="thy-head">
@@ -77,13 +86,7 @@ export default async function Thyroid({ searchParams }: { searchParams: Promise<
             </div>
           </header>
 
-          <h1>Your thyroid</h1>
-
-          {firstRun.some((s) => !s.done) && (
-            <Link className="start-chip" href="/start">
-              Getting started · {firstRun.filter((s) => s.done).length} of {firstRun.length} <span aria-hidden="true">→</span>
-            </Link>
-          )}
+          <h1>Hello, {u.display_name.split(" ")[0]}</h1>
 
           <p className="caption">
             <span className="when-rest">Tap the illustration to focus</span>
@@ -92,91 +95,88 @@ export default async function Thyroid({ searchParams }: { searchParams: Promise<
 
           <div className="today-card">
           <div className="rows">
-            <div className="today-label">Today</div>
             <div className="row row--dose">
               <Link className="row-main" href="/medications">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
-                  <path d="M7.05 16.95a4 4 0 0 1 0-5.66l4.24-4.24a4 4 0 0 1 5.66 5.66l-4.24 4.24a4 4 0 0 1-5.66 0Z" />
-                  <path d="M9.2 9.2l5.6 5.6" />
-                </svg>
                 <div className="t">
-                  <div className="l">{med ? med.name : "Add your medication"}</div>
+                  <div className="l">{med ? `${med.name} ${med.dose_value} ${med.dose_unit}` : "Add your medication"}</div>
                   <div className="s">
-                    {med ? <StatusPill status={pillStatus} /> : <span className="muted">Tap to set up your dose</span>}
-                    {next && (
-                      <NextDose
-                        target={next.at.toISOString()}
-                        hhmm={next.hhmm}
-                        tomorrow={nextTomorrow}
-                        quiet={next.quiet}
-                        initialMinutes={next.minutesUntil}
-                      />
+                    {!med && <span className="muted">Then your daily dose appears here</span>}
+                    {med && dose && pillStatus !== "unanswered" && pillStatus !== "scheduled" && (
+                      <>
+                        <StatusPill status={pillStatus} />
+                        {dose.responded_at && <span>answered {fmtClock(dose.responded_at, tz)}</span>}
+                      </>
+                    )}
+                    {due && <span className="dose-due">Due since {time}</span>}
+                    {med && pillStatus === "scheduled" && next && (
+                      <NextDose target={next.at.toISOString()} hhmm={time} tomorrow={nextTomorrow} quiet={next.quiet} initialMinutes={next.minutesUntil} />
                     )}
                   </div>
                 </div>
               </Link>
-              <div className="v">{time || "—"}</div>
               {med && dose && dose.response_status === "unanswered" && (
-                <ReminderBell eventId={dose.id} action={snoozeDose} {...snoozeView(dose.snoozed_until, tz)} />
+                <ReminderBell eventId={dose.id} action={snoozeDose} time={time} due={due} {...snoozeView(dose.snoozed_until, tz)} />
               )}
-
               {med && dose && (
                 <DoseResponse
                   eventId={dose.id}
                   current={dose.response_status}
-                  recordedAt={dose.responded_at ? new Date(dose.responded_at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : null}
+                  recordedAt={dose.responded_at ? fmtClock(dose.responded_at, tz) : null}
                   action={logDose}
+                  due={due}
                 />
               )}
             </div>
-
-            <Link className="row row--labs" href={labsHref}>
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M9.5 3.5h5M10.5 3.5V9L5.8 17a2 2 0 0 0 1.7 3h9a2 2 0 0 0 1.7-3L13.5 9V3.5" />
-              </svg>
-              <div className="t">
-                <div className="l">{pendingIsLatest ? "TSH report" : "Latest TSH"}</div>
-                <div className="s">
-                  {pendingIsLatest
-                    ? "Needs review — not confirmed"
-                    : tsh
-                    ? `Sample: ${fmtDate(tsh.sample_date)} · confirmed`
-                    : pendingTsh
-                      ? "Needs review — not confirmed"
-                      : "No lab report yet · add one"}
-                </div>
-              </div>
-              <div className="v">{pendingIsLatest ? "Review →" : tsh ? `${tsh.value_text} ${tsh.unit}` : pendingTsh ? "Review →" : "—"}</div>
-            </Link>
           </div>
 
-          <StartCheckIn condition={condition} medication={med?.name ?? null} voice={voiceAvailable()} />
+          <Link className={due || checkedIn ? "cta cta--quiet" : "cta"} href="/check-in">{checkedIn ? "Check in again" : "Start check-in"}</Link>
 
-          <div className="thy-links">
-            <Link href="/care/messages">
-              Messages{unread > 0 ? ` · ${unread} new` : ""}
+          {pendingTsh ? (
+            <Link className="nudge" href={`/records/labs/${pendingTsh.report_id}`}>
+              Check your lab values from {fmtDate(pendingTsh.sample_date)}
             </Link>
-            <Link href="/prepare">Prepare visit</Link>
-          </div>
+          ) : unread > 0 ? (
+            <Link className="nudge" href="/care/messages">
+              {unread === 1 ? "You have a new message" : `You have ${unread} new messages`}
+            </Link>
+          ) : firstStep ? (
+            <Link className="nudge" href="/start">
+              {/* The first two steps are already the card's own content, so name the list instead. */}
+              {["medication", "checkin"].includes(firstStep.key)
+                ? `Getting started: ${firstRun.filter((s) => s.done).length} of ${firstRun.length} done`
+                : `Next step: ${firstStep.title.toLowerCase()}`}
+            </Link>
+          ) : null}
 
-          {pendingTsh && (
-            <Link className={pendingIsLatest ? "attention attention--in-row" : "attention"} href={`/records/labs/${pendingTsh.report_id}`}>
-              <span>
-                <span className="attention-label">Lab report needs review</span>
-                <span className="attention-body">Check the sample from {fmtDate(pendingTsh.sample_date)}</span>
-              </span>
+          <section className="glance" aria-label="At a glance">
+            <Link className="glance-row" href={labsHref}>
+              <span className="glance-k">TSH</span>
+              {last && trend ? (
+                <>
+                  <span className="glance-v">{last.valueText} <small>{trend.unit}</small></span>
+                  <RangeBar value={last.value} low={trend.refLow} high={trend.refHigh} />
+                  <span className="glance-n">{fmtDate(last.date)}{before ? ` · was ${before.valueText}` : ""}</span>
+                </>
+              ) : (
+                <span className="glance-n">Add your first lab result</span>
+              )}
             </Link>
-          )}
+            {week.length > 0 && (
+              <Link className="glance-row" href="/records?tab=medication">
+                <span className="glance-k">Last {week.length} doses</span>
+                <DoseStrip doses={week} legend={false} />
+              </Link>
+            )}
+          </section>
 
           <section className="care-block" aria-label="Your care">
-            <div className="care-head">Your care</div>
             <Link className="care-row" href="/care/access">
               <span className="care-t">
-                <span className="care-k">Care team &amp; access</span>
+                <span className="care-k">Who can see this</span>
                 <span className="care-v">
                   {team
                     ? `${team.display_name} · ${(teamDays ?? 0) <= 0 ? "access ended" : `${teamDays} day${teamDays === 1 ? "" : "s"} left`}`
-                    : "No one has access"}
+                    : "Only you"}
                 </span>
               </span>
               {unread > 0 && <span className="care-badge">{unread} new</span>}
@@ -186,11 +186,11 @@ export default async function Thyroid({ searchParams }: { searchParams: Promise<
             </Link>
             <Link className="care-row" href="/prepare">
               <span className="care-t">
-                <span className="care-k">Prepare visit</span>
+                <span className="care-k">{nextVisit ? "Next visit" : "Prepare for a visit"}</span>
                 <span className="care-v">
                   {nextVisit
-                    ? `${fmtDate(nextVisit.scheduled_for.slice(0, 10))} · ${nextVisit.clinician ?? "your clinician"}`
-                    : "One-page summary for the appointment"}
+                    ? `${fmtDate(nextVisit.scheduled_for, tz)} · ${nextVisit.clinician ?? "your clinician"}`
+                    : "One page your clinician can read in a minute"}
                 </span>
               </span>
               <span className="care-arrow" aria-hidden="true">

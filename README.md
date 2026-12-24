@@ -12,12 +12,13 @@ clinician view they choose to share it with. Mobile-first web app built to the
 
 | Area | Highlights |
 |---|---|
-| **Check-in** | Pick symptoms (with *None of these* and *Other*), severity, onset, duration, trend and context. Or **speak**: record, see your words appear live, correct them, then confirm the symptoms we suggest. Urgent and emergency red flags interrupt with a "get help now" card. |
-| **Medication** | Clinician-prescribed schedule with versioned changes, dose answers (taken / delayed / skipped / missed), next-dose countdown, and a bell to snooze or dismiss a reminder. No answer is never counted as missed. |
+| **Check-in** | Pick symptoms (with *None of these* and *Other*), severity, onset, duration, trend and context. Or **speak**: record, see your words appear live, then confirm everything on one screen and save. Urgent and emergency red flags interrupt with a "get help now" card. |
+| **Medication** | Clinician-prescribed schedule with versioned changes, dose answers (taken / delayed / skipped / missed), next-dose countdown, and a reminder that rings while the app is open and can be snoozed or turned off. No answer is never counted as missed. |
+| **Timeline** | Lab values, symptoms and doses on one time axis, so a change in one can be read against the others. Pointer, touch and arrow keys all work. |
 | **Labs** | Upload a PDF or photo (encrypted at rest), enter TSH / FT4 / T3, confirm each value, correct as a new version. One chart per test with the lab's reference range. |
 | **Visit summary** | Printable page and a **downloadable PDF** with symptoms, dose answers, labs, a generated-on time and a "not a diagnosis" line. |
 | **Sharing** | Patient-controlled grants: choose a clinician or exchange a one-time code, pick the scope and expiry, revoke any time. A "who looked" ledger for the patient. |
-| **Clinician** | Sees only patients who shared with them. Review queue, symptom filters, new and worsening flags, adherence ring, private notes, "mark reviewed", two-way messages. |
+| **Clinician** | Sees only patients who shared with them. What is new since the last review, symptom filters, new and worsening flags, a dose calendar, private notes, "mark reviewed", two-way messages. |
 | **Admin roles** | Clinic administrator (staff, verification, settings) and system administrator (clinics, requests, configuration). Neither can open patient health records. |
 | **AI helper** | Plain-language lab explainer and visit summary. Blocks dose, stop-medicine and diagnosis wording, sends no name or notes, and is labelled *AI-written*. |
 | **Standards** | Read-only FHIR R4 subset (Patient, Observation, DiagnosticReport, MedicationRequest, MedicationAdministration, Bundle), OpenAPI contract, audit log of every read and write. |
@@ -120,7 +121,7 @@ the full check and a Docker build.
 | Real time | Server-sent events with a durable event tail and polling fallback |
 | Observability | pino JSON logs with redaction, Prometheus metrics, `/status`, request ids |
 | Resilience | Rate limits, retries with backoff, circuit breaker, non-blocking alerts |
-| Tests | Vitest: unit, integration, property and fuzz tests (189 tests) |
+| Tests | Vitest: unit, integration, property and fuzz tests (200 tests) |
 
 Every page and action re-checks identity and grant scope; `proxy.ts` only adds request ids and
 security headers.

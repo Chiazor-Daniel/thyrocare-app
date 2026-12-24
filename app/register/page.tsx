@@ -16,11 +16,8 @@ export default async function Register({ searchParams }: { searchParams: Promise
   return (
     <div className="signin">
       <BrandMark />
-      <h1>Create your patient account</h1>
-      <p className="sub">Your symptoms, doses and labs in one place. You choose who sees it.</p>
-      <p className="small" style={{ marginBottom: 18 }}>
-        This is for patients. Clinicians and clinic staff are invited by their clinic, so they do not register here.
-      </p>
+      <h1>Create your account</h1>
+      <p className="sub">For patients. Clinic staff are invited by their clinic.</p>
       {sp.error && ERRORS[sp.error] && (
         <div className="toast toast--error" style={{ margin: "0 0 14px" }}>
           {ERRORS[sp.error]}
@@ -50,9 +47,7 @@ export default async function Register({ searchParams }: { searchParams: Promise
           Sign in
         </Link>
       </p>
-      <p className="demo-note">
-        Next you review your condition, time zone and contact preference. Consent is asked before any health data is stored.
-      </p>
+      <p className="tiny">Nobody sees your record until you share it.</p>
     </div>
   );
 }

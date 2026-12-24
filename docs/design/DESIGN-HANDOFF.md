@@ -1,5 +1,7 @@
 # ThyroCare design handoff
 
+> **Historical.** Written before the December 2026 redesign. Current patterns: `design-system.md`; current screens: `screens/`.
+
 Updated: 2026-12-18 · branch `design/task-first-experience` · baseline `4c232ac`
 
 ## Direction

@@ -5,12 +5,14 @@ import { getMedication, patientTimezone } from "@/lib/queries";
 import type { LabReportRow, LabResultRow, SymptomEntryRow, SymptomItemRow } from "@/lib/types";
 
 export const REPORT_DAYS = [30, 90, 365] as const;
+export const REPORT_TYPES = ["symptoms", "doses", "labs"] as const;
+export type ReportType = (typeof REPORT_TYPES)[number];
 
 const when = (iso: string, tz: string) =>
   new Date(iso).toLocaleString("en-GB", { timeZone: tz, day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
 /** The same recorded facts as the on-screen visit summary, laid out as a downloadable PDF. */
-export async function buildReportPdf(patient: { id: number; display_name: string }, days: number): Promise<Buffer> {
+export async function buildReportPdf(patient: { id: number; display_name: string }, days: number, types: readonly ReportType[] = REPORT_TYPES): Promise<Buffer> {
   const tz = patientTimezone(patient.id);
   const to = new Date();
   const from = new Date(to.getTime() - days * 864e5);
@@ -59,6 +61,7 @@ export async function buildReportPdf(patient: { id: number; display_name: string
     p(`Source: ${med.source ?? "patient entry"}. Instructions: ${med.instructions || "not provided"}.`, 9.5, "#555");
   } else p("No medication recorded.", 10.5, "#666");
 
+  if (types.includes("doses")) {
   h("Dose responses");
   p(
     adherence.total
@@ -66,6 +69,9 @@ export async function buildReportPdf(patient: { id: number; display_name: string
       : "No doses were scheduled in this period."
   );
 
+  }
+
+  if (types.includes("symptoms")) {
   h("Symptoms reported by the patient");
   if (!entries.length) p("No symptom entries in this period.", 10.5, "#666");
   for (const e of entries) {
@@ -77,6 +83,9 @@ export async function buildReportPdf(patient: { id: number; display_name: string
     doc.moveDown(0.3);
   }
 
+  }
+
+  if (types.includes("labs")) {
   h("Confirmed laboratory results");
   if (!results.length) p("No confirmed results in this period.", 10.5, "#666");
   for (const r of reports) {
@@ -87,6 +96,7 @@ export async function buildReportPdf(patient: { id: number; display_name: string
     doc.moveDown(0.3);
   }
   p("Reference ranges are the laboratory's own. Discuss results with the treating clinician.", 9, "#666");
+  }
 
   doc.end();
   return done;

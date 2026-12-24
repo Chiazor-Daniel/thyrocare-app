@@ -29,7 +29,7 @@ export function firstRunSteps(patientId: number): FirstRunStep[] {
       title: "Add a lab result",
       why: "Upload a report, confirm the values, and your TSH trend starts to draw.",
       cta: "Add lab report",
-      href: "/records?tab=labs",
+      href: "/records/labs/new",
       done: count("SELECT count(*) n FROM lab_reports WHERE patient_id = ?", patientId) > 0,
     },
     {
@@ -37,7 +37,7 @@ export function firstRunSteps(patientId: number): FirstRunStep[] {
       title: "Choose who can see it",
       why: "Pick a clinician, tick what they see and set an end date. You can end it any time.",
       cta: "Share access",
-      href: "/prepare/share",
+      href: "/care/access/new",
       done: count("SELECT count(*) n FROM share_grants WHERE patient_id = ?", patientId) > 0,
     },
   ];

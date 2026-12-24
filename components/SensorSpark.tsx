@@ -1,61 +1,49 @@
 "use client";
 
-import { curveMonotoneX, extent, line, scaleLinear } from "d3";
-import { useMemo } from "react";
+import { curveMonotoneX, extent, line, scaleLinear, scaleUtc } from "d3";
+import { useWidth } from "@/components/useWidth";
+import { fmtDate } from "@/lib/when";
 import type { SensorReading } from "@/lib/sensor";
 
-const W = 560;
-const H = 150;
-const P = 36;
+const H = 170;
 
-const time = (iso: string) =>
-  new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
-
-/** Live heart-rate sparkline. The readings table beside it carries the same values. */
-export default function SensorSpark({ readings }: { readings: SensorReading[] }) {
-  const chart = useMemo(() => {
-    const values = readings.map((r) => r.value);
-    const [lo, hi] = extent(values) as [number, number];
-    const span = hi - lo || 4;
-    const x = scaleLinear()
-      .domain([0, Math.max(1, readings.length - 1)])
-      .range([P, W - P]);
-    const y = scaleLinear()
-      .domain([lo - span * 0.25, hi + span * 0.25])
-      .range([H - 18, 12]);
-    const path = line<SensorReading>()
-      .x((_, i) => x(i))
-      .y((r) => y(r.value))
-      .curve(curveMonotoneX)(readings);
-    return { x, y, path };
-  }, [readings]);
-
-  const { x, y, path } = chart;
-  const last = readings[readings.length - 1];
+/** Heart rate over time. New readings arrive over the live stream; the list below carries the same values. */
+export default function SensorSpark({ readings, tz }: { readings: SensorReading[]; tz: string }) {
+  const [box, W] = useWidth<HTMLDivElement>(720);
+  const at = readings.map((r) => Date.parse(r.recorded_at));
+  const [lo, hi] = extent(readings.map((r) => r.value)) as [number, number];
+  const first = readings[0]!;
+  const last = readings[readings.length - 1]!;
+  const x = scaleUtc().domain([at[0]!, Math.max(at[at.length - 1]!, at[0]! + 1)]).range([38, W - 12]);
+  const y = scaleLinear().domain([lo - 6, hi + 6]).range([H - 28, 12]);
+  const path = line<SensorReading>().x((r) => x(Date.parse(r.recorded_at))).y((r) => y(r.value)).curve(curveMonotoneX)(readings);
+  const ticks = [...new Set([lo, Math.round((lo + hi) / 2), hi])];
 
   return (
-    <svg
-      className="trend-chart"
-      viewBox={`0 0 ${W} ${H}`}
-      role="img"
-      aria-label={`Heart rate readings, ${readings.length} points, latest ${last?.value} bpm at ${time(last?.recorded_at ?? "")}. Values are listed in the table below.`}
-    >
-      <line x1={P} x2={W - P} y1={H - 18} y2={H - 18} stroke="currentColor" strokeOpacity="0.15" />
-      <path d={path ?? ""} fill="none" stroke="var(--apricot)" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
-      {readings.map((r, i) => (
-        <circle key={r.id} cx={x(i)} cy={y(r.value)} r={i === readings.length - 1 ? 5 : 3} fill="var(--apricot)" />
-      ))}
-      {readings.length === 1 && (
-        <text x={x(0)} y={y(readings[0].value) - 10} fontSize="11" textAnchor="middle" fill="currentColor">
-          {readings[0].value} bpm
-        </text>
-      )}
-      <text x={P} y={H - 4} fontSize="10" fill="currentColor" opacity="0.65">
-        {time(readings[0].recorded_at)}
-      </text>
-      <text x={W - P} y={H - 4} fontSize="10" textAnchor="end" fill="currentColor" opacity="0.65">
-        {time(last?.recorded_at ?? "")}
-      </text>
-    </svg>
+    <div ref={box}>
+      <svg
+        className="chart"
+        width={W}
+        height={H}
+        viewBox={`0 0 ${W} ${H}`}
+        role="img"
+        aria-label={`Resting heart rate, ${readings.length} readings between ${lo} and ${hi} bpm, latest ${last.value}.`}
+      >
+        {ticks.map((v) => (
+          <g key={v}>
+            <line x1={38} x2={W - 12} y1={y(v)} y2={y(v)} className="tl-row" />
+            <text x={30} y={y(v) + 4} textAnchor="end">{v}</text>
+          </g>
+        ))}
+        <path d={path ?? ""} className="chart-line" />
+        {readings.map((r, i) => (
+          <circle key={r.id} cx={x(at[i]!)} cy={y(r.value)} r={i === readings.length - 1 ? 6 : 3} fill="var(--apricot)">
+            <title>{`${fmtDate(r.recorded_at, tz)}: ${r.value} bpm`}</title>
+          </circle>
+        ))}
+        <text x={38} y={H - 7}>{fmtDate(first.recorded_at, tz)}</text>
+        {readings.length > 1 && <text x={W - 12} y={H - 7} textAnchor="end">{fmtDate(last.recorded_at, tz)}</text>}
+      </svg>
+    </div>
   );
 }

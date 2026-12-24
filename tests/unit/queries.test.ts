@@ -2,8 +2,6 @@ import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import {
   ensureDoseToday,
-  fmtDate,
-  fmtTime,
   getDoseToday,
   getMedication,
   labTrends,
@@ -28,14 +26,6 @@ describe("date helpers", () => {
     const instant = new Date("2026-11-28T23:30:00Z");
     expect(localDateIn(instant, "Africa/Lagos")).toBe("2026-11-29");
     expect(localDateIn(instant, "UTC")).toBe("2026-11-28");
-  });
-
-  it("prints dates and times for humans", () => {
-    expect(fmtDate("2026-11-28T09:00:00Z")).toBe("28 Nov");
-    expect(fmtTime("08:05")).toBe("8:05 AM");
-    expect(fmtTime("12:00")).toBe("12:00 PM");
-    expect(fmtTime("13:45")).toBe("1:45 PM");
-    expect(fmtTime("00:00")).toBe("12:00 AM");
   });
 });
 

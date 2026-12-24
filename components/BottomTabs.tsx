@@ -10,7 +10,7 @@ import { signOut } from "@/app/actions";
 const items = [
   {
     href: "/thyroid",
-    label: "Thyroid",
+    label: "Home",
     icon: (
       <>
         <ellipse cx="8.3" cy="12" rx="3.6" ry="5.2" />
@@ -20,11 +20,13 @@ const items = [
   },
   {
     href: "/journal",
-    label: "Journal",
+    label: "Timeline",
     icon: (
       <>
-        <rect x="5" y="4" width="14" height="16" rx="2" />
-        <path d="M9 8.5h6M9 12h6M9 15.5h3.5" strokeLinecap="round" />
+        <path d="M4 16.5 9 10l4 4 7-8" strokeLinecap="round" strokeLinejoin="round" />
+        <circle cx="9" cy="10" r="1.6" />
+        <circle cx="13" cy="14" r="1.6" />
+        <path d="M4 20.5h16" strokeLinecap="round" />
       </>
     ),
   },
@@ -57,7 +59,7 @@ const items = [
 const careItems = [
   {
     href: "/care/access",
-    label: "Access",
+    label: "Sharing",
     icon: (
       <>
         <path d="M8 11V7a4 4 0 0 1 8 0v4" strokeLinecap="round" />
@@ -75,12 +77,32 @@ const careItems = [
   },
   {
     href: "/prepare",
-    label: "Prepare visit",
+    label: "Visits",
     icon: (
       <>
         <rect x="5" y="5" width="14" height="15" rx="2" />
         <path d="M9.2 3.5h5.6V6H9.2z" strokeLinejoin="round" />
         <path d="M9 11h6M9 14.5h4" strokeLinecap="round" />
+      </>
+    ),
+  },
+];
+
+const clinicianItems = [
+  {
+    href: "/clinician",
+    label: "Patients",
+    icon: items[3]!.icon,
+  },
+  { href: "/clinician/messages", label: "Messages", icon: careItems[1]!.icon },
+  {
+    href: "/clinician/invite",
+    label: "Add patient",
+    icon: (
+      <>
+        <circle cx="10" cy="8.4" r="3.3" />
+        <path d="M3.8 19c1-3 3.4-4.5 6.2-4.5 1.3 0 2.5.3 3.5.9" strokeLinecap="round" />
+        <path d="M18 14v6M15 17h6" strokeLinecap="round" />
       </>
     ),
   },
@@ -113,6 +135,10 @@ export default function BottomTabs({
   badges?: Record<string, number>;
 }) {
   const path = usePathname();
+  const staff = role === "clinician";
+  const main: { href: string; label: string; icon: React.ReactNode; mobileOnly?: boolean }[] = staff ? clinicianItems : items;
+  const home = staff ? "/clinician" : "/thyroid";
+  const account = staff ? "/clinician/account" : "/settings";
   const collapsed = useSyncExternalStore(subscribeRail, railCollapsed, () => false);
   const toggleRail = () => {
     try {
@@ -121,6 +147,7 @@ export default function BottomTabs({
     window.dispatchEvent(new Event("tc-rail"));
   };
   const isActive = (href: string) => {
+    if (href === "/clinician") return path === href || path.startsWith("/clinician/patients");
     if (href === "/prepare") return path === "/prepare" || path.startsWith("/prepare/");
     if (href === "/thyroid")
       return (
@@ -132,16 +159,18 @@ export default function BottomTabs({
     return path === href || path.startsWith(href + "/");
   };
   const initials = name
+    .replace(/^Dr\.? /, "")
     .split(" ")
     .map((w) => w[0])
     .slice(0, 2)
     .join("");
-  const careMobileBadge = (badges["/care/messages"] ?? 0) + (badges["/care/updates"] ?? 0);
+  // Notices belong to the bell; counting them here too would show one thing twice.
+  const careMobileBadge = badges["/care/messages"] ?? 0;
 
   return (
     <nav className="tabs" aria-label="Main" data-collapsed={collapsed}>
       <div className="rail-head">
-        <Link href="/thyroid" className="brand" aria-label="ThyroCare home" title="ThyroCare">
+        <Link href={home} className="brand" aria-label="ThyroCare home" title="ThyroCare">
           <Logo size={30} />
           <span className="brand-word">ThyroCare</span>
         </Link>
@@ -153,7 +182,7 @@ export default function BottomTabs({
           onClick={toggleRail}
         />
       </div>
-      {items.map((it) => {
+      {main.map((it) => {
         const active = it.mobileOnly ? path.startsWith("/care") || path.startsWith("/prepare") : isActive(it.href);
         const count = it.mobileOnly ? careMobileBadge : (badges[it.href] ?? 0);
         return (
@@ -173,7 +202,7 @@ export default function BottomTabs({
           </Link>
         );
       })}
-      <div className="rail-care">
+      {!staff && <div className="rail-care">
         <span className="rail-label">Care</span>
         {careItems.map((it) => {
           const active = isActive(it.href);
@@ -189,8 +218,8 @@ export default function BottomTabs({
             </Link>
           );
         })}
-      </div>
-      <Link href="/settings" className={"tab tab--account" + (path === "/settings" ? " active" : "")} aria-label="Account and sign out" aria-current={path === "/settings" ? "page" : undefined}>
+      </div>}
+      <Link href={account} className={"tab tab--account" + (path === account ? " active" : "")} aria-label="Account and sign out" aria-current={path === account ? "page" : undefined}>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
           <circle cx="12" cy="8" r="3.4" />
           <path d="M5.5 19c1.4-3.2 3.9-4.6 6.5-4.6s5.1 1.4 6.5 4.6" strokeLinecap="round" />
@@ -200,15 +229,15 @@ export default function BottomTabs({
       </Link>
       <div className="rail-foot">
         <Link
-          href="/settings"
-          className={"rail-user" + (path === "/settings" ? " active" : "")}
+          href={account}
+          className={"rail-user" + (path === account ? " active" : "")}
           aria-label="Profile and account settings"
-          aria-current={path === "/settings" ? "page" : undefined}
+          aria-current={path === account ? "page" : undefined}
         >
           <span className="avatar">{initials}</span>
           <div>
             <div className="n">{name}</div>
-            <div className="r">{role.charAt(0).toUpperCase() + role.slice(1)} · Profile</div>
+            <div className="r">{role.charAt(0).toUpperCase() + role.slice(1)} </div>
           </div>
         </Link>
         <form action={signOut}>

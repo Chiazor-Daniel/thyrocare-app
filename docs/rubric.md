@@ -73,7 +73,7 @@ Each row is checkable: open the file, run the test file, or run the command.
 
 | Claim | Evidence | Command |
 |---|---|---|
-| Unit, integration, property and fuzz tests | 33 files, 189 tests | `npm run test:ci` |
+| Unit, integration, property and fuzz tests | 36 files, 200 tests | `npm run test:ci` |
 | Coverage threshold on `lib/**` | 86% statements / 90% lines overall | `npm run test:ci` |
 | Results recorded | `docs/test-report.md` | review |
 
@@ -133,5 +133,5 @@ Each row is checkable: open the file, run the test file, or run the command.
 | Focus mode shows whole gland and neck with "Back to overview" | thyroid screen focus state | manual |
 | Reduced motion honoured | `app/globals.css` media query | OS setting, reload |
 | Visible focus rings, 2 px card lift, press states | `app/globals.css` | keyboard tab, hover |
-| Charts have tables and labelled rings | `components/TrendChart.tsx`, `components/AdherenceRing.tsx` | manual + screen reader |
+| Charts have tables and text readouts | `components/TrendChart.tsx`, `components/HealthTimeline.tsx` | manual + screen reader |
 | Safety escalation card | `app/(main)/records/page.tsx` | manual |

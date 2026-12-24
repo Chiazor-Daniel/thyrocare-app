@@ -5,6 +5,8 @@ import crypto from "node:crypto";
 import { env, assertProductionEnv } from "./env";
 import { hashPassword } from "./password";
 import { withBusyRetry } from "./resilience";
+import { doseInstantOn } from "./schedule";
+import { symptomLabel } from "./symptoms";
 
 assertProductionEnv();
 const root = process.cwd();
@@ -263,6 +265,8 @@ backfillDemoLabs();
 fixDemoFt4Unit();
 backfillDemoTrend();
 backfillDemoVitals();
+repairDemoRows();
+backfillDemoHistory();
 backfillDemoCare();
 lockDisabledDemoAccounts();
 }
@@ -351,11 +355,13 @@ function ensureClinics() {
 }
 
 const iso = (d: Date) => d.toISOString();
+const DEMO_NOTE =
+  "Your TSH is 0.18: still below range, but rising since June. Keep taking methimazole as prescribed and book a blood draw the week before we meet.";
+
+/** A demo instant on Berlin's clock, not the server's: on a UTC host a 07:00 dose must still be 07:00. */
 const day = (offset: number, h: number, m = 0) => {
-  const d = new Date();
-  d.setDate(d.getDate() + offset);
-  d.setHours(h, m, 0, 0);
-  return d;
+  const local = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Berlin" }).format(new Date(Date.now() + offset * 864e5));
+  return doseInstantOn(local, `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`, "Europe/Berlin")!;
 };
 
 export function audit(actor: number | null, patient: number | null, action: string, type: string, id: number | null, meta?: object) {
@@ -420,9 +426,9 @@ function seed() {
   entry.run(1, 1, iso(new Date("2026-11-28T18:20:00+01:00")), "2026-11-28", "check-in", "Felt tired by late afternoon.", "saved");
   db.prepare("INSERT INTO symptom_items VALUES (1,1,'fatigue','Fatigue','Moderate',NULL,NULL,NULL,NULL)").run();
   entry.run(2, 1, iso(new Date("2026-12-02T09:05:00+01:00")), "2026-12-02", "check-in", "Cold hands in the morning.", "saved");
-  db.prepare("INSERT INTO symptom_items VALUES (2,2,'cold_intolerance','Cold intolerance','Mild',NULL,NULL,NULL,NULL)").run();
+  db.prepare("INSERT INTO symptom_items VALUES (2,2,'cold_intolerance','Feeling cold','Mild',NULL,NULL,NULL,NULL)").run();
   entry.run(3, 2, iso(new Date("2026-12-01T14:10:00+01:00")), "2026-12-01", "check-in", "Heart racing after lunch.", "saved");
-  db.prepare("INSERT INTO symptom_items VALUES (3,3,'palpitations','Palpitations','Moderate',NULL,NULL,NULL,NULL)").run();
+  db.prepare("INSERT INTO symptom_items VALUES (3,3,'palpitations','Racing heartbeat','Moderate',NULL,NULL,NULL,NULL)").run();
 
   // lab reports: older (Sep) + current (28 Nov)
   db.prepare("INSERT INTO lab_reports VALUES (1,1,'Mitte Diagnostics Berlin','2026-09-28',?,'confirmed',1)").run(iso(new Date("2026-09-29T10:00:00+01:00")));
@@ -457,10 +463,10 @@ function seed() {
   const note = db.prepare(
     "INSERT INTO patient_messages (patient_id,clinician_id,grant_id,body,created_at,read_at,sender_role) VALUES (2,3,?,?,?,?,'clinician')"
   );
-  note.run(grantId, "Your latest TSH is in range. Keep the same dose and book a fasting draw the week before we meet.", iso(day(-2, 10)), iso(day(-2, 12)));
+  note.run(grantId, DEMO_NOTE, iso(day(-2, 10)), iso(day(-2, 12)));
   db.prepare(
     "INSERT INTO patient_messages (patient_id,clinician_id,grant_id,body,created_at,read_at,sender_role) VALUES (2,3,?,?,?,?,'patient')"
-  ).run(grantId, "Booked for Thursday morning. I will come fasting and bring the September report.", iso(day(-1, 8)), iso(day(-1, 9)));
+  ).run(grantId, "Booked for Thursday morning. I will bring the September report too.", iso(day(-1, 8)), iso(day(-1, 9)));
   note.run(grantId, "One more thing for the visit: note any morning palpitations in your check-in that week.", iso(day(0, 8)), null);
 
   // A booked visit gives the printable summary a date to carry.
@@ -524,7 +530,7 @@ function backfillDemoLabs() {
 
   const sample = day(-6, 9);
   const sampleDate = iso(sample).slice(0, 10);
-  const at = iso(new Date());
+  const at = iso(day(-5, 10));
   tx(() => {
     const r = db
       .prepare(
@@ -574,10 +580,11 @@ function backfillDemoTrend() {
       .prepare("SELECT test_code, value_num, unit, ref_low, ref_high, ref_text FROM lab_results WHERE report_id = ? AND is_current = 1 AND value_num IS NOT NULL")
       .all(latest.id) as { test_code: string; value_num: number; unit: string; ref_low: number | null; ref_high: number | null; ref_text: string | null }[];
     const set = factors[p.condition === "hyper" ? "hyper" : "hypo"];
-    const at = iso(new Date());
     tx(() => {
       [196, 140, 84].forEach((back, k) => {
-        const date = new Date(Date.parse(latest.sample_date + "T09:00:00Z") - back * 864e5).toISOString().slice(0, 10);
+        const drawn = Date.parse(latest.sample_date + "T09:00:00Z") - back * 864e5;
+        const date = new Date(drawn).toISOString().slice(0, 10);
+        const at = iso(new Date(drawn + 864e5));
         const report = db
           .prepare(
             `INSERT INTO lab_reports (patient_id, laboratory_name, sample_date, uploaded_at, extraction_status, current_result_version)
@@ -610,6 +617,95 @@ function fixDemoFt4Unit() {
      WHERE test_code = 'FT4' AND unit = 'ng/dL' AND value_text = '1.1'
        AND report_id IN (SELECT lr.id FROM lab_reports lr JOIN users u ON u.id = lr.patient_id WHERE u.email = 'emma@demo.local')`
   ).run();
+}
+
+/** Demo rows written by earlier versions that contradict the record they sit in. Exact seeded rows only. */
+function repairDemoRows() {
+  if (!env.demoMode) return;
+  const demo = "(SELECT id FROM users WHERE email IN ('emma@demo.local','grace@demo.local'))";
+  db.prepare(`UPDATE patient_messages SET body = ? WHERE body LIKE 'Your latest TSH is in range. Keep the same dose%' AND patient_id IN ${demo}`).run(DEMO_NOTE);
+  // Backfilled panels were stamped with the boot time instead of the day after the sample.
+  db.prepare(
+    `UPDATE lab_reports SET uploaded_at = date(sample_date, '+1 day') || 'T09:00:00.000Z'
+     WHERE patient_id IN ${demo} AND laboratory_name = 'Mitte Diagnostics Berlin'
+       AND julianday(uploaded_at) - julianday(sample_date) > 4
+       AND id NOT IN (SELECT report_id FROM lab_files)`
+  ).run();
+  // A UTC host seeded doses an hour off the schedule, so one day could hold two. Keep the answered or scheduled one.
+  db.prepare(
+    `DELETE FROM dose_events WHERE response_status = 'unanswered' AND patient_id IN ${demo}
+       AND EXISTS (SELECT 1 FROM dose_events o WHERE o.schedule_id = dose_events.schedule_id AND o.id <> dose_events.id
+                   AND date(o.scheduled_at) = date(dose_events.scheduled_at)
+                   AND (o.response_status <> 'unanswered' OR o.id > dose_events.id))`
+  ).run();
+}
+
+/**
+ * The health timeline needs a past. Give each demo patient check-ins that ease as their labs improve,
+ * and dose answers back to the start of the current schedule. Demo mode only, and once: it stops as
+ * soon as a patient has any check-in older than two months.
+ */
+function backfillDemoHistory() {
+  if (!env.demoMode) return;
+  const story: Record<string, [daysAgo: number, note: string | null, items: [code: string, severity: string][]][]> = {
+    "emma@demo.local": [
+      [214, "Need a nap most afternoons.", [["fatigue", "Severe"], ["cold_intolerance", "Moderate"], ["dry_skin", "Moderate"]]],
+      [196, null, [["fatigue", "Severe"], ["weight_gain", "Moderate"]]],
+      [181, "Words slip away in meetings.", [["slow_thinking", "Moderate"], ["fatigue", "Severe"]]],
+      [163, null, [["fatigue", "Moderate"], ["cold_intolerance", "Moderate"], ["constipation", "Mild"]]],
+      [149, "Hair in the shower drain again.", [["hair_loss", "Moderate"], ["fatigue", "Moderate"]]],
+      [131, null, [["fatigue", "Moderate"], ["muscle_aches", "Mild"]]],
+      [112, "Slept through the night for the first time in weeks.", [["fatigue", "Mild"], ["dry_skin", "Mild"]]],
+      [96, null, [["cold_intolerance", "Mild"], ["fatigue", "Moderate"]]],
+      [79, null, [["fatigue", "Mild"]]],
+      [64, "Good week. Walked to work.", []],
+      [46, null, [["fatigue", "Mild"], ["cold_intolerance", "Mild"]]],
+    ],
+    "grace@demo.local": [
+      [198, "Heart pounding on the stairs.", [["palpitations", "Severe"], ["tremor", "Moderate"], ["heat_intolerance", "Moderate"]]],
+      [176, null, [["insomnia", "Severe"], ["anxiety", "Moderate"], ["palpitations", "Severe"]]],
+      [155, "Lost another two kilos without trying.", [["weight_loss", "Moderate"], ["palpitations", "Moderate"]]],
+      [133, null, [["tremor", "Mild"], ["insomnia", "Moderate"]]],
+      [109, null, [["palpitations", "Moderate"], ["heat_intolerance", "Mild"]]],
+      [84, "Sleeping better.", [["insomnia", "Mild"]]],
+      [58, null, [["palpitations", "Mild"], ["irritability", "Mild"]]],
+      [37, null, [["palpitations", "Mild"]]],
+    ],
+  };
+  const answers = ["taken", "taken", "taken", "delayed", "taken", "taken", "taken", "taken", "unanswered", "taken", "taken", "skipped", "taken"];
+  for (const [email, entries] of Object.entries(story)) {
+    const u = db.prepare("SELECT id FROM users WHERE email = ? AND role = 'patient'").get(email) as { id: number } | undefined;
+    if (!u) continue;
+    if (db.prepare("SELECT 1 FROM symptom_entries WHERE patient_id = ? AND captured_at < ?").get(u.id, iso(day(-60, 0)))) continue;
+    tx(() => {
+      for (const [ago, note, items] of entries) {
+        const at = iso(day(-ago, 18, (ago * 7) % 60));
+        const entry = db
+          .prepare("INSERT INTO symptom_entries (patient_id,captured_at,local_date,source,note,status) VALUES (?,?,?,'check-in',?,'saved')")
+          .run(u.id, at, at.slice(0, 10), note);
+        for (const [code, severity] of items)
+          db.prepare("INSERT INTO symptom_items (entry_id,symptom_code,label,severity) VALUES (?,?,?,?)").run(entry.lastInsertRowid, code, symptomLabel(code), severity);
+      }
+      const first = db
+        .prepare(
+          `SELECT s.id AS schedule_id, s.start_date, s.times_json, (SELECT MIN(scheduled_at) FROM dose_events WHERE patient_id = ?) AS earliest
+           FROM medication_schedules s JOIN medications m ON m.id = s.medication_id WHERE m.patient_id = ? ORDER BY s.id LIMIT 1`
+        )
+        .get(u.id, u.id) as { schedule_id: number; start_date: string | null; times_json: string; earliest: string | null } | undefined;
+      if (!first?.start_date || !first.earliest) return;
+      const hour = Number((JSON.parse(first.times_json) as string[])[0]?.slice(0, 2) ?? 7);
+      for (let back = 1; back <= 90; back++) {
+        const at = iso(day(-back, hour));
+        if (at.slice(0, 10) < first.start_date) break;
+        if (at.slice(0, 10) >= first.earliest.slice(0, 10)) continue;
+        const status = answers[back % answers.length]!;
+        const answered = status === "unanswered" ? null : at;
+        db.prepare(
+          "INSERT INTO dose_events (schedule_id,patient_id,scheduled_at,response_status,responded_at,recorded_at) VALUES (?,?,?,?,?,?)"
+        ).run(first.schedule_id, u.id, at, status, answered, answered);
+      }
+    });
+  }
 }
 
 /** Two weeks of resting heart rate so Vitals is not empty on a demo. Demo mode only, and only for a patient with no readings. */
@@ -688,10 +784,10 @@ function backfillDemoCare() {
   const note = db.prepare(
     "INSERT INTO patient_messages (patient_id, clinician_id, grant_id, body, created_at, read_at, sender_role) VALUES (?,?,?,?,?,?,'clinician')"
   );
-  note.run(patient.id, clinician.id, grantId, "Your latest TSH is in range. Keep the same dose and book a fasting draw the week before we meet.", iso(day(-2, 10)), iso(day(-2, 12)));
+  note.run(patient.id, clinician.id, grantId, DEMO_NOTE, iso(day(-2, 10)), iso(day(-2, 12)));
   db.prepare(
     "INSERT INTO patient_messages (patient_id, clinician_id, grant_id, body, created_at, read_at, sender_role) VALUES (?,?,?,?,?,?,'patient')"
-  ).run(patient.id, clinician.id, grantId, "Booked for Thursday morning. I will come fasting and bring the September report.", iso(day(-1, 8)), iso(day(-1, 9)));
+  ).run(patient.id, clinician.id, grantId, "Booked for Thursday morning. I will bring the September report too.", iso(day(-1, 8)), iso(day(-1, 9)));
   note.run(patient.id, clinician.id, grantId, "One more thing for the visit: note any morning palpitations in your check-in that week.", iso(day(0, 8)), null);
 }
 

@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { markPatientMessagesRead, replyToClinicianAction } from "@/app/actions";
 import MessageComposer from "@/components/MessageComposer";
-import IconButton from "@/components/IconButton";
+import MarkRead from "@/components/MarkRead";
+import { patientTimezone } from "@/lib/queries";
+import { fmtDate, fmtFullDate, fmtStamp } from "@/lib/when";
 import { requirePatient } from "@/lib/session";
 import { db } from "@/lib/db";
 import {
-  daysLeftLabel,
   grantStatus,
   messagesForPatient,
   messagesForPatientThread,
@@ -13,7 +14,6 @@ import {
   unreadMessagesForThread,
   type MessageRow,
 } from "@/lib/care";
-import { unreadNonMessageNotificationCount } from "@/lib/notify";
 import Thread from "@/components/Thread";
 import CareNav from "@/components/CareNav";
 import Toast from "@/components/Toast";
@@ -30,16 +30,13 @@ type Thread = {
   lastAt: string;
 };
 
-const fmtDateTime = (iso: string) =>
-  new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-const fmtDay = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
-
 export default async function CareMessages({
   searchParams,
 }: {
   searchParams: Promise<{ clinician?: string; toast?: string; error?: string }>;
 }) {
   const u = await requirePatient();
+  const tz = patientTimezone(u.id);
   const sp = await searchParams;
 
   const grants = db
@@ -95,26 +92,21 @@ export default async function CareMessages({
   const selected = list.find((t) => t.clinicianId === requestedId) ?? list.find((t) => t.unread > 0) ?? list[0];
   const selectedMessages: MessageRow[] = selected ? messagesForPatientThread(u.id, selected.clinicianId, 100) : [];
   const totalUnread = unreadMessages(u.id);
-  const updatesUnread = unreadNonMessageNotificationCount(u.id);
 
   return (
     <main className="page">
-      <header className="topbar">
-        <Link className="back" href="/thyroid">← Thyroid</Link>
-      </header>
-      <h1 className="page-title">Messages</h1>
-      <p className="page-sub">Private notes with the clinicians you share with. Not for emergencies.</p>
+      <header className="page-head"><div><h1 className="page-title">Messages</h1></div></header>
       <div className="wrap wrap--read">
-        <CareNav messages={totalUnread} updates={updatesUnread} />
+        <CareNav messages={totalUnread} />
         <Toast msg={sp.toast} />
         {sp.error && <div className="toast toast--error" role="alert">{sp.error}</div>}
 
         {list.length === 0 ? (
-          <section className="sheet empty-state">
-            <h2 className="section-title">No conversations yet</h2>
-            <p className="small muted">When you share access with a clinician, you can message each other here.</p>
+          <div className="blank">
+            <h2>No conversations yet</h2>
+            <p>Once you share your record with a clinician, you can write to each other here.</p>
             <Link className="btn btn--primary" href="/care/access/new">Share your record</Link>
-          </section>
+          </div>
         ) : (
           <>
             {list.length > 1 && (
@@ -139,18 +131,10 @@ export default async function CareMessages({
                   <div>
                     <h2 id="conversation-heading" className="section-title">{selected.name}</h2>
                     <p className="tiny">
-                      {selected.title ? `${selected.title} · ` : ""}
-                      {selected.active && selected.expiresAt
-                        ? `${daysLeftLabel(selected.expiresAt)} · shared access active`
-                        : "Shared access has ended — history is still readable"}
+                      Not for emergencies{selected.active && selected.expiresAt ? ` · access until ${fmtDate(selected.expiresAt, tz)}` : " · access has ended"}
                     </p>
                   </div>
-                  {selected.unread > 0 && (
-                    <form action={markPatientMessagesRead}>
-                      <input type="hidden" name="clinicianId" value={selected.clinicianId} />
-                      <IconButton icon="checkAll" label="Mark all as read" type="submit" />
-                    </form>
-                  )}
+                  {selected.unread > 0 && <MarkRead action={markPatientMessagesRead} name="clinicianId" value={selected.clinicianId} />}
                 </header>
 
                 <Thread label={`Conversation with ${selected.name}`}>
@@ -161,7 +145,7 @@ export default async function CareMessages({
                     <article key={m.id} className={`message ${m.sender_role === "patient" ? "outgoing" : "incoming"}`}>
                       <div className="message-meta">
                         <span>{m.sender_role === "patient" ? "You" : selected.name}</span>
-                        <time dateTime={m.created_at} title={fmtDay(m.created_at)}>{fmtDateTime(m.created_at)}</time>
+                        <time dateTime={m.created_at} title={fmtFullDate(m.created_at, tz)}>{fmtStamp(m.created_at, tz)}</time>
                         {m.sender_role === "patient" && <span>{m.read_at ? "Seen" : "Sent"}</span>}
                         {m.sender_role === "clinician" && !m.read_at && <span className="pill pill--info">New</span>}
                       </div>
@@ -176,12 +160,11 @@ export default async function CareMessages({
                     hidden={{ name: "clinicianId", value: selected.clinicianId }}
                     id="reply-body"
                     label={`Reply to ${selected.name}`}
-                    placeholder="Ask a question or add context…"
-                    help="Only you and this clinician can read this conversation."
-                    submitLabel="Send reply"
+                    placeholder="Write a message…"
+                    submitLabel="Send"
                   />
                 ) : (
-                  <p className="closed-note">Replies are closed because this grant has ended. <Link className="link link--inline" href="/care/access/new">Share access again</Link> to reopen messaging.</p>
+                  <p className="closed-note">You cannot reply because access has ended. <Link className="link link--inline" href="/care/access/new">Share access again</Link> to reopen messaging.</p>
                 )}
               </article>
             )}
